@@ -31,7 +31,7 @@ export const MAX_UNSENT_CLAIMS = 3
 /** 영수증과 계좌를 본 뒤 보내지 않고 연결을 끊을 수 있는 횟수. 넘으면 새로 맡지 못한다. 계좌만 차례로 열어 보는 일을 막는다. */
 export const MAX_QUITS = 3
 /** 영수증을 올린 뒤 이 시간이 지나도 선배가 안 보내면 다른 선배를 찾을 수 있다. */
-export const REMATCH_HOURS = 12
+export const REMATCH_HOURS = 3
 /** ‘안 들어왔어요’를 누른 뒤 이 시간이 지나도 해결되지 않으면 다른 선배를 찾을 수 있다. */
 export const MISSING_MINUTES = 30
 

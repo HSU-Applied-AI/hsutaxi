@@ -91,7 +91,7 @@ function Mine({ r }: { r: Req }) {
             {r.canRematch && <AskButton label="다른 선배 찾기" disabled={busy} title="다른 선배를 찾을까요?" text="지금 선배와의 연결은 끊겨요. 이미 입금됐는지 먼저 확인해 주세요." yes="다른 선배 찾기" onYes={() => void run(() => api('POST', `/requests/${r.id}/rematch`), '다른 선배를 찾고 있어요')} />}
             <ReportButton target="request" id={r.id} />
           </div>
-          {!r.canRematch && <p className="hint">12시간이 지나도 입금이 없으면 다른 선배를 찾을 수 있어요</p>}
+          {!r.canRematch && <p className="hint">3시간이 지나도 입금이 없으면 다른 선배를 찾을 수 있어요</p>}
         </section>
       )}
       {r.status === 'sent' && (

@@ -31,7 +31,7 @@ test('돌려보내면 이유가 보이고, 고쳐 올린 뒤에도 금액 합이
   await z(`${url}/claim`); assert.equal((await first(s)).reopenedAt, undefined)
 })
 
-test('선배가 계속 돌려보내도 학생이 기다린 12시간은 처음부터 다시 세지 않는다', async () => {
+test('선배가 계속 돌려보내도 학생이 기다린 시간은 처음부터 다시 세지 않는다', async () => {
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), id = await toReceipt(s, a), url = `POST /api/requests/${id}`
   await poke(`REQ#${id}`, 'receiptAt', ago(13 * 60))
   await a(`${url}/return`, { reason: '다시요' }); await s(`${url}/receipt`, paper())
