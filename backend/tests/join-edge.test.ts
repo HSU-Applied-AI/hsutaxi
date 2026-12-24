@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { beforeEach } from 'node:test'
 import { agreed, as, op, resetTable, window } from './setup.ts'
 const { get } = await import('../src/db.ts')
@@ -60,4 +61,16 @@ test('로그인하지 않으면 가입할 수 없고, 가입 전에는 아무 �
 test('탈퇴하면 다시 가입할 수 있고, 그때는 역할을 새로 고른다', async () => {
   const me = as('s'); await me(JOIN, student()); assert.equal(await me('POST /api/leave'), null)
   assert.equal((await me('GET /api/me')).profile, null); assert.equal(await me(JOIN, helper()), null); assert.equal((await me('GET /api/me')).profile.role, 'alumni')
+})
+
+test('학교 계정이 아니면 재학생 기능은 주소를 직접 불러도 전부 막힌다', async () => {
+  const id = '00000000-0000-4000-8000-000000000000', R = `/api/requests/${id}`, D = `/api/rides/${id}`
+  const only = ['POST /api/requests', ...['cancel', 'upload', 'receipt', 'rematch', 'missing', 'confirm'].map((x) => `POST ${R}/${x}`), 'GET /api/rides', 'POST /api/rides', ...['join', 'leave', 'close'].map((x) => `POST ${D}/${x}`)]
+  const src = readFileSync(new URL('../src/handler.ts', import.meta.url), 'utf8')
+  assert.equal(only.length, src.match(/await student\(c\)/g)!.length, '재학생 기능이 늘면 이 목록에도 넣는다')
+  const out = as('x', { school: false })
+  for (const r of only) assert.equal(await out(r), 'PROFILE_REQUIRED', r)
+  await out(JOIN, helper()); for (const r of only) assert.equal(await out(r), 'WRONG_ROLE', r)
+  // 재학생으로 저장된 기록이 있어도 지금 로그인이 학교 계정이 아니면 막는다
+  await as('s')(JOIN, student()); for (const r of only) assert.equal(await as('s', { school: false })(r), 'SCHOOL_ACCOUNT_REQUIRED', r)
 })

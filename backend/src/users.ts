@@ -21,6 +21,7 @@ export async function needUser(s: Session | null, role?: User['role']): Promise<
   check(s, 'LOGIN_REQUIRED')
   const u = await get<User>(`USER#${s.id}`)
   check(u, 'PROFILE_REQUIRED'); check(!u.banned, 'BANNED'); check(!role || u.role === role, 'WRONG_ROLE')
+  check(role !== 'student' || (s.school && u.school), 'SCHOOL_ACCOUNT_REQUIRED') // 가입 때만이 아니라 쓸 때마다 본다
   return u
 }
 
