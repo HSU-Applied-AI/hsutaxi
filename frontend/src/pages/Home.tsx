@@ -14,14 +14,14 @@ export function Home() {
       <section className="hero">
         <div>
           <p className="when">{EVENT.when} · {EVENT.where}</p>
-          <h1>총회 끝나고 집에 갈<br />택시비, 선배가 쏩니다</h1>
+          <h1>총회 끝나고 집에 갈 택시비,<br />돕고 싶은 선배와 이어 드려요</h1>
         </div>
         <Scene />
       </section>
 
       <div className={`tiles ${role ? 'one' : ''}`}>
         {role !== 'alumni' && <a className="tile blue" href="#/request"><Icon name="car" /><strong>{role ? '내 요청 보기' : '택시비 요청하기'}</strong><span>재학생 · 최대 {won(s.perPerson)}</span></a>}
-        {role !== 'student' && <a className="tile" href="#/help"><Icon name="heart" /><strong>후배 돕기</strong><span>선배 · 한 명만 맡아도 돼요</span></a>}
+        {role !== 'student' && <a className="tile" href="#/help"><Icon name="heart" /><strong>후배 돕기</strong><span>선배 · 원할 때만 도와요</span></a>}
       </div>
 
       <section className="card now" aria-label="지금 상황">
@@ -43,7 +43,7 @@ export function Home() {
         <h2>이렇게 진행돼요</h2>
         <ol className="rows steps">
           <li><span><strong>동네와 예상 금액을 올려요</strong><small>선배에게는 동네와 금액만 보여요</small></span></li>
-          <li><span><strong>선배 한 명이 맡아요</strong><small>선배 이름은 후배에게 보이지 않아요</small></span></li>
+          <li><span><strong>돕고 싶은 선배가 맡아요</strong><small>선배 이름은 후배에게 보이지 않아요</small></span></li>
           <li><span><strong>집에 도착해 영수증을 올려요</strong><small>받을 계좌도 이때 적어요</small></span></li>
           <li><span><strong>선배가 계좌로 바로 보내요</strong><small>입금을 확인하면 계좌 정보는 지워져요</small></span></li>
         </ol>
