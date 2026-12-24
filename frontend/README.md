@@ -43,7 +43,7 @@ npm run build    # 형 검사 후 dist/에 빌드
 | `src/Scene.tsx` | 첫 화면 그림(낙산 성곽과 택시)과 진행 표시 택시 |
 | `public/hero-scene.jpg` | 첫 화면 그림 |
 | `public/hansung-logo.png` · `hsu-*.png` · `favicon-hsu.png` | 한성대 로고와 앱 아이콘 |
-| `src/styles.css` | 아이폰 앱 모양의 색과 배치. 색은 한성대 공식 색만 쓰고 맨 위 변수에서 바꾼다 |
+| `src/styles.css` | 아이폰 앱 모양의 색과 배치. 색은 한성대 공식 색을 바탕으로 하고, 주요 색은 맨 위 변수에서 바꾼다 |
 
 ## 공개하면서 확인할 것
 

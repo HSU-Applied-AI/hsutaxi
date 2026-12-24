@@ -23,12 +23,13 @@ AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront 
 
 ## 빠른 시작 (Ansible 권장)
 
-필수 도구: Terraform(`>= 1.6`), Ansible, AWS CLI, Node.js(`>= 24`), Python 3 (`zip` 바이너리 없이도 `python3 -m zipfile`로 패키징됨).
+필수 도구: Terraform(`>= 1.6`), Ansible, AWS CLI, Node.js(`>= 24`), Python 3 (`zip` 바이너리 없이도 `python3 -m zipfile`로 패키징됨), Docker(배포 전에 `backend`에서 `npm run db`를 켜 두거나 `-e skip_backend_tests=true`를 붙임).
 
 ```sh
 cd infra
 cp example.tfvars prod.tfvars
 cp ansible/group_vars/prod.yml.example ansible/group_vars/prod.yml
+cp backend.hcl.example backend.hcl   # 필수. 원격 상태 버킷과 잠금 표 이름을 넣는다
 # 두 파일에 개인 AWS 프로필(default 금지)·계정 번호·Google Client ID·운영자 표기를 입력
 ```
 
@@ -49,7 +50,7 @@ ansible-playbook playbooks/deploy.yml
 ansible-playbook playbooks/deploy.yml -e tf_apply=true
 ```
 - 시스템 기본 `node`가 24 미만이면 `-e node_bin_dir=/path/to/node24/bin` 또는 `group_vars/prod.yml`의 `node_bin_dir`을 지정합니다.
-- 나온 `google_oauth_authorized_origins` 주소를 Google Cloud OAuth **승인된 자바스크립트 원본**에 등록해야 로그인이 동작합니다.
+- 나온 `google_oauth_authorized_origins` 주소를 Google Cloud OAuth **승인된 자바스크립트 원본**에 등록해야 로그인이 동작합니다. 아이폰 로그인은 `https://<도메인>/api/auth/google/callback`을 **승인된 리디렉션 URI**에도 등록해야 합니다.
 
 ### 3) 커스텀 도메인 연결 (선택)
 지금은 `hsutaxi.site`(가비아 등록, Cloudflare DNS)를 쓰고 있습니다. 새 도메인으로 바꿀 때 따릅니다.
@@ -91,13 +92,15 @@ ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 2. GitHub에서 저장소 이름을 바꿉니다. `gh api repos/<owner>/<새 이름>/actions/oidc/customization/sub`로 실제 값을 확인합니다.
 3. `infra/bootstrap`을 apply하고, Deploy를 `mode=plan`으로 돌려 권한을 확인합니다.
 
-`project_name`(`hansung-motsun`)은 DynamoDB 표와 S3 버킷 이름에 쓰여 바꾸면 새 자원이 만들어집니다. 행사 중에는 바꾸지 않습니다.
+`infra/variables.tf`의 `name`(DynamoDB 표·S3 버킷 이름)과 `infra/bootstrap`의 `project_name`(상태 버킷·배포 역할 이름과 권한)은 둘 다 `hansung-motsun`이고 서로 같아야 합니다. 바꾸면 새 자원이 만들어지므로 행사 중에는 바꾸지 않습니다.
 
 ### 첫 배포 전 GitHub Variables에 채울 값 (`Settings > Secrets and variables > Actions > Variables`)
 
 - `GOOGLE_CLIENT_ID`: Google Cloud OAuth 웹 클라이언트 ID
-- `ADMIN_EMAILS`: 운영자 이메일 목록 (쉼표 구분)
-- `ALERT_EMAIL`: 비용·오류 알림 수신 메일
+- `TF_STATE_BUCKET`, `TF_STATE_LOCK_TABLE`: `infra/bootstrap`이 만든 원격 상태 버킷과 잠금 표 이름
+- `ADMIN_EMAILS`: 운영자 이메일 목록 (쉼표 구분). Secrets에 두는 것을 권장
+- `ALERT_EMAIL`: 비용·오류 알림 수신 메일. Secrets에 두는 것을 권장
+- Secrets에 꼭: `AWS_ACCOUNT_ID`, `AWS_OIDC_DEPLOY_ROLE_ARN`, `AWS_OIDC_PLAN_ROLE_ARN`
 - (선택) `OPERATOR_NAME`, `OPERATOR_CONTACT`, `CUSTOM_DOMAIN`, `ROUTE53_ZONE_ID`, `CUSTOM_DOMAIN_ACM_VALIDATED`
 
 ### 알림 메일 켜기
