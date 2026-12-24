@@ -2,7 +2,7 @@
 export const NAME = '부기택시'
 export const EVENT = { title: '한성대 학생총회', when: '12월 28일(월) 오후 5시', where: '낙산관 체육관' } // 총학생회 공지 원문으로 확인할 것
 export const SCHOOL_DOMAIN = 'hansung.ac.kr'
-export const CONSENT_VERSION = '2026-12-24'
+export const CONSENT_VERSION = '2026-12-24-2'
 /** 학교 쪽에서 택시를 타거나 내릴 수 있는 곳. 한성대에서 한성대입구역(직선 약 800m)과 창신역(약 500m)까지다. 휴대폰 위치는 쓰지 않는다. 바꾸면 서버 목록도 함께 고친다. */
 export const PLACES = ['한성대 정문', '한성대 후문', '한성대입구역', '창신역', '학교와 두 역 사이 길']
 /** 영수증에 적힌 주소를 견줘 볼 동네 이름 */

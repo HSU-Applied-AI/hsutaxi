@@ -12,6 +12,8 @@ export type Req = {
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각, 연결이 풀려 다시 찾기 시작한 시각 */
   returned?: string; returnedAt?: string; reopenedAt?: string
+  /** 학생이 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 이 일로 이미 한 번 선배를 바꿨는지 */
+  missingAt?: string; resentAt?: string; missedBefore?: boolean
 }
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }

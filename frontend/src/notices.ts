@@ -3,8 +3,10 @@ import { WAY } from './way'
 
 export type Note = { at: string; title: string; text: string; to: string }
 
-/** 맡은 선배는 ‘18학번 선배 부기’로만 부른다. */
-export const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '선배 부기')
+/** 맡은 선배는 ‘18학번 선배 부기’로만 부른다. 한성대를 다니지 않은 후원자는 학번이 없어 ‘익명의 선배님’이다. */
+export const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '익명의 선배님')
+export const sponsorDid = (r: Req) => sponsorName(r) + (r.sponsorYear ? '가' : '이')
+const sponsorWith = (r: Req) => sponsorName(r) + (r.sponsorYear ? '와' : '과')
 
 /** 요청이 바뀐 시각에서 알림을 만든다. 서버에 알림을 따로 쌓지 않는다. */
 export function notes(me: Me): Note[] {
@@ -13,14 +15,16 @@ export function notes(me: Me): Note[] {
   const which = (r: Req) => (student && me.requests.length > 1 ? `${WAY[r.way].name}: ` : '') // 두 길을 다 올렸을 때만 어느 길인지 붙인다
   const all = me.requests.flatMap((r): [string | undefined, string, string][] => student
     ? [
-      [r.claimedAt, '선배와 연결됐어요', `${which(r)}${sponsorName(r)}가 택시비를 맡았어요`],
+      [r.claimedAt, '선배와 연결됐어요', `${which(r)}${sponsorDid(r)} 택시비를 맡았어요`],
       [r.returnedAt, '영수증을 다시 올려 주세요', which(r) + (r.returned ?? '선배가 영수증을 돌려보냈어요')],
       [r.sentAt, '입금을 확인해 주세요', `${which(r)}선배가 ${won(r.amount ?? r.estimate)}을 보냈다고 알렸어요`],
+      [r.resentAt, '통장을 다시 확인해 주세요', `${which(r)}선배가 송금을 다시 확인했어요`],
       [r.reopenedAt, '선배와의 연결이 풀렸어요', `${which(r)}다른 선배를 찾고 있어요`],
     ]
     : [
       [r.claimedAt, '후배와 연결됐어요', `${r.area} · ${won(r.estimate)}`],
       [r.receiptAt, '후배가 영수증을 올렸어요', `${r.area} · ${won(r.amount ?? r.estimate)}`],
+      [r.missingAt, '후배에게 돈이 안 들어왔대요', '계좌와 이체 내역을 다시 확인해 주세요'],
       [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와주셔서 고마워요'],
     ])
   return all.flatMap(([at, title, text]) => (at ? [{ at, title, text, to }] : [])).sort((a, b) => b.at.localeCompare(a.at))
@@ -31,7 +35,8 @@ export function todo(me: Me): Omit<Note, 'at'> | undefined {
   const student = me?.profile?.role === 'student'
   for (const r of me?.requests ?? []) {
     if (student && r.status === 'sent') return { title: '입금을 확인해 주세요', text: `선배가 ${won(r.amount!)}을 보냈다고 알렸어요`, to: '/request' }
-    if (student && r.status === 'claimed') return { title: r.returned ? '영수증을 다시 올려 주세요' : `${WAY[r.way].end}에 도착하면 영수증을 올려 주세요`, text: r.returned ?? `${sponsorName(r)}와 연결됐어요`, to: '/request' }
+    if (student && r.status === 'claimed') return { title: r.returned ? '영수증을 다시 올려 주세요' : `${WAY[r.way].end}에 도착하면 영수증을 올려 주세요`, text: r.returned ?? `${sponsorWith(r)} 연결됐어요`, to: '/request' }
+    if (!student && r.status === 'sent' && r.missingAt && !r.resentAt) return { title: '후배에게 돈이 안 들어왔대요', text: '계좌와 이체 내역을 다시 확인해 주세요', to: '/help' }
     if (!student && r.status === 'receipt') return { title: '후배가 영수증을 올렸어요', text: `${r.area} · ${won(r.amount!)}`, to: '/help' }
   }
 }

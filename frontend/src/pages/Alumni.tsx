@@ -64,6 +64,7 @@ function Claimed({ r }: { r: Req }) {
   const { say, state: s } = useApp(), { busy, run } = useRun()
   const release = <AskButton label="연결 취소" kind="quiet" disabled={busy} title="연결을 취소할까요?" text="후배는 다른 선배를 다시 기다려요. 이미 보냈다면 누르지 마세요." yes="연결 취소" onYes={() => void run(() => api('POST', `/requests/${r.id}/release`), '연결을 끊었어요')} />
   const copy = () => navigator.clipboard.writeText(`${r.bank} ${r.account}`).then(() => say('계좌를 복사했어요'), () => say('복사하지 못했어요. 길게 눌러 복사해 주세요.', true))
+  const bank = <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
   return (
     <li className="card">
       <div className="head"><strong>{r.area}</strong><span className="won">{won(r.amount ?? r.estimate)}</span></div>
@@ -71,7 +72,7 @@ function Claimed({ r }: { r: Req }) {
       {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 영수증을 올리면 계좌가 보여요'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 풀려요</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>
-          <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
+          {bank}
           <p>영수증을 확인하고 {won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
@@ -88,7 +89,18 @@ function Claimed({ r }: { r: Req }) {
             {release}<ReportButton target="request" id={r.id} /></div>
         </>
       )}
-      {r.status === 'sent' && <p>후배의 입금 확인을 기다리고 있어요</p>}
+      {r.status === 'sent' && !r.missingAt && <p>후배의 입금 확인을 기다리고 있어요</p>}
+      {r.status === 'sent' && r.missingAt && (
+        <>
+          <Notice tone="warn" title="후배에게 돈이 안 들어왔대요">{r.resentAt ? '다시 확인했다고 알렸어요. 후배가 통장을 보고 있어요.' : '계좌와 이체 내역을 다시 확인해 주세요. 이미 보냈다면 두 번 보내지 마세요.'}</Notice>
+          {r.bank ? bank : <p className="hint">보관 기간이 지나 계좌를 지웠어요</p>}
+          <div className="row">
+            {!r.resentAt && <AskButton label="다시 확인했어요" kind="main" disabled={busy} title="이체 내역을 확인했나요?" text="후배에게 통장을 다시 봐 달라고 알려요" yes="다시 확인했어요" onYes={() => void run(() => api('POST', `/requests/${r.id}/resent`), '후배에게 알렸어요')} />}
+            {r.bank && <button type="button" className="ghost" onClick={() => void copy()}>계좌 복사</button>}
+            <ReportButton target="request" id={r.id} />
+          </div>
+        </>
+      )}
       {r.status === 'done' && <><p>후배가 입금을 확인했어요</p>{r.thanks && <blockquote>{r.thanks}</blockquote>}</>}
     </li>
   )

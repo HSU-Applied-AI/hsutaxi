@@ -8,6 +8,8 @@ export function inApp(): 'kakao' | 'other' | null {
   if (/Android/.test(ua) && /; wv\)/.test(ua)) return 'other'
   return /iPhone|iPad/.test(ua) && !/Safari\//.test(ua) ? 'other' : null
 }
+/** 아이폰과 아이패드. 구글 로그인 팝업이 안 돼서 화면째 옮겨 가야 한다. 아이패드는 맥인 척한다. */
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 /** 텔레그램 안에서 열렸는지. 사파리나 크롬인 척해서 userAgent로는 모르고, 텔레그램이 심는 값으로 안다. 구글 로그인이 되는지 확인하지 못해 단추는 그대로 두고 안내만 더한다. */
 export const inTelegram = () => 'TelegramWebviewProxy' in window
 export const openOutside = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href) }

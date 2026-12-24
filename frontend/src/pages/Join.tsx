@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Role } from '../api'
 import { CONSENT_VERSION, DEMO, GOOGLE_CLIENT_ID, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
-import { inApp, inTelegram, openOutside } from '../outside'
+import { inApp, inTelegram, isIos, openOutside } from '../outside'
 import { Field, Notice, onSubmit, useApp, useRun } from '../ui'
 
-type Google = { accounts: { id: { initialize(o: { client_id: string; callback: (r: { credential: string }) => void }): void; renderButton(el: HTMLElement, o: object): void } } }
+type Google = { accounts: { id: { initialize(o: { client_id: string; callback?: (r: { credential: string }) => void; ux_mode?: 'redirect'; login_uri?: string }): void; renderButton(el: HTMLElement, o: object): void } } }
 let script: Promise<Google> | undefined
 const loadGoogle = () => (script ??= new Promise<Google>((ok, no) => {
   const el = document.createElement('script')
@@ -17,13 +17,15 @@ const loadGoogle = () => (script ??= new Promise<Google>((ok, no) => {
 export function Login({ role }: { role?: Role }) {
   const { say } = useApp(), { run } = useRun(), app = inApp()
   const box = useRef<HTMLDivElement>(null), login = useRef<(c: string) => void>(() => {})
+  const [failed] = useState(() => new URLSearchParams(location.search).get('login') === 'fail')
+  useEffect(() => { if (failed) history.replaceState(null, '', location.pathname + location.hash) }, [failed]) // 새로고침하면 안내가 사라진다
   login.current = (credential) => void run(() => api('POST', '/auth/google', { credential }))
   useEffect(() => {
     if (DEMO || app) return
     loadGoogle().then((g) => {
       if (!box.current) return
-      g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => login.current(r.credential) })
-      g.accounts.id.renderButton(box.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ko', width: 300 })
+      g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, ...(isIos() ? { ux_mode: 'redirect', login_uri: `${location.origin}/api/auth/google/callback` } : { callback: (r) => login.current(r.credential) }) })
+      g.accounts.id.renderButton(box.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ko', width: 300, state: location.hash.slice(1) }) // state는 로그인한 뒤 돌아올 화면
     }, (e: Error) => say(e.message, true))
   }, [say, app])
   return (
@@ -31,6 +33,7 @@ export function Login({ role }: { role?: Role }) {
       <img className="bugi big" src="/hansung-logo.png" alt="" />
       <h1>로그인</h1>
       <p>{role === 'alumni' ? '학교 계정이 없으면 개인 구글 계정도 돼요' : role === 'student' ? `@${SCHOOL_DOMAIN} 구글 계정으로 로그인해 주세요` : `재학생은 @${SCHOOL_DOMAIN}, 선배는 아무 구글 계정이나 돼요`}</p>
+      {failed && <Notice tone="warn" title="로그인하지 못했어요">다시 한 번 눌러 주세요</Notice>}
       {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : <><div ref={box} className="google" />{inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}</>}
     </div>
   )
@@ -53,7 +56,7 @@ type Consent = { key: string; name: ReactNode; about?: [string, ReactNode][] }
 /** 동의는 종류마다 따로 받고, 그 자리에서 목적·항목·보관 기간을 알린다(개인정보 보호법 제15조·제17조·제22조·제23조).
     보관 기간, 민감정보, 받는 사람은 굵게 적는다. key는 서버의 MUST_AGREE와 같아야 한다. */
 const until = <strong>{PURGE_DATE}까지</strong>
-const consents = (role: Role): Consent[] => role === 'student' ? [
+const consents = (role: Role, outside: boolean): Consent[] => role === 'student' ? [
   { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a> 동의</> },
   { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a> 동의</>, about: [
     ['목적', '로그인, 재학생 확인, 선배와 연결, 신고 처리'], ['항목', '이름, 학번, 학부나 트랙, 메일, 오는 길인지 가는 길인지, 타고 내리는 곳, 택시비, 영수증 사진, 계좌'], ['보관 기간', <>{until}. 계좌는 입금을 확인하면 바로 지워요</>]] },
@@ -65,10 +68,10 @@ const consents = (role: Role): Consent[] => role === 'student' ? [
 ] : [
   { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a> 동의</> },
   { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a> 동의</>, about: [
-    ['목적', '로그인, 후배와 연결, 신고 처리'], ['항목', '이름, 학번, 메일, 맡은 요청, 미리 정한 금액'], ['보관 기간', until]] },
+    ['목적', '로그인, 후배와 연결, 신고 처리'], ['항목', `이름, ${outside ? '' : '학번, '}메일, 맡은 요청, 미리 정한 금액`], ['보관 기간', until]] },
   { key: 'share', name: '후배에게 정보 제공 동의', about: [
-    ['받는 사람', <><strong>맡은 후배</strong>에게 학번(입학 연도)과 학교 계정을 썼는지를 보여요</>], ['목적', <strong>누가 돕는지 안내</strong>], ['보관 기간', until]] },
-  { key: 'age', name: '만 14세 이상이고, 한성대를 졸업했거나 다닌 적이 있어요' },
+    ['받는 사람', <><strong>맡은 후배</strong>에게 {outside ? '학교 계정을 썼는지를' : '학번(입학 연도)과 학교 계정을 썼는지를'} 보여요</>], ['목적', <strong>누가 돕는지 안내</strong>], ['보관 기간', until]] },
+  { key: 'age', name: outside ? '만 14세 이상이에요' : '만 14세 이상이고, 한성대를 졸업했거나 다닌 적이 있어요' },
 ]
 
 export function Join({ want }: { want?: Role }) {
@@ -77,7 +80,8 @@ export function Join({ want }: { want?: Role }) {
   const [year, setYear] = useState('')
   const [role, setRole] = useState<Role>(school && want !== 'alumni' ? 'student' : 'alumni')
   const [agreed, setAgreed] = useState<string[]>([])
-  const items = consents(role), all = items.every((x) => agreed.includes(x.key))
+  const [outside, setOutside] = useState(false) // 한성대를 다니지 않은 후원자
+  const items = consents(role, outside), all = items.every((x) => agreed.includes(x.key))
   const pick = (r: Role) => { setRole(r); setAgreed([]) } // 역할마다 동의할 내용이 다르다
   const change = (look: string) => <button type="button" className={look} disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'))}>다른 계정으로 로그인</button>
   // 택시비를 요청하러 온 사람에게 선배 가입 칸을 바로 보여 주면 모르고 선배로 가입한다. 역할은 나중에 못 바꾼다.
@@ -94,7 +98,7 @@ export function Join({ want }: { want?: Role }) {
     <div className="narrow">
       <h1>가입</h1>
       <p>{me?.email}</p>
-      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/profile', { role, name: f.name, studentNo: String(f.studentNo).trim(), dept: f.dept, consent: CONSENT_VERSION, agreed }), '가입했어요').then((ok) => { if (ok) location.hash = role === 'student' ? '/request' : '/help' }))}>
+      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/profile', { role, name: f.name, studentNo: f.studentNo === undefined ? undefined : String(f.studentNo).trim(), dept: f.dept, consent: CONSENT_VERSION, agreed }), '가입했어요').then((ok) => { if (ok) location.hash = role === 'student' ? '/request' : '/help' }))}>
         <fieldset className="choice">
           <legend>재학생인가요, 선배인가요?</legend>
           <label><input type="radio" name="role" checked={role === 'student'} disabled={!school} onChange={() => pick('student')} /><span><strong>재학생</strong>택시비 요청, 같이 타기</span></label>
@@ -111,8 +115,9 @@ export function Join({ want }: { want?: Role }) {
           </>
         ) : (
           <>
-            <Field label="입학 연도" hint="2018년에 입학했으면 18"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={4} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').replace(/^(?:19|20)(\d\d)$/, '$1'))} /><span>학번</span></span></Field>
-            <Notice title={`맡은 후배에게만 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
+            <label className="check"><input type="checkbox" checked={outside} onChange={() => { setOutside(!outside); setAgreed([]) }} /><span>한성대를 다닌 적이 없어요</span></label>
+            {!outside && <Field label="입학 연도" hint="2018년에 입학했으면 18"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={4} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').replace(/^(?:19|20)(\d\d)$/, '$1'))} /><span>학번</span></span></Field>}
+            <Notice title={outside ? '맡은 후배에게 ‘익명의 선배님’으로 보여요' : `맡은 후배에게만 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
           </>
         )}
         <fieldset className="agree">

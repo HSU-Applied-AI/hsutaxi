@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride } from '../api'
 import { BANKS } from '../config'
-import { sponsorName } from '../notices'
+import { sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
 import { AskButton, Empty, Field, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, WaySwitch, digits, onSubmit, useApp, useGet, useRun } from '../ui'
@@ -103,15 +103,23 @@ function Mine({ r }: { r: Req }) {
             <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요"><textarea name="thanks" maxLength={100} rows={2} /></Field>
             <button className="main wide" disabled={busy}>입금 확인</button>
           </form>
-          <p className="hint">안 들어왔다면 누르지 말고 신고해 주세요</p>
-          <ReportButton target="request" id={r.id} />
+          {r.missingAt && <Notice tone="warn" title={r.resentAt ? '선배가 송금을 다시 확인했어요' : '선배에게 다시 확인해 달라고 했어요'}>{
+            r.canRematch ? '아직도 안 들어왔다면 다른 선배를 찾을 수 있어요'
+              : r.missedBefore || s.now > s.proofCloseAt ? '운영자가 확인하고 있어요'
+              : `${r.resentAt ? '통장을 한 번 더 봐 주세요. ' : ''}30분이 지나도 안 들어오면 다른 선배를 찾을 수 있어요`}</Notice>}
+          {!r.bank && <p className="hint">보관 기간이 지나 계좌를 지웠어요</p>}
+          <div className="row">
+            {!r.missingAt && <AskButton label="안 들어왔어요" disabled={busy} title="통장에 안 들어왔나요?" text="선배에게 다시 확인해 달라고 하고, 운영자에게도 알려요" yes="안 들어왔어요" onYes={() => void run(() => api('POST', `/requests/${r.id}/missing`), '선배와 운영자에게 알렸어요')} />}
+            {r.canRematch && <AskButton label="다른 선배 찾기" disabled={busy} title="다른 선배를 찾을까요?" text="지금 선배와의 연결은 끊겨요. 이미 입금됐는지 먼저 확인해 주세요." yes="다른 선배 찾기" onYes={() => void run(() => api('POST', `/requests/${r.id}/rematch`), '다른 선배를 찾고 있어요')} />}
+            <ReportButton target="request" id={r.id} />
+          </div>
         </section>
       )}
       {r.status === 'done' && (
         <section className="card center">
           <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>택시비를 받았어요</h2>
-          <p>{sponsorName(r)}가 {won(r.amount!)}을 보냈어요</p>
+          <p>{sponsorDid(r)} {won(r.amount!)}을 보냈어요</p>
           {r.thanks && <blockquote>{r.thanks}</blockquote>}
         </section>
       )}
@@ -122,7 +130,7 @@ function Mine({ r }: { r: Req }) {
 const Sponsor = ({ r }: { r: Req }) => (
   <div className="sponsor">
     <span className="face"><img src="/hansung-logo.png" alt="" /></span>
-    <div><strong>{sponsorName(r)}</strong><p className="hint">{r.sponsorSchool ? '학교 계정으로 로그인 · 학번은 본인이 입력' : '학번은 본인이 입력'}</p></div>
+    <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
   </div>
 )
 

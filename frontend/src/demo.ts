@@ -38,7 +38,7 @@ function need(ok: unknown, code: string): asserts ok { if (!ok) throw new ApiErr
 const cost = (r: Row) => r.amount ?? r.estimate
 const unsent = (p: string) => rows.filter((x) => x.sponsor === p && (x.status === 'claimed' || x.status === 'receipt')).length
 const link = (r: Row, sponsor: string) => Object.assign(r, { status: r.hasPhoto ? 'receipt' : 'claimed', sponsor, sponsorSchool: false, sponsorYear: people[sponsor]?.year, claimedAt: at(0), receiptAt: r.hasPhoto ? at(0) : undefined, reopenedAt: undefined })
-const unlink = (r: Row) => Object.assign(r, { status: 'open', sponsor: undefined, sponsorYear: undefined, claimedAt: undefined, returned: undefined, returnedAt: undefined, reopenedAt: at(0) })
+const unlink = (r: Row) => Object.assign(r, { missedBefore: r.missedBefore || r.status === 'sent', status: 'open', canRematch: false, missingAt: undefined, resentAt: undefined, sentAt: undefined, sponsor: undefined, sponsorYear: undefined, claimedAt: undefined, returned: undefined, returnedAt: undefined, reopenedAt: at(0) })
 /** 미리 올려 둔 도움과 기다리는 요청을 오래된 것부터 잇는다. */
 function pair() {
   for (const r of rows.filter((x) => x.status === 'open')) {
@@ -92,6 +92,8 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       Object.assign(r, { status: 'receipt', kind: b.kind, hasAttend: attend, amount: Math.min(b.actual, r.estimate), hasPhoto: true, bank: b.bank, account: String(b.account).replace(/[\s-]/g, ''), holder: b.holder, receiptAt: at(0), returned: undefined, returnedAt: undefined }); return null
     case 'GET /requests/:id/photo': case 'GET /requests/:id/attend': return { url: photos.get(`${id}/${act}`) ?? '' }
     case 'POST /requests/:id/sent': need(r?.status === 'receipt', 'CHANGED'); Object.assign(r, { status: 'sent', sentAt: at(0) }); return null
+    case 'POST /requests/:id/missing': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { missingAt: at(0), canRematch: !r.missedBefore }); return null // 시연에서는 30분을 기다리지 않는다
+    case 'POST /requests/:id/resent': need(r?.status === 'sent' && r.missingAt, 'CHANGED'); r.resentAt = at(0); return null
     case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
     case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined }))
     case 'POST /rides':
