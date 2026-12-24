@@ -1,6 +1,6 @@
 # 이어부기 인프라 (Terraform + Ansible)
 
-AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront ACM만 `us-east-1`). 2026-12-24부터 **https://hsutaxi.site 로 운영 중**이고, `main`에 올리면 CI를 거쳐 자동으로 배포됩니다.
+AWS 네이티브 서버리스 구성입니다(서울 리전 `ap-northeast-2`, CloudFront ACM만 `us-east-1`). 2026-12-24부터 **https://hsutaxi.site 로 운영 중**이고, `main`에 올리면 CI를 거쳐 자동으로 배포됩니다.
 
 ## 확정 인프라 구성
 
@@ -29,7 +29,7 @@ AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront 
 cd infra
 cp example.tfvars prod.tfvars
 cp ansible/group_vars/prod.yml.example ansible/group_vars/prod.yml
-cp backend.hcl.example backend.hcl   # 필수. 원격 상태 버킷과 잠금 표 이름을 넣는다
+cp backend.hcl.example backend.hcl   # 필수. 원격 상태 버킷과 잠금 표 이름을 넣습니다
 # 두 파일에 개인 AWS 프로필(default 금지)·계정 번호·Google Client ID·운영자 표기를 입력
 ```
 
@@ -70,7 +70,7 @@ cd infra/ansible
 ansible-playbook playbooks/verify.yml
 
 # 행사 종료 후 영수증·웹 S3 비우기 + DynamoDB 삭제보호 해제 + 전체 삭제
-# 주의: 2년 보관해야 하는 운영자 기록(LOG#)도 함께 지워진다. 먼저 다른 곳에 옮긴다.
+# 주의: 2년 보관해야 하는 운영자 기록(LOG#)도 함께 지워집니다. 먼저 다른 곳에 옮깁니다.
 ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 ```
 
@@ -105,10 +105,10 @@ ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 
 ### 알림 메일 켜기
 
-1. `infra/bootstrap`을 다시 apply해 배포 역할에 SES 권한을 준다(관리자 로컬에서 한 번).
-2. Actions Variables에 `MAIL_FROM`(예: `noreply@hsutaxi.site`)을 넣고 배포한다. 비우면 메일은 꺼진 채다.
-3. `terraform output mail_dkim_records`에 나온 CNAME 3개를 DNS에 넣는다.
-4. SES 콘솔(서울)에서 프로덕션 액세스를 신청한다. 승인 전에는 확인된 주소로만 보낼 수 있다.
+1. `infra/bootstrap`을 다시 apply해 배포 역할에 SES 권한을 줍니다(관리자 로컬에서 한 번).
+2. Actions Variables에 `MAIL_FROM`(예: `noreply@hsutaxi.site`)을 넣고 배포합니다. 비우면 메일은 꺼진 채입니다.
+3. `terraform output mail_dkim_records`에 나온 CNAME 3개를 DNS에 넣습니다.
+4. SES 콘솔(서울)에서 프로덕션 액세스를 신청합니다. 승인 전에는 확인된 주소로만 보낼 수 있습니다.
 
 ## 행사 전 체크리스트
 
