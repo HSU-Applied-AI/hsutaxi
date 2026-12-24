@@ -68,9 +68,9 @@ const consents = (role: Role, outside: boolean): Consent[] => role === 'student'
 ] : [
   { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a> 동의</> },
   { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a> 동의</>, about: [
-    ['목적', '로그인, 후배와 연결, 신고 처리'], ['항목', `이름, ${outside ? '' : '학번, '}메일, 맡은 요청, 미리 정한 금액`], ['보관 기간', until]] },
+    ['목적', '로그인, 후배와 연결, 신고 처리'], ['항목', `이름, ${outside ? '학교 이름(적은 경우), ' : '학번, '}메일, 맡은 요청, 미리 정한 금액`], ['보관 기간', until]] },
   { key: 'share', name: '후배에게 정보 제공 동의', about: [
-    ['받는 사람', <><strong>맡은 후배</strong>에게 {outside ? '학교 계정을 썼는지를' : '학번(입학 연도)과 학교 계정을 썼는지를'} 보여요</>], ['목적', <strong>누가 돕는지 안내</strong>], ['보관 기간', until]] },
+    ['받는 사람', <><strong>맡은 후배</strong>에게 {outside ? '학교 이름(적은 경우)과 학교 계정을 썼는지를' : '학번(입학 연도)과 학교 계정을 썼는지를'} 보여요</>], ['목적', <strong>누가 돕는지 안내</strong>], ['보관 기간', until]] },
   { key: 'age', name: outside ? '만 14세 이상이에요' : '만 14세 이상이고, 한성대를 졸업했거나 다닌 적이 있어요' },
 ]
 
@@ -98,7 +98,7 @@ export function Join({ want }: { want?: Role }) {
     <div className="narrow">
       <h1>가입</h1>
       <p>{me?.email}</p>
-      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/profile', { role, name: f.name, studentNo: f.studentNo === undefined ? undefined : String(f.studentNo).trim(), dept: f.dept, consent: CONSENT_VERSION, agreed }), '가입했어요').then((ok) => { if (ok) location.hash = role === 'student' ? '/request' : '/help' }))}>
+      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/profile', { role, name: f.name, studentNo: f.studentNo === undefined ? undefined : String(f.studentNo).trim(), dept: f.dept, univ: f.univ ? String(f.univ).trim() || undefined : undefined, consent: CONSENT_VERSION, agreed }), '가입했어요').then((ok) => { if (ok) location.hash = role === 'student' ? '/request' : '/help' }))}>
         <fieldset className="choice">
           <legend>재학생인가요, 선배인가요?</legend>
           <label><input type="radio" name="role" checked={role === 'student'} disabled={!school} onChange={() => pick('student')} /><span><strong>재학생</strong>택시비 요청, 같이 타기</span></label>
@@ -116,6 +116,7 @@ export function Join({ want }: { want?: Role }) {
         ) : (
           <>
             <label className="check"><input type="checkbox" checked={outside} onChange={() => { setOutside(!outside); setAgreed([]) }} /><span>한성대를 다닌 적이 없어요</span></label>
+            {outside && !school && <Field label="학교 이름 (선택)" hint="한성대가 아니면 적어 주세요. 본인이 입력한 값으로 표시돼요"><input name="univ" maxLength={20} autoComplete="off" /></Field>}
             {!outside && <Field label="입학 연도" hint="2018년에 입학했으면 18"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={4} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').replace(/^(?:19|20)(\d\d)$/, '$1'))} /><span>학번</span></span></Field>}
             <Notice title={outside ? '맡은 후배에게 ‘익명의 선배님’으로 보여요' : `맡은 후배에게만 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
           </>

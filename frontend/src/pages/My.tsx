@@ -10,7 +10,7 @@ export function My() {
       <h1>내 정보</h1>
       <section className="card who">
         <span className="face"><img src="/hansung-logo.png" alt="" /></span>
-        <div><strong>{p?.name ?? (me ? '가입 전' : '로그인해 주세요')}</strong>{me && <p className="hint">{p ? `${p.role === 'student' ? '재학생' : '선배'} · ${p.year ? `${p.year}학번` : p.dept ?? '익명의 선배님'}` : me.email}</p>}</div>
+        <div><strong>{p?.name ?? (me ? '가입 전' : '로그인해 주세요')}</strong>{me && <p className="hint">{p ? `${p.role === 'student' ? '재학생' : '선배'} · ${p.year ? `${p.year}학번` : p.dept ?? '익명의 선배님'}${p.univ ? ` · ${p.univ} (본인 입력)` : ''}` : me.email}</p>}</div>
       </section>
       {!p && <a className="button main wide" href="#/login">{me ? '가입하기' : '로그인'}</a>}
       <ul className="rows">
