@@ -125,8 +125,11 @@
 
 - name: Terraform 포맷 검사
   ansible.builtin.command:
-    cmd: terraform fmt -check -recursive
+    cmd: "terraform fmt -check {{ item }}"
     chdir: "{{ infra_dir }}"
+  loop:
+    - "."
+    - "bootstrap"
   changed_when: false
 
 - name: Terraform 구문 검증 (backend=false)
