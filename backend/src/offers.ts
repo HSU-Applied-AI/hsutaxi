@@ -8,7 +8,7 @@ import { settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
 /** 선배가 미리 올려 둔 도움. 한 선배에 하나. 한 사람에게 max원까지, 앞으로 left명 */
-type Offer = { pk: string; sponsorId: string; max: number; left: number; createdAt: string }
+type Offer = { pk: string; max: number; left: number; createdAt: string }
 const key = (id: string) => ({ pk: `OFFER#${id}` })
 const SAME_CLICK = 10e3
 
@@ -25,7 +25,7 @@ export async function save(u: User, b: Body) {
   if (u.offerTag === tag && u.offeredAt! > recent) return
   check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS')
   await tx([
-    [{ Put: { TableName, Item: { ...key(u.id), sponsorId: u.id, max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { ...key(u.id), max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET offeredAt = :at, offerTag = :tag', ConditionExpression: 'banned = :no AND (attribute_not_exists(offeredAt) OR offeredAt <= :recent OR offerTag <> :tag)', ExpressionAttributeValues: { ':at': createdAt, ':tag': tag, ':recent': recent, ':no': false } } }, 'CHANGED'],
   ])
   await matchOffer(u.id)
@@ -63,7 +63,7 @@ export const matchRequest = (id: string) => quietly('match', async () => {
   const r = await get<Request>(`REQ#${id}`)
   if (r?.status !== 'open') return
   const fit = (await list<Offer>('OFFER')).filter((o) => o.max >= cost(r))
-  await each(fit, (o) => pair(id, o.sponsorId), ['ALREADY_TAKEN', 'NOT_FOUND'], true)
+  await each(fit, (o) => pair(id, o.pk.slice('OFFER#'.length)), ['ALREADY_TAKEN', 'NOT_FOUND'], true)
 })
 /** 도움 하나를, 금액이 맞는 요청 중 가장 오래 기다린 것부터 잇는다. */
 export const matchOffer = (sponsorId: string) => quietly('match', async () => {

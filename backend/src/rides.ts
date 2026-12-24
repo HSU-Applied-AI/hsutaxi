@@ -21,11 +21,12 @@ async function seat(u: User, rideId: string): Promise<Step> {
 }
 
 export async function list(u: User) {
-  const rows = await query<Ride>('RIDE', new Date(Date.now() - GONE).toISOString())
-  return rows.map((r) => {
-    const joined = r.members.has(u.id)
-    return { id: r.id, area: r.area, meet: r.meet, departAt: r.departAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: joined ? r.chat : undefined, fare: r.fare }
-  })
+  const rows = await query<Ride & { listAt: string }>('RIDE', new Date(Date.now() - GONE).toISOString())
+  // 오픈채팅 주소는 목록 색인에 없다. 들어간 방 것만 따로 읽는다.
+  return Promise.all(rows.map(async (r) => {
+    const joined = r.members.has(u.id), chat = joined ? (await get<Ride>(`RIDE#${r.id}`))?.chat : undefined
+    return { id: r.id, area: r.area, meet: r.meet, departAt: r.listAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat, fare: r.fare }
+  }))
 }
 
 export async function create(u: User, b: Body) {
