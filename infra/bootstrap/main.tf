@@ -179,9 +179,138 @@ resource "aws_iam_role" "github_plan" {
   })
 }
 
-resource "aws_iam_role_policy_attachment" "github_plan_readonly" {
-  role       = aws_iam_role.github_plan.name
-  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+resource "aws_iam_role_policy" "github_plan_readonly" {
+  name = "${var.project_name}-plan-readonly"
+  role = aws_iam_role.github_plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ProjectS3PlanRead"
+        Effect = "Allow"
+        Action = [
+          "s3:ListBucket",
+          "s3:GetBucket*",
+          "s3:GetAccelerateConfiguration",
+          "s3:GetEncryptionConfiguration",
+          "s3:GetLifecycleConfiguration",
+          "s3:GetReplicationConfiguration",
+          "s3:GetIntelligentTieringConfiguration",
+        ]
+        Resource = [
+          "arn:aws:s3:::${var.project_name}-*",
+        ]
+      },
+      {
+        Sid    = "ProjectDynamoDBPlanRead"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DescribeTable",
+          "dynamodb:DescribeTimeToLive",
+          "dynamodb:DescribeContinuousBackups",
+          "dynamodb:ListTagsOfResource",
+        ]
+        Resource = [
+          "arn:aws:dynamodb:${var.region}:${local.account_id}:table/${var.project_name}",
+          "arn:aws:dynamodb:${var.region}:${local.account_id}:table/${var.project_name}/*",
+          "arn:aws:dynamodb:${var.region}:${local.account_id}:table/${var.project_name}-*",
+        ]
+      },
+      {
+        # Terraform aws_lambda_function refresh requires GetFunction/GetFunctionConfiguration.
+        # Move runtime secrets out of Lambda env vars in a coordinated backend+infra change
+        # to eliminate secret exposure to this role.
+        Sid    = "ProjectLambdaPlanRead"
+        Effect = "Allow"
+        Action = [
+          "lambda:GetFunction",
+          "lambda:GetFunctionConfiguration",
+          "lambda:GetFunctionCodeSigningConfig",
+          "lambda:GetPolicy",
+          "lambda:ListVersionsByFunction",
+          "lambda:ListTags",
+        ]
+        Resource = [
+          "arn:aws:lambda:${var.region}:${local.account_id}:function:${var.project_name}-*",
+        ]
+      },
+      {
+        Sid    = "ProjectIAMPlanRead"
+        Effect = "Allow"
+        Action = [
+          "iam:GetRole",
+          "iam:GetRolePolicy",
+          "iam:ListRolePolicies",
+          "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole",
+          "iam:ListRoleTags",
+        ]
+        Resource = [
+          "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
+        ]
+      },
+      {
+        Sid    = "ServerlessPlanRead"
+        Effect = "Allow"
+        Action = [
+          "apigateway:GET",
+          "cloudfront:Get*",
+          "cloudfront:List*",
+          "events:Describe*",
+          "events:List*",
+          "logs:Describe*",
+          "logs:ListTagsForResource",
+          "logs:ListTagsLogGroup",
+          "sns:Get*",
+          "sns:List*",
+          "cloudwatch:Describe*",
+          "cloudwatch:ListTagsForResource",
+          "budgets:ViewBudget",
+          "budgets:Describe*",
+          "budgets:ListTagsForResource",
+          "acm:DescribeCertificate",
+          "acm:ListTagsForCertificate",
+          "route53:Get*",
+          "route53:List*",
+          "ses:Get*",
+          "ses:List*",
+          "servicequotas:GetServiceQuota",
+          "lambda:GetAccountSettings",
+          "sts:GetCallerIdentity",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "DenyAppDataReads"
+        Effect = "Deny"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:BatchGetItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:PartiQLSelect",
+        ]
+        Resource = [
+          "arn:aws:dynamodb:${var.region}:${local.account_id}:table/${var.project_name}",
+          "arn:aws:dynamodb:${var.region}:${local.account_id}:table/${var.project_name}/*",
+        ]
+      },
+      {
+        Sid    = "DenyReceiptAndWebObjectReads"
+        Effect = "Deny"
+        Action = [
+          "s3:GetObject",
+          "s3:GetObjectVersion",
+          "s3:GetObjectAttributes",
+          "s3:GetObjectTagging",
+        ]
+        Resource = [
+          "arn:aws:s3:::${var.project_name}-receipts-*/*",
+          "arn:aws:s3:::${var.project_name}-web-*/*",
+        ]
+      },
+    ]
+  })
 }
 
 resource "aws_iam_role_policy" "github_plan_tfstate_lock" {
@@ -290,12 +419,33 @@ resource "aws_iam_role_policy" "github_deploy_policy" {
           "iam:PutRolePolicy",
           "iam:GetRolePolicy",
           "iam:DeleteRolePolicy",
-          "iam:AttachRolePolicy",
-          "iam:DetachRolePolicy",
           "iam:PassRole",
         ]
         Resource = [
           "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
+        ]
+      },
+      {
+        Sid    = "DenyModifyCICDRoles"
+        Effect = "Deny"
+        Action = [
+          "iam:CreateRole",
+          "iam:DeleteRole",
+          "iam:UpdateRole",
+          "iam:UpdateRoleDescription",
+          "iam:UpdateAssumeRolePolicy",
+          "iam:TagRole",
+          "iam:UntagRole",
+          "iam:PutRolePolicy",
+          "iam:DeleteRolePolicy",
+          "iam:AttachRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:PutRolePermissionsBoundary",
+          "iam:DeleteRolePermissionsBoundary",
+          "iam:PassRole",
+        ]
+        Resource = [
+          "arn:aws:iam::${local.account_id}:role/${var.project_name}-github-*",
         ]
       },
       {

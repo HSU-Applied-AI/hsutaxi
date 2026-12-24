@@ -1,13 +1,10 @@
 name: Deploy (AWS OIDC STS)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "infra/**"
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
     inputs:
       mode:
@@ -39,6 +36,12 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to AWS (OIDC STS)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'plan' && 'production-plan' || 'production' }}
     runs-on: ubuntu-latest
     permissions:
@@ -46,6 +49,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: 필수 배포 변수 확인
         env:
@@ -104,6 +109,7 @@ jobs:
           CUSTOM_DOMAIN_ACM_VALIDATED: ${{ vars.CUSTOM_DOMAIN_ACM_VALIDATED || 'false' }}
           PURGE_AT: ${{ vars.PURGE_AT || '2027-01-08T00:00:00+09:00' }}
           BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD || '50' }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
           OPERATOR_NAME: ${{ vars.OPERATOR_NAME || '부기택시 운영팀' }}
           OPERATOR_CONTACT: ${{ vars.OPERATOR_CONTACT || '추후 공지' }}
           EVENT_NAME: ${{ github.event_name }}
@@ -141,6 +147,7 @@ jobs:
               f'custom_domain_acm_validated = {os.environ.get("CUSTOM_DOMAIN_ACM_VALIDATED", "false").lower()}',
               f'purge_at = {json.dumps(os.environ["PURGE_AT"])}',
               f'budget_limit_usd = {int(os.environ.get("BUDGET_LIMIT_USD", "50"))}',
+              f'mail_from = {json.dumps(os.environ.get("MAIL_FROM", ""))}',
           ]
           with open("infra/build/ci.tfvars", "w", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
