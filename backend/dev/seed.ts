@@ -1,0 +1,33 @@
+import type { Session } from '../src/auth.ts'
+import * as requests from '../src/requests.ts'
+import * as rides from '../src/rides.ts'
+import { saveSettings } from '../src/settings.ts'
+import type { Storage } from '../src/storage.ts'
+import { join, needUser } from '../src/users.ts'
+
+const s = (id: string, school = true): Session => ({ id, email: `${id}@${school ? 'hansung.ac.kr' : 'example.com'}`, school })
+export const people: Record<string, Session> = { student: s('student'), alumni: s('alumni', false), admin: s('admin', false), new: s('new') }
+
+const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
+
+/** 화면을 볼 때 쓰는 가상 데이터. 실제 사람이나 거래가 아니다. */
+export async function seed(st: Storage, photos: Map<string, Buffer>) {
+  await saveSettings({ openAt: hours(-3), closeAt: hours(12), proofCloseAt: hours(60), paused: false, perPerson: 30000, totalCap: 5000000 })
+  const add = async (who: Session, role: string, name: string) => { await join(who, { role, name, studentNo: '2171000', dept: '컴퓨터공학부', consent: 'dev' }); return needUser(who) }
+  await add(people.student!, 'student', '김낙산'); await add(people.alumni!, 'alumni', '이성곽')
+  const helper = await add(s('helper'), 'alumni', '박선배')
+  const areas: [string, number][] = [['노원구 상계동', 17000], ['강서구 화곡동', 29000], ['의정부시 호원동', 26000], ['은평구 불광동', 16000], ['중랑구 면목동', 13000], ['고양시 화정동', 30000], ['관악구 신림동', 22000]]
+  for (const [i, [area, estimate]] of areas.entries()) {
+    const u = await add(s(`s${i}`), 'student', `학생${i}`)
+    const { id } = await requests.create(u, { area, estimate, attending: true })
+    if (i < 5) continue
+    await requests.claim(helper, id)
+    photos.set(`receipts/${id}.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    await requests.submitReceipt(u, id, { actual: estimate - 1200, bank: '가상은행', account: '000000000000', holder: '학생' }, st)
+    await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' })
+  }
+  const chat = 'https://open.kakao.com/o/example'
+  const r = await rides.create(await needUser(s('s0')), { area: '노원·도봉 방면', meet: '정문 버스정류장 앞', departAt: hours(1.5), who: 'any', chat })
+  await rides.join(await needUser(s('s1')), r.id); await rides.join(await needUser(s('s2')), r.id)
+  await rides.create(await needUser(s('s3')), { area: '은평·고양 방면', meet: '낙산관 앞', departAt: hours(2), who: 'women', chat })
+}

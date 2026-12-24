@@ -1,0 +1,30 @@
+{
+  "name": "hansung-motsun-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "db": "docker run --rm -d --name motsun-db -p 127.0.0.1:8123:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory -sharedDb",
+    "dev": "node dev/server.ts",
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc",
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node24 --format=esm --minify --outfile=dist/index.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1197.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/lib-dynamodb": "^3.1197.0",
+    "@aws-sdk/s3-presigned-post": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

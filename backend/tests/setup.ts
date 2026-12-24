@@ -1,0 +1,35 @@
+process.env.DYNAMODB_ENDPOINT ??= 'http://127.0.0.1:8123'
+process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret'
+process.env.GOOGLE_CLIENT_ID = 'test-client'
+process.env.ADMIN_EMAILS = 'op@example.com'
+process.env.TABLE_NAME = `t${process.pid}`
+const { respond, cookie } = await import('../src/handler.ts')
+const { issue } = await import('../src/auth.ts')
+const { db, TableName } = await import('../src/db.ts')
+const { UpdateCommand } = await import('@aws-sdk/lib-dynamodb')
+export const { resetTable } = await import('../dev/table.ts') // 위 환경변수를 정한 뒤에 불러야 한다
+
+export const photos = new Set<string>()
+const storage = { ticket: async (k: string) => { photos.add(k); return { url: 'u', fields: {} } }, exists: async (k: string) => photos.has(k), view: async (k: string) => `signed:${k}` }
+const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
+export const window = { openAt: hours(-1), closeAt: hours(10), proofCloseAt: hours(40), paused: false, perPerson: 30000, totalCap: 5000000 }
+
+/** 실제 요청 처리기를 그대로 부른다. 실패하면 오류 코드를 돌려준다. */
+export function as(id: string | null, o: { school?: boolean; email?: string } = {}) {
+  const school = o.school ?? true, email = o.email ?? `${id}@${school ? 'hansung.ac.kr' : 'example.com'}`
+  return async (route: string, body: unknown = {}, type = 'application/json') => {
+    const [method, rawPath] = route.split(' ')
+    const cookies = id ? [cookie(await issue({ id, email, school })).split(';')[0]!] : []
+    const r = await respond({ rawPath, cookies, headers: { 'content-type': type }, body: JSON.stringify(body), requestContext: { http: { method } } } as any, storage)
+    const out = JSON.parse(r.body!)
+    return r.statusCode === 200 ? out : (out.error as string)
+  }
+}
+export const op = as('op', { school: false, email: 'op@example.com' })
+export const joinAs = async (id: string, role: 'student' | 'alumni', school = true) => {
+  const me = as(id, { school }); const r = await me('POST /api/profile', { role, name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' })
+  if (r !== null) throw new Error(r)
+  return me
+}
+export const poke = (pk: string, field: string, value: unknown) =>
+  db.send(new UpdateCommand({ TableName, Key: { pk }, UpdateExpression: 'SET #f = :v', ExpressionAttributeNames: { '#f': field }, ExpressionAttributeValues: { ':v': value } }))

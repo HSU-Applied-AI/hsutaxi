@@ -1,0 +1,20 @@
+import { GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { config } from './config.ts'
+
+export interface Storage {
+  ticket(key: string): Promise<{ url: string; fields: Record<string, string> }>
+  exists(key: string): Promise<boolean>
+  view(key: string): Promise<string>
+}
+const s3 = new S3Client({})
+
+/** 영수증 사진은 비공개 보관함에 두고, 올릴 때와 볼 때마다 짧게 열리는 주소를 만든다. */
+export const s3Storage: Storage = {
+  ticket: (Key) => createPresignedPost(s3, {
+    Bucket: config.bucket, Key, Expires: 120, Fields: { 'Content-Type': 'image/jpeg' }, Conditions: [['content-length-range', 1, 5 * 1024 * 1024], { 'Content-Type': 'image/jpeg' }],
+  }),
+  exists: (Key) => s3.send(new HeadObjectCommand({ Bucket: config.bucket, Key })).then(() => true, (e) => { if (e.name === 'NotFound') return false; throw e }),
+  view: (Key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: config.bucket, Key, ResponseCacheControl: 'no-store' }), { expiresIn: 60 }),
+}

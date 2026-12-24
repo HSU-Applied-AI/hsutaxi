@@ -1,0 +1,29 @@
+/** 학교·행사마다 달라지는 값은 이 파일과 환경변수에만 둔다. */
+const env = (k: string, fallback = '') => process.env[k] ?? fallback
+
+export const config = {
+  schoolDomain: env('SCHOOL_DOMAIN', 'hansung.ac.kr'),
+  table: env('TABLE_NAME', 'motsun'),
+  bucket: env('RECEIPT_BUCKET'),
+  googleClientId: env('GOOGLE_CLIENT_ID'),
+  sessionSecret: env('SESSION_SECRET'),
+  admins: env('ADMIN_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+  /** 이 시각이 지나면 DynamoDB가 사람·요청·합승·신고 기록을 스스로 지운다. */
+  purgeAt: Math.floor(Date.parse(env('PURGE_AT', '2027-01-08T00:00:00+09:00')) / 1000),
+}
+
+/** 운영자도 넘길 수 없는 한도. 전체 한도는 기부금품 등록 기준(1천만 원)보다 낮게 둔다. */
+export const HARD = { perPerson: 50_000, totalCap: 9_900_000 }
+export const RIDE_SEATS = 4
+export const MAX_UNSENT_CLAIMS = 3
+export const REMATCH_HOURS = 12
+
+/** 처음 켤 때 한 번 저장되는 값. 뒤에는 운영자 화면에서 바꾼다. */
+export const defaultSettings = {
+  openAt: '2026-12-27T03:00:00.000Z', // 12-27 12:00 KST
+  closeAt: '2026-12-28T21:00:00.000Z', // 12-29 06:00 KST
+  proofCloseAt: '2026-12-30T14:59:00.000Z', // 12-30 23:59 KST
+  paused: false,
+  perPerson: 30_000,
+  totalCap: 5_000_000,
+}
