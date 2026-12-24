@@ -130,7 +130,7 @@ function Mine({ r }: { r: Req }) {
 const Sponsor = ({ r }: { r: Req }) => (
   <div className="sponsor">
     <span className="face"><img src="/hansung-logo.png" alt="" /></span>
-    <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
+    <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorUniv && `${r.sponsorUniv} (본인 입력)`, r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
   </div>
 )
 

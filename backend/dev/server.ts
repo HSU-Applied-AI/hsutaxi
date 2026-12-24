@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 
 process.env.DYNAMODB_ENDPOINT ??= 'http://127.0.0.1:8123'
 process.env.SESSION_SECRET ??= 'local-only-secret-local-only-secret'
+process.env.PAY_ENC_KEY ??= 'local-only-pay-key-local-only-pay-key'
 process.env.ADMIN_EMAILS ??= 'admin@example.com'
 const { respond, cookie } = await import('../src/handler.ts')
 const { issue } = await import('../src/auth.ts')

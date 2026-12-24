@@ -6,7 +6,7 @@ export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
 export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number }
 export type Kind = 'app' | 'other'
 export type Req = {
-  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
+  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; hasPhoto: boolean; thanks?: string
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 이체 내역 */
   kind?: Kind; hasAttend?: boolean
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
@@ -15,7 +15,7 @@ export type Req = {
   /** 학생이 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 이 일로 이미 한 번 선배를 바꿨는지 */
   missingAt?: string; resentAt?: string; missedBefore?: boolean
 }
-export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
+export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' }

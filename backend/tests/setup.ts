@@ -1,5 +1,6 @@
 process.env.DYNAMODB_ENDPOINT ??= 'http://127.0.0.1:8123'
 process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret'
+process.env.PAY_ENC_KEY = 'test-pay-key-test-pay-key-test-pay-key'
 process.env.GOOGLE_CLIENT_ID = 'test-client'
 process.env.ADMIN_EMAILS = 'op@example.com'
 process.env.TABLE_NAME = `t${process.pid}`
