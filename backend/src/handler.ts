@@ -10,6 +10,7 @@ import { s3Storage, type Storage } from './storage.ts'
 import { join, needUser, setMail } from './users.ts'
 import { settle } from './db.ts'
 import { me } from './me.ts'
+import { leave } from './leave.ts'
 import * as offers from './offers.ts'
 
 type Ctx = { s: Session | null; b: Body; id: string; st: Storage; cookies: string[] }
@@ -27,6 +28,7 @@ const routes: Record<string, Route> = {
   'GET /api/me': (c) => me(c.s),
   'POST /api/profile': (c) => join(c.s, c.b),
 
+  'POST /api/leave': async (c) => { await leave(c.s, c.st); c.cookies.push(cookie('', 0)) },
   'POST /api/notify': async (c) => setMail(await needUser(c.s), c.b),
 
   'GET /api/requests': async (c) => { return requests.openList(await alumni(c)) },

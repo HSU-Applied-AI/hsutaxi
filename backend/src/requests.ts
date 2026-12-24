@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { goneId } from './auth.ts'
 import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, REMATCH_HOURS, config } from './config.ts'
 import { TableName, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
@@ -36,6 +37,9 @@ export const breakable = (r: Request) => unsent(r) || (r.status === 'sent' && !!
 export const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
+/** 선배 쪽 기록에서 이 요청을 뺀다. 보낸 뒤 탈퇴한 선배는 지울 기록이 없다. */
+const unlink = (r: Request) => (r.sponsorId!.startsWith('GONE#') ? [] : [sponsor(r.sponsorId!, r.id, r.status === 'sent' ? 'dropSent' : 'drop')])
+
 export async function load(id: unknown): Promise<Request> {
   const r = typeof id === 'string' ? await get<Request>(`REQ#${id}`) : undefined
   check(r, 'NOT_FOUND')
@@ -43,7 +47,7 @@ export async function load(id: unknown): Promise<Request> {
 }
 
 /** 읽은 뒤 누가 먼저 바꿨으면(version이 다르면) 실패한다. set에서 undefined인 칸은 지운다. */
-function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Step {
+export function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Step {
   const names: Record<string, string> = { '#version': 'version' }, values: Record<string, unknown> = { ':v': r.version, ':one': 1 }
   const put: string[] = ['#version = #version + :one'], drop: string[] = []
   for (const [k, v] of Object.entries(set)) {
@@ -75,12 +79,12 @@ function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'dropSent' | 
 }
 
 export async function create(u: User, b: Body) {
-  const s = await settings(); needOpen(s); check(!u.requestId, 'ALREADY_REQUESTED')
+  const s = await settings(); needOpen(s); check(!u.requestId && !u.received, 'ALREADY_REQUESTED')
   const estimate = won(b.estimate, 1000, s.perPerson, 'OVER_LIMIT'), id = randomUUID(), createdAt = now()
   check(b.attending === true, 'BAD_INPUT')
   await tx([
     [{ Put: { TableName, Item: { pk: `REQ#${id}`, id, version: 1, status: 'open', studentId: u.id, area: text(b.area, 2, 20), estimate, createdAt, listKey: 'OPEN', listAt: createdAt, ttl: config.purgeAt }, ConditionExpression: 'attribute_not_exists(pk)' } }, 'CHANGED'],
-    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET requestId = :r', ConditionExpression: 'attribute_not_exists(requestId) AND banned = :no', ExpressionAttributeValues: { ':r': id, ':no': false } } }, 'ALREADY_REQUESTED'],
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET requestId = :r', ConditionExpression: 'attribute_not_exists(requestId) AND attribute_not_exists(received) AND banned = :no', ExpressionAttributeValues: { ':r': id, ':no': false } } }, 'ALREADY_REQUESTED'],
   ])
   return { id }
 }
@@ -89,8 +93,8 @@ export async function create(u: User, b: Body) {
 export async function withdraw(r: Request) {
   await tx([
     change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined, bank: undefined, account: undefined, holder: undefined }),
-    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: 'REMOVE requestId' } }, 'CHANGED'],
-    ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), sponsor(r.sponsorId, r.id, 'drop')] : []),
+    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${r.missedBefore ? 'SET received = :y ' : ''}REMOVE requestId ADD past :r`, ConditionExpression: 'requestId = :id', ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(r.missedBefore ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
+    ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), ...unlink(r)] : []),
   ])
 }
 export async function cancel(u: User, id: unknown) {
@@ -102,7 +106,7 @@ export async function cancel(u: User, id: unknown) {
 }
 
 export async function openList(u: User) {
-  const rows = (await list<Request>('OPEN')).filter((r) => !r.refused?.has(u.id))
+  const rows = (await list<Request>('OPEN')).filter((r) => !r.refused?.has(goneId(u.id)))
   return rows.map((r) => ({ id: r.id, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.createdAt }))
 }
 
@@ -113,7 +117,7 @@ export async function claim(u: User, id: unknown) {
 }
 /** 선배와 요청을 잇는다. 직접 맡을 때와 미리 돕기가 같은 조건을 지킨다. more에는 함께 바뀌어야 하는 것을 넣는다. */
 export async function link(r: Request, u: User, s: Settings, more: Step[] = []) {
-  check(!r.refused?.has(u.id), 'ALREADY_TAKEN')
+  check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
   await tx([
@@ -127,8 +131,8 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = []) 
 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
 export async function reopen(r: Request, refuse = false, tell = true) {
-  const id = r.sponsorId!
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(id, r.id, r.status === 'sent' ? 'dropSent' : 'drop'), money({ used: -cost(r), linked: -1 })])
+  const id = goneId(r.sponsorId!) // 식별값을 그대로 쌓아 두지 않는다
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r), money({ used: -cost(r), linked: -1 })])
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
@@ -238,7 +242,7 @@ export async function confirm(u: User, id: unknown, b: Body) {
   await notify(r.sponsorId)
 }
 
-async function myRows(u: User) {
+export async function myRows(u: User) {
   const ids = [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]
   return (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
 }

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { SignJWT, createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
 import { config } from './config.ts'
 import { check } from './errors.ts'
@@ -29,3 +30,6 @@ export async function readSession(token: string | undefined): Promise<Session | 
   return r?.payload.sub ? { id: r.payload.sub, email: String(r.payload.email), school: r.payload.school === true } : null
 }
 export const isAdmin = (s: Session | null) => !!s && config.admins.includes(s.email)
+
+/** 탈퇴한 사람을 가리키는 표시. 비밀 값 없이는 구글 식별값으로 되돌리거나 맞혀 볼 수 없다. */
+export const goneId = (id: string) => (id.startsWith('GONE#') ? id : `GONE#${createHmac('sha256', secret()).update(`gone:${id}`).digest('hex')}`)

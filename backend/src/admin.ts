@@ -1,6 +1,8 @@
+import { goneId } from './auth.ts'
 import { TableName, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
+import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
 import { breakable, dropAll, reopen, withdraw, type Request } from './requests.ts'
@@ -41,13 +43,18 @@ export async function resolve(id: string, b: Body) {
   if (r.resolvedAs) return check(r.resolvedAs === action, 'CHANGED') // 다른 운영자가 먼저 처리했다
   if (action === 'ban') {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
-    await tx([[{ Update: { TableName, Key: userKey(r.againstId), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'NOT_FOUND']])
-    const u = (await get<User>(userKey(r.againstId).pk))!
-    await dropOffer(u); await dropAll(u); await evict(u)
+    // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
+    if (!(await get<User>(userKey(r.againstId).pk))) await tx([markGone(r.againstId, { banned: true })])
+    else {
+      await tx([[{ Update: { TableName, Key: userKey(r.againstId), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
+      const u = await get<User>(userKey(r.againstId).pk)
+      check(u, 'CHANGED')
+      await dropOffer(u); await dropAll(u); await evict(u)
+    }
   }
-  const t = action === 'skip' ? undefined : await find(r)
+  const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(r.againstId)
   if (t && 'hostId' in t) await close(t)
-  else if (t && t.studentId === r.againstId) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
-  else if (t && t.sponsorId === r.againstId && breakable(t)) await reopen(t, true) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
+  else if (t && same(t.studentId)) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
+  else if (t && same(t.sponsorId) && breakable(t)) await reopen(t, true) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
   await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
 }

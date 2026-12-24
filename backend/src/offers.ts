@@ -1,3 +1,4 @@
+import { goneId } from './auth.ts'
 import { MAX_UNSENT_CLAIMS, config } from './config.ts'
 import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
@@ -41,7 +42,7 @@ export async function cancel(u: User) {
 /** 요청 하나와 도움 하나를 잇는다. 남은 사람 수를 줄이는 일까지 한 트랜잭션이라 약속한 사람 수를 넘지 않는다. */
 async function pair(reqId: string, sponsorId: string) {
   const [s, r, u, o] = await Promise.all([settings(), load(reqId), get<User>(userKey(sponsorId).pk), get<Offer>(key(sponsorId).pk)])
-  check(o && u && !u.banned, 'OFFER_GONE'); check(cost(r) <= o.max && !r.avoid?.has(sponsorId), 'NO_FIT')
+  check(o && u && !u.banned, 'OFFER_GONE'); check(cost(r) <= o.max && !r.avoid?.has(goneId(sponsorId)), 'NO_FIT')
   const same = { ConditionExpression: '#left = :left AND createdAt = :at', ExpressionAttributeNames: { '#left': 'left' } }, was = { ':left': o.left, ':at': o.createdAt }
   const use: Step = o.left > 1
     ? [{ Update: { TableName, Key: key(sponsorId), ...same, UpdateExpression: 'SET #left = :next', ExpressionAttributeValues: { ...was, ':next': o.left - 1 } } }, 'OFFER_GONE']

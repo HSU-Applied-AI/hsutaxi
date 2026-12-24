@@ -15,6 +15,7 @@ const storage = {
   ticket: async (key: string) => ({ url: `/api/dev/photo/${key}`, fields: {} }),
   exists: async (key: string) => photos.has(key),
   view: async (key: string) => `/api/dev/photo/${key}`,
+  remove: async (key: string) => photos.delete(key),
 }
 await resetTable(); await seed(storage, photos)
 

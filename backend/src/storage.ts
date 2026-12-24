@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { config } from './config.ts'
@@ -7,6 +7,7 @@ export interface Storage {
   ticket(key: string): Promise<{ url: string; fields: Record<string, string> }>
   exists(key: string): Promise<boolean>
   view(key: string): Promise<string>
+  remove(key: string): Promise<unknown>
 }
 const s3 = new S3Client({})
 
@@ -17,4 +18,5 @@ export const s3Storage: Storage = {
   }),
   exists: (Key) => s3.send(new HeadObjectCommand({ Bucket: config.bucket, Key })).then(() => true, (e) => { if (e.name === 'NotFound') return false; throw e }),
   view: (Key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: config.bucket, Key, ResponseCacheControl: 'no-store' }), { expiresIn: 60 }),
+  remove: (Key) => s3.send(new DeleteObjectCommand({ Bucket: config.bucket, Key })),
 }
