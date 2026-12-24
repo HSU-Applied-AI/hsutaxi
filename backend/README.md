@@ -2,7 +2,7 @@
 
 총회 날 밤 귀가 택시비가 필요한 재학생과 도와줄 선배를 잇는 서비스의 API. AWS Lambda 함수 하나와 DynamoDB 표 하나로 돈다. **아직 배포하지 않은 초안이다.**
 
-- 화면: `hansung-motsun-frontend` · 배포: `hansung-motsun-infra`
+- 화면: `../frontend` · 배포: `../infra`
 - 돈은 서비스를 거치지 않는다. 선배가 학생 계좌로 직접 보낸다.
 - 주소 목록은 `src/handler.ts`의 `routes`에 전부 있다.
 

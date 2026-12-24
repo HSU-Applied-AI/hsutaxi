@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 세 저장소가 나란히 있는 폴더에서: ./deploy.sh prod.tfvars
+# infra 폴더에서: ./deploy.sh prod.tfvars
 # 바뀌는 내용을 먼저 보여 주고, yes를 입력해야 배포한다.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -8,7 +8,7 @@ value() { sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$vars"; }
 profile=$(value aws_profile); client=$(value google_client_id)
 : "${profile:?aws_profile이 비었습니다}" "${client:?google_client_id가 비었습니다}"
 : "${VITE_OPERATOR_NAME:?화면에 나올 운영자 이름을 정해 주세요}" "${VITE_OPERATOR_CONTACT:?문의 받을 곳을 정해 주세요}"
-back=../hansung-motsun-backend front=../hansung-motsun-frontend
+back=../backend front=../frontend
 
 (cd "$back" && npm ci && npm run typecheck && npm run build)
 mkdir -p build && rm -f build/api.zip && zip -qj build/api.zip "$back/dist/index.mjs"

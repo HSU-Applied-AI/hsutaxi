@@ -6,7 +6,7 @@ CloudFront 주소 하나로 들어와서 화면은 S3, `/api/*`는 API Gateway �
 
 ## 배포
 
-세 저장소를 같은 폴더에 나란히 받고, Terraform·AWS CLI·Node 24·zip을 설치한다.
+Terraform·AWS CLI·Node 24·zip을 설치하고 이 폴더에서 실행한다.
 
 ```sh
 cp example.tfvars prod.tfvars   # 프로필, 계정 번호, 구글 클라이언트 ID, 운영자 메일
