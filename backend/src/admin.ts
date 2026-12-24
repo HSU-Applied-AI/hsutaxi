@@ -28,11 +28,11 @@ export async function report(u: User, b: Body) {
 }
 
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
-  const [state, s, reports] = await Promise.all([publicState(), settings(), list<Report>('REPORT')])
+  const [state, s, reports] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT')])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
   }))
   return { ...state, used: s.used, rev: s.rev, reports: rows }
 }

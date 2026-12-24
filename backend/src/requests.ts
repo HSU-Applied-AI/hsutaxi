@@ -114,7 +114,7 @@ export async function cancel(u: User, id: unknown) {
 
 export async function openList(u: User) {
   const rows = (await list<Request>('OPEN')).filter((r) => !r.refused?.has(goneId(u.id)))
-  return rows.map((r) => ({ id: r.id, way: r.way, place: r.place, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.createdAt }))
+  return rows.map((r) => ({ id: r.id, way: r.way, place: r.place, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.listAt }))
 }
 
 export async function claim(u: User, id: unknown) {

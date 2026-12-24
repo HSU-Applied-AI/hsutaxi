@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { joinAs, op, resetTable, window } from './setup.ts'
-const { list } = await import('../src/db.ts')
+const { LISTED, list } = await import('../src/db.ts')
+
+test('목록 색인에 복사하는 칸은 DynamoDB 한도인 20개를 넘지 않는다', () => { assert.ok(LISTED.length <= 20, `${LISTED.length}개`) }) // DynamoDB Local은 넘어도 받아 준다
 
 test('목록 색인에는 학생·신고자 식별값과 오픈채팅 주소가 복사되지 않고, 들어간 사람은 주소를 본다', async () => {
   await resetTable(); await op('PUT /api/admin/settings', window)
@@ -10,5 +12,6 @@ test('목록 색인에는 학생·신고자 식별값과 오픈채팅 주소가 
   const departAt = new Date(Date.now() + 3600e3).toISOString(); await s('POST /api/rides', { way: 'home', area: '노원구', meet: '한성대 정문', departAt, who: 'any', chat, fare: 24000 })
   const [r] = await list<any>('OPEN'), [p] = await list<any>('REPORT'), [d] = await list<any>('RIDE')
   assert.equal(r.studentId, undefined); assert.equal(p.reporterId, undefined); assert.equal(d.chat, undefined)
+  assert.ok((await a('GET /api/requests'))[0].createdAt); assert.ok((await op('GET /api/admin')).reports[0].createdAt) // 색인에 없어도 화면에는 만든 시각이 간다
   assert.deepEqual([(await s('GET /api/rides'))[0].chat, (await z('GET /api/rides'))[0].chat, (await z('GET /api/rides'))[0].departAt], [chat, undefined, departAt])
 })
