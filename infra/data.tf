@@ -30,13 +30,14 @@ resource "aws_dynamodb_table" "main" {
   # 되돌리기 백업은 일부러 끈다. 지운 계좌·이름이 백업에 남지 않게 하기 위해서다.
   point_in_time_recovery { enabled = false }
   server_side_encryption { enabled = true }
-  deletion_protection_enabled = true
+  deletion_protection_enabled = var.deletion_protection
 }
 
 # ── 영수증 사진 (비공개) ──
 resource "aws_s3_bucket" "receipts" {
   bucket = "${var.name}-receipts-${data.aws_caller_identity.me.account_id}"
 }
+
 resource "aws_s3_bucket_public_access_block" "receipts" {
   bucket                  = aws_s3_bucket.receipts.id
   block_public_acls       = true
@@ -44,6 +45,7 @@ resource "aws_s3_bucket_public_access_block" "receipts" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
+
 resource "aws_s3_bucket_lifecycle_configuration" "receipts" {
   bucket = aws_s3_bucket.receipts.id
   rule {
@@ -54,15 +56,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "receipts" {
     abort_incomplete_multipart_upload { days_after_initiation = 1 }
   }
 }
+
 resource "aws_s3_bucket_cors_configuration" "receipts" {
   bucket = aws_s3_bucket.receipts.id
   cors_rule {
     allowed_methods = ["POST"]
-    allowed_origins = ["https://${aws_cloudfront_distribution.web.domain_name}"]
+    allowed_origins = compact([
+      "https://${aws_cloudfront_distribution.web.domain_name}",
+      var.custom_domain != "" ? "https://${var.custom_domain}" : "",
+    ])
     allowed_headers = ["*"]
     max_age_seconds = 3000
   }
 }
+
 data "aws_iam_policy_document" "receipts_https" {
   statement {
     effect    = "Deny"
@@ -79,6 +86,7 @@ data "aws_iam_policy_document" "receipts_https" {
     }
   }
 }
+
 resource "aws_s3_bucket_policy" "receipts" {
   bucket = aws_s3_bucket.receipts.id
   policy = data.aws_iam_policy_document.receipts_https.json

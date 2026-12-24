@@ -6,3 +6,7 @@
 *.tfplan
 backend.hcl
 build/
+ansible/group_vars/prod.yml
+ansible/group_vars/local.yml
+ansible/group_vars/*.secret.yml
+ansible/.retry/

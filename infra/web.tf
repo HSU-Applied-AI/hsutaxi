@@ -1,6 +1,7 @@
 resource "aws_s3_bucket" "web" {
   bucket = "${var.name}-web-${data.aws_caller_identity.me.account_id}"
 }
+
 resource "aws_s3_bucket_public_access_block" "web" {
   bucket                  = aws_s3_bucket.web.id
   block_public_acls       = true
@@ -8,6 +9,7 @@ resource "aws_s3_bucket_public_access_block" "web" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
+
 data "aws_iam_policy_document" "web" {
   statement {
     actions   = ["s3:GetObject"]
@@ -23,10 +25,12 @@ data "aws_iam_policy_document" "web" {
     }
   }
 }
+
 resource "aws_s3_bucket_policy" "web" {
   bucket = aws_s3_bucket.web.id
   policy = data.aws_iam_policy_document.web.json
 }
+
 resource "aws_cloudfront_origin_access_control" "web" {
   name                              = var.name
   origin_access_control_origin_type = "s3"
@@ -36,6 +40,7 @@ resource "aws_cloudfront_origin_access_control" "web" {
 
 data "aws_cloudfront_cache_policy" "static" { name = "Managed-CachingOptimized" }
 data "aws_cloudfront_origin_request_policy" "api" { name = "Managed-AllViewerExceptHostHeader" }
+
 # 응답이 정한 시간만 저장한다. 공개 현황(10초)만 저장되고, 나머지는 no-store라 저장되지 않는다.
 # 쿠키를 구분 값에 넣어 한 사람의 응답이 다른 사람에게 갈 수 없게 한다.
 resource "aws_cloudfront_cache_policy" "api" {
@@ -76,8 +81,11 @@ resource "aws_cloudfront_response_headers_policy" "web" {
         "frame-src https://accounts.google.com/gsi/",
         "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
         "connect-src 'self' https://accounts.google.com/gsi/ https://${aws_s3_bucket.receipts.bucket_regional_domain_name}",
-        "img-src 'self' blob: data:",
-        "font-src 'self'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+        "img-src 'self' blob: data: https://${aws_s3_bucket.receipts.bucket_regional_domain_name}",
+        "font-src 'self'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
       ])
     }
   }
@@ -89,12 +97,14 @@ resource "aws_cloudfront_distribution" "web" {
   http_version        = "http2and3"
   price_class         = "PriceClass_200" # 서울 포함
   default_root_object = "index.html"
+  aliases             = local.attach_custom_cert ? [var.custom_domain] : []
 
   origin {
     origin_id                = "web"
     domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.web.id
   }
+
   origin {
     origin_id   = "api"
     domain_name = replace(aws_apigatewayv2_api.api.api_endpoint, "https://", "")
@@ -105,6 +115,7 @@ resource "aws_cloudfront_distribution" "web" {
       origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
+
   default_cache_behavior {
     target_origin_id           = "web"
     viewer_protocol_policy     = "redirect-to-https"
@@ -114,6 +125,7 @@ resource "aws_cloudfront_distribution" "web" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.static.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.web.id
   }
+
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     target_origin_id         = "api"
@@ -124,8 +136,15 @@ resource "aws_cloudfront_distribution" "web" {
     cache_policy_id          = aws_cloudfront_cache_policy.api.id
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.api.id
   }
+
   restrictions {
     geo_restriction { restriction_type = "none" }
   }
-  viewer_certificate { cloudfront_default_certificate = true }
+
+  viewer_certificate {
+    cloudfront_default_certificate = !local.attach_custom_cert
+    acm_certificate_arn            = local.attach_custom_cert ? local.active_acm_arn : null
+    ssl_support_method             = local.attach_custom_cert ? "sni-only" : null
+    minimum_protocol_version       = local.attach_custom_cert ? "TLSv1.2_2021" : "TLSv1"
+  }
 }

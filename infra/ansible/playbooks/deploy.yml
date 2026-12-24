@@ -1,0 +1,24 @@
+---
+- name: 한성멋선 AWS 서버리스 배포 (기본 plan-only, -e tf_apply=true 시 실제 반영)
+  hosts: localhost
+  gather_facts: true
+  vars_files:
+    - ../group_vars/all.yml
+  pre_tasks:
+    - name: 로컬 운영 변수 파일 확인 (group_vars/prod.yml)
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../group_vars/prod.yml"
+      register: prod_vars_file
+
+    - name: 로컬 운영 변수 로드
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../group_vars/prod.yml"
+      when: prod_vars_file.stat.exists
+  roles:
+    - role: preflight
+    - role: build_artifacts
+    - role: terraform_infra
+    - role: deploy_frontend
+      when: (tf_apply | bool) and (deploy_frontend | bool)
+    - role: verify_deployment
+      when: (tf_apply | bool) and (run_verify | bool)

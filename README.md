@@ -4,8 +4,8 @@
 
 | 폴더 | 내용 |
 |---|---|
-| `frontend/` | 화면 |
-| `backend/` | API (AWS Lambda + DynamoDB) |
-| `infra/` | AWS 배포 코드 (Terraform) |
+| `frontend/` | 화면 (React + Vite) |
+| `backend/` | API (AWS Lambda + DynamoDB + S3 Presigned URL) |
+| `infra/` | AWS 서버리스 인프라 및 배포 자동화 (Terraform + Ansible) |
 
-실행과 배포 방법은 각 폴더의 README에 있다.
+실행과 배포 방법은 각 폴더의 README에 있다. 백엔드에 남은 일은 [backend/TODO.md](backend/TODO.md)에 있다.

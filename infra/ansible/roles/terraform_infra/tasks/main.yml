@@ -1,0 +1,63 @@
+---
+- name: Terraform 초기화
+  ansible.builtin.command:
+    cmd: terraform init -input=false
+    chdir: "{{ infra_dir }}"
+  changed_when: false
+
+- name: Terraform 구문 검증
+  ansible.builtin.command:
+    cmd: terraform validate
+    chdir: "{{ infra_dir }}"
+  changed_when: false
+
+- name: Terraform 실행 계획 생성 (plan)
+  ansible.builtin.command:
+    cmd: "terraform plan -input=false -var-file={{ tfvars_file }} -out=build/deploy.tfplan"
+    chdir: "{{ infra_dir }}"
+  register: tf_plan_out
+  changed_when: false
+
+- name: Plan-only 모드 안내 (기본 안전장치)
+  ansible.builtin.debug:
+    msg: >-
+      Plan 생성 완료(infra/build/deploy.tfplan).
+      실제 AWS 반영을 하려면 '-e tf_apply=true' 를 명시해 다시 실행하세요.
+  when: not (tf_apply | bool)
+
+- name: Terraform 실제 반영 (apply)
+  ansible.builtin.command:
+    cmd: terraform apply -input=false build/deploy.tfplan
+    chdir: "{{ infra_dir }}"
+  when: tf_apply | bool
+  changed_when: true
+
+- name: Terraform 출력 수집
+  ansible.builtin.command:
+    cmd: terraform output -json
+    chdir: "{{ infra_dir }}"
+  register: tf_outputs_raw
+  changed_when: false
+  when: tf_apply | bool
+
+- name: Terraform 출력 파싱
+  ansible.builtin.set_fact:
+    tf_outputs: "{{ tf_outputs_raw.stdout | from_json }}"
+  when: tf_apply | bool
+
+- name: ACM 외부 DNS 검증 CNAME 안내 (커스텀 도메인 사용 시)
+  ansible.builtin.debug:
+    msg:
+      - "커스텀 도메인 ACM(us-east-1) 검증용 DNS 레코드:"
+      - "{{ tf_outputs.acm_validation_records.value }}"
+      - "DNS에 CNAME 등록 후 인증서가 Issued 되면 custom_domain_acm_validated = true 로 다시 apply하세요."
+  when:
+    - tf_apply | bool
+    - (tf_outputs.acm_validation_records.value | default([])) | length > 0
+
+- name: Google OAuth 승인된 자바스크립트 원본 안내
+  ansible.builtin.debug:
+    msg:
+      - "서비스 주소: {{ tf_outputs.url.value }}"
+      - "Google Cloud OAuth '승인된 자바스크립트 원본' 등록 대상: {{ tf_outputs.google_oauth_authorized_origins.value }}"
+  when: tf_apply | bool

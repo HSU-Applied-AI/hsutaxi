@@ -2,14 +2,16 @@ import { DEMO } from './config'
 
 export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
-export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number }
+export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number }
 export type Req = {
   id: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
-  createdAt: string; canRematch: boolean; bank?: string; account?: string; holder?: string
+  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
+  /** 선배가 영수증을 돌려보낸 이유와 시각, 연결이 풀려 다시 찾기 시작한 시각 */
+  returned?: string; returnedAt?: string; reopenedAt?: string
 }
-export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean } | null; requests: Req[] } | null
+export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; area: string; amount: number; arrived: boolean; createdAt: string }
-export type Ride = { id: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string }
+export type Ride = { id: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; against: 'student' | 'sponsor' | 'host' }
 export type Admin = State & { used: number; reports: Report[] }
 
@@ -20,7 +22,7 @@ const MESSAGES: Record<string, string> = {
   OVER_LIMIT: '한 사람 한도 안에서 적어 주세요.', ALREADY_REQUESTED: '이미 올린 요청이 있어요.', ALREADY_TAKEN: '방금 다른 선배가 맡았어요. 다른 후배를 골라 주세요.',
   TOTAL_FULL: '전체 후원 한도가 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
   NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
-  RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.',
+  RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.', STILL_LINKED: '이어진 요청이 끝난 뒤에 탈퇴할 수 있어요.',
   NOT_FOUND: '찾을 수 없어요.', BUSY: '지금 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.', NETWORK: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.',
 }
 export class ApiError extends Error {
@@ -55,6 +57,8 @@ export async function uploadPhoto(id: string, photo: Blob) {
   if (!r.ok) throw new ApiError('NO_PHOTO')
 }
 
+/** 같이 탈 때 한 사람 몫. 100원 단위로 올린다. */
+export const share = (fare: number, people: number) => Math.ceil(fare / people / 100) * 100
 export const won = (n: number) => n.toLocaleString('ko-KR') + '원'
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })
 export const day = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })

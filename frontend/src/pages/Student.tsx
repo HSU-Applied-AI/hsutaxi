@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, day, toJpeg, uploadPhoto, won, type Req } from '../api'
+import { api, day, share, toJpeg, uploadPhoto, won, type Req, type Ride } from '../api'
+import { BANKS } from '../config'
+import { sponsorName } from '../notices'
 import { Taxi } from '../Scene'
-import { AskButton, Empty, Field, MoneyInput, PhotoButton, ReportButton, digits, onSubmit, useApp, useRun } from '../ui'
+import { AskButton, Empty, Field, MoneyInput, Notice, PhotoButton, ReportButton, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
@@ -13,6 +15,8 @@ export function Student() {
 
 function Ask() {
   const { state: s } = useApp(), { busy, run } = useRun()
+  const ride = useGet<Ride[]>('/rides').data?.find((x) => x.joined), part = ride?.fare && Math.min(share(ride.fare, ride.people), s.perPerson)
+  const [fill, setFill] = useState(0)
   if (s.paused) return <Empty title="잠시 멈춰 두었어요">운영자가 다시 열면 요청할 수 있어요.</Empty>
   if (s.now < s.openAt) return <Empty title="아직 열기 전이에요">{day(s.openAt)}부터 요청할 수 있어요.</Empty>
   if (s.now > s.closeAt) return <Empty title="새 요청은 마감했어요">{day(s.closeAt)}에 닫혔어요.</Empty>
@@ -20,10 +24,13 @@ function Ask() {
     <>
       <h1>택시비 요청하기</h1>
       <p>선배에게는 동네와 금액만 보여요. 한 사람이 한 번만 올릴 수 있어요.</p>
+      {!!s.offers && <Notice title={`미리 돕겠다고 한 선배가 ${s.offers}명 있어요`}>금액이 맞으면 올리자마자 이어져요.</Notice>}
       <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { area: f.area, estimate: digits(f.estimate), attending: true }), '요청을 올렸어요.'))}>
         <Field label="가는 동네" hint="동까지만 적어 주세요. 자세한 주소는 적지 마세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
-        <Field label="예상 택시비" hint="택시 앱에서 학교부터 집까지 찍어 보고 적어 주세요. 이 금액보다 더 받을 수는 없어요."><MoneyInput name="estimate" max={s.perPerson} /></Field>
+        <Field label="예상 택시비" hint="택시 앱에서 학교부터 집까지 찍어 보고 적어 주세요. 이 금액보다 더 받을 수는 없어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
+        {!!part && fill !== part && <button type="button" className="ghost" onClick={() => setFill(part)}>같이 타기 내 몫 {won(part)} 넣기</button>}
         <label className="check"><input type="checkbox" required /><span>총회에 참석하고, 끝난 뒤 실제로 택시를 타고 집에 갈 거예요.</span></label>
+        <p className="hint">안건에 찬성하든 반대하든 상관없어요. 투표 내용은 묻지 않아요.</p>
         <button className="main wide" disabled={busy}>요청 올리기</button>
       </form>
     </>
@@ -46,7 +53,7 @@ function Mine({ r }: { r: Req }) {
       {r.status === 'open' && (
         <section className="card center">
           <img className="bugi" src="/bugi-side.svg" alt="" />
-          <h2>선배를 찾고 있어요</h2>
+          <h2>{r.reopenedAt ? '다른 선배를 찾고 있어요' : '선배를 찾고 있어요'}</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요. 새 선배가 맡으면 바로 보내 줄 수 있어요.' : '선배가 맡으면 이 화면이 바뀌어요. 연결되지 않을 수도 있으니, 막차가 있다면 먼저 타세요.'}</p>
           {!r.hasPhoto && cancel}
         </section>
@@ -54,12 +61,14 @@ function Mine({ r }: { r: Req }) {
       {r.status === 'claimed' && (
         <>
           <section className="card">
-            <h2>선배가 맡았어요. 조심히 들어가세요</h2>
-            <p>집에 도착하면 아래에 영수증과 계좌를 올려 주세요. {day(s.proofCloseAt)}까지 올려야 해요.</p>
+            <h2>{r.returned ? '영수증을 다시 올려 주세요' : '선배가 맡았어요. 조심히 들어가세요'}</h2>
+            {r.returned ? <Notice tone="warn" title="선배가 적은 이유">{r.returned}</Notice> : <p>집에 도착하면 아래에 영수증과 계좌를 올려 주세요.</p>}
             <Sponsor r={r} />
+            {!r.returned && <div className="row"><TaxiButton /><TellButton to={r.area} /></div>}
+            <p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 저절로 풀려요.</p>
           </section>
           <Receipt r={r} />
-          <div className="row">{cancel}<ReportButton target="request" id={r.id} /></div>
+          <div className="row">{!r.hasPhoto && cancel}<ReportButton target="request" id={r.id} /></div>
         </>
       )}
       {r.status === 'receipt' && (
@@ -100,8 +109,6 @@ function Mine({ r }: { r: Req }) {
   )
 }
 
-const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '선배 부기')
-/** 맡은 선배는 ‘18학번 선배 부기’로만 보여 준다. */
 const Sponsor = ({ r }: { r: Req }) => (
   <div className="sponsor">
     <span className="face"><img src="/bugi.svg" alt="" /></span>
@@ -120,7 +127,7 @@ function Receipt({ r }: { r: Req }) {
   }
   return (
     <form className="card" onSubmit={onSubmit((f) => { if (photo) void run(() => send(f), '영수증을 올렸어요.'); else say('영수증 사진을 먼저 골라 주세요.', true) })}>
-      <h2>집에 도착했나요?</h2>
+      <h2>{r.returned ? '고쳐서 다시 올리기' : '집에 도착했나요?'}</h2>
       <div className="field">
         <span className="label">영수증 사진</span>
         <label className="pick">
@@ -129,12 +136,12 @@ function Receipt({ r }: { r: Req }) {
         </label>
         <span className="hint">택시 앱의 이용 내역을 캡처해도 돼요. 집 주소와 카드번호는 가리고 올려 주세요.</span>
       </div>
-      <Field label="실제로 낸 택시비" hint={`요청한 ${won(r.estimate)}보다 많이 나왔어도 ${won(r.estimate)}까지만 받아요.`}><MoneyInput name="actual" /></Field>
+      <Field label="실제로 낸 택시비" hint={`요청한 ${won(r.estimate)}보다 많이 나왔어도 ${won(r.estimate)}까지만 받아요.`}><MoneyInput name="actual" value={r.amount} /></Field>
       <div className="pair">
-        <Field label="은행"><input name="bank" required minLength={2} maxLength={20} placeholder="예: 국민은행" autoComplete="off" /></Field>
-        <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} autoComplete="off" /></Field>
+        <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>고르기</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
+        <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
       </div>
-      <Field label="계좌번호" hint="맡아 준 선배에게만 보이고, 입금을 확인하면 지워져요."><input name="account" required inputMode="numeric" pattern="[\d\s\-]{8,24}" title="숫자 8~16자리" autoComplete="off" /></Field>
+      <Field label="계좌번호" hint="맡아 준 선배에게만 보이고, 입금을 확인하면 지워져요."><input name="account" required inputMode="numeric" pattern="[\d\s\-]{8,24}" title="숫자 8~16자리" defaultValue={r.account} autoComplete="off" /></Field>
       <button className="main wide" disabled={busy}>{busy ? '올리는 중…' : '영수증 올리기'}</button>
     </form>
   )

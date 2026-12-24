@@ -3,6 +3,8 @@ export const NAME = '부기택시'
 export const EVENT = { title: '한성대 학생총회', when: '12월 28일(월) 오후 5시', where: '낙산관 체육관' } // 총학생회 공지 원문으로 확인할 것
 export const SCHOOL_DOMAIN = 'hansung.ac.kr'
 export const CONSENT_VERSION = '2026-12-24'
+/** 계좌를 적을 때 고르는 은행. 많이 쓰는 순서로 둔다. */
+export const BANKS = ['카카오뱅크', '토스뱅크', '국민은행', '신한은행', '우리은행', '하나은행', '농협은행', '기업은행', '케이뱅크', '새마을금고', '우체국', '신협', 'SC제일은행', 'iM뱅크', '부산은행', '경남은행', '광주은행', '전북은행', '제주은행', '수협은행', '산업은행', '한국씨티은행', '지역농축협', '증권사']
 export const PURGE_DATE = '2027년 1월 8일'
 export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
 export const OPERATOR = { name: import.meta.env.VITE_OPERATOR_NAME || '(운영자 이름 미정)', contact: import.meta.env.VITE_OPERATOR_CONTACT || '(문의처 미정)' }

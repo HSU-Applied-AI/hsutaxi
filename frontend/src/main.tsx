@@ -4,8 +4,11 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNod
 import { createRoot } from 'react-dom/client'
 import { api, type Me, type Role, type State } from './api'
 import { DEMO, NAME, OPERATOR } from './config'
+import { todo, unread } from './notices'
 import { Admin } from './pages/Admin'
+import { Alerts } from './pages/Alerts'
 import { Alumni } from './pages/Alumni'
+import { Faq } from './pages/Faq'
 import { Home } from './pages/Home'
 import { Join, Login } from './pages/Join'
 import { Privacy, Terms } from './pages/Legal'
@@ -48,7 +51,7 @@ function App() {
   return (
     <AppContext value={{ ...data, tick, reload, say }}>
       {DemoBar && <Suspense><DemoBar /></Suspense>}
-      <Header />
+      <Header at={at} />
       {error && <div className="offline" role="alert">{error}</div>}
       <main className="page" key={at + (data.me?.email ?? '')}><Page at={at} /></main>
       <Tabs at={at} />
@@ -57,24 +60,26 @@ function App() {
   )
 }
 
-function Header() {
+function Header({ at }: { at: string }) {
+  const { me } = useApp(), fresh = at !== '/alerts' && unread(me)
   return (
     <header>
       <a className="brand" href="#/"><img src="/icon.svg" alt="" width="30" height="30" />{NAME}</a>
+      {me?.profile && <a className="round" href="#/alerts" aria-label={fresh ? '새 알림이 있어요' : '알림'}><Icon name="bell" />{fresh && <i className="dot" />}</a>}
       <a className="round" href="#/me" aria-label="내 정보"><Icon name="person" /></a>
     </header>
   )
 }
 
 function Tabs({ at }: { at: string }) {
-  const { me } = useApp(), role = me?.profile?.role
+  const { me } = useApp(), role = me?.profile?.role, due = todo(me)?.to
   const tabs: [string, string, string][] = [
     ['/', '홈', 'home'],
     ...(role === 'alumni' ? [] : [['/request', role ? '내 요청' : '요청', 'car'], ['/rides', '같이 타기', 'people']] as [string, string, string][]),
     ...(role === 'student' ? [] : [['/help', '후배 돕기', 'heart']] as [string, string, string][]),
     ...(me?.admin ? [['/admin', '운영', 'tune']] as [string, string, string][] : []),
   ]
-  return <nav aria-label="메뉴">{tabs.map(([to, name, icon]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><Icon name={icon} />{name}</a>)}</nav>
+  return <nav aria-label="메뉴">{tabs.map(([to, name, icon]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><Icon name={icon} />{to === due && <i className="dot" />}<span>{name}{to === due && <b className="sr"> 할 일 있음</b>}</span></a>)}</nav>
 }
 
 /** 로그인 → 가입 → 역할 순서로 확인하고 맞는 화면을 연다. */
@@ -96,6 +101,8 @@ function Page({ at }: { at: string }) {
     case '/rides': return <Gate role="student"><Rides /></Gate>
     case '/help': return <Gate role="alumni"><Alumni /></Gate>
     case '/me': return <My />
+    case '/alerts': return <Gate><Alerts /></Gate>
+    case '/faq': return <Faq />
     case '/admin': return me?.admin ? <Admin /> : <Empty title="없는 화면이에요"><a href="#/">처음으로</a></Empty>
     case '/terms': return <Terms />
     case '/privacy': return <Privacy />

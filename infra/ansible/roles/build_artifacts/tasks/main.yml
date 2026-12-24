@@ -1,0 +1,77 @@
+---
+- name: Node.js 버전 검증 (24 이상 필요)
+  ansible.builtin.command:
+    cmd: node -p "parseInt(process.versions.node.split('.')[0], 10)"
+  environment:
+    PATH: "{{ effective_path }}"
+  register: node_major
+  changed_when: false
+
+- name: Node.js 24 이상 필수 확인
+  ansible.builtin.assert:
+    that:
+      - (node_major.stdout | trim | int) >= 24
+    fail_msg: "Node.js 24 이상이 필요합니다(현재 v{{ node_major.stdout | trim }}). -e node_bin_dir=/path/to/node24/bin 으로 지정하세요."
+
+- name: 백엔드 의존성 설치 및 빌드
+  ansible.builtin.shell: |
+    set -euo pipefail
+    npm ci
+    npm run typecheck
+    npm run build
+  args:
+    chdir: "{{ backend_dir }}"
+    executable: /bin/bash
+  environment:
+    PATH: "{{ effective_path }}"
+  changed_when: true
+
+- name: 백엔드 테스트 실행 (옵션)
+  ansible.builtin.command:
+    cmd: npm test
+    chdir: "{{ backend_dir }}"
+  environment:
+    PATH: "{{ effective_path }}"
+  changed_when: false
+  when: not (skip_backend_tests | bool)
+
+- name: infra/build 디렉터리 생성
+  ansible.builtin.file:
+    path: "{{ infra_dir }}/build"
+    state: directory
+    mode: "0755"
+
+- name: API Lambda 배포 ZIP 패키징 (zip 바이너리 없이 python3 zipfile 사용)
+  ansible.builtin.command:
+    cmd: "python3 -m zipfile -c {{ infra_dir }}/build/api.zip index.mjs"
+    chdir: "{{ backend_dir }}/dist"
+  changed_when: true
+
+- name: 프론트엔드 package.json 존재 여부 확인
+  ansible.builtin.stat:
+    path: "{{ frontend_dir }}/package.json"
+  register: frontend_pkg
+
+- name: 프론트엔드 운영자 표기 필수값 확인
+  ansible.builtin.assert:
+    that:
+      - operator_name | length > 0
+      - operator_contact | length > 0
+    fail_msg: "프론트엔드 빌드에는 operator_name, operator_contact 가 필요합니다(group_vars/prod.yml 또는 -e 로 주입)."
+  when: (deploy_frontend | bool) and frontend_pkg.stat.exists
+
+- name: 프론트엔드 의존성 설치 및 정적 빌드
+  ansible.builtin.shell: |
+    set -euo pipefail
+    npm ci
+    npm run build
+  args:
+    chdir: "{{ frontend_dir }}"
+    executable: /bin/bash
+  environment:
+    PATH: "{{ effective_path }}"
+    VITE_GOOGLE_CLIENT_ID: "{{ tf_cfg.google_client_id }}"
+    VITE_OPERATOR_NAME: "{{ operator_name }}"
+    VITE_OPERATOR_CONTACT: "{{ operator_contact }}"
+  changed_when: true
+  when: (deploy_frontend | bool) and frontend_pkg.stat.exists
