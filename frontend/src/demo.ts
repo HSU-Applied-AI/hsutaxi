@@ -12,7 +12,7 @@ const at = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
 let n = 0
 const uid = () => `demo-${++n}`
 let who: Persona = 'guest'
-const settings = { openAt: at(-3), closeAt: at(12), proofCloseAt: at(60), paused: false, perPerson: 30000, totalCap: 5000000 }
+const settings = { openAt: at(-3), closeAt: at(12), proofCloseAt: at(60), paused: false, perPerson: 30000, totalCap: 9900000 }
 const people: Record<string, Person> = { student: { role: 'student', name: '김낙산', dept: '컴퓨터공학부', banned: false, mail: true }, alumni: { role: 'alumni', name: '이성곽', year: '18', banned: false, mail: true } }
 let offers: Offer[] = []
 const photos = new Map<string, string>()

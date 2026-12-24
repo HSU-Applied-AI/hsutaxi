@@ -160,6 +160,15 @@ test('시간과 일시정지', async () => {
   assert.equal(await a(`POST /api/requests/${id}/claim`), null)
 })
 
+test('처음 저장된 500만 원 한도는 990만 원으로 한 번만 올리고, 운영자가 정한 값은 건드리지 않는다', async () => {
+  const cap = async () => (await as(null)('GET /api/state')).totalCap
+  await resetTable(); assert.equal(await cap(), 9_900_000)
+  await poke('SETTINGS', 'totalCap', 5_000_000); await poke('SETTINGS', 'used', 20000)
+  assert.deepEqual(await Promise.all([cap(), cap(), cap()]), [9_900_000, 9_900_000, 9_900_000])
+  const s = await op('GET /api/admin'); assert.deepEqual([s.used, s.perPerson, s.paused], [20000, 30000, false])
+  await op('PUT /api/admin/settings', { totalCap: 5_000_000 }); assert.equal(await cap(), 5_000_000)
+})
+
 test('운영자: 남은 못 열고, 한도 상한은 운영자도 못 넘기고, 신고는 잘못한 쪽만 막는다', async () => {
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), b = await joinAs('a2', 'alumni')
   for (const r of ['GET /api/admin', 'PUT /api/admin/settings']) assert.equal(await s(r, window), 'NOT_FOUND')

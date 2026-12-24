@@ -50,5 +50,5 @@ export const defaultSettings = {
   proofCloseAt: '2026-12-30T14:59:00.000Z', // 12-30 23:59 KST
   paused: false,
   perPerson: 30_000,
-  totalCap: 5_000_000,
+  totalCap: HARD.totalCap, // 1천만 원 아래에서 가장 많이
 }

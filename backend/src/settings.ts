@@ -5,9 +5,11 @@ import { check } from './errors.ts'
 import { time, won, type Body } from './input.ts'
 
 /** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액 */
-export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number }
+export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number; /** 전체 한도를 새 기본값으로 올렸거나 운영자가 정한 적이 있다 */ capSet?: true }
 
 const LEGACY_OPEN_AT = '2026-12-27T03:00:00.000Z'
+/** 처음 저장된 전체 한도. 한 번만 새 기본값으로 올리고, 그 뒤 운영자가 정한 값은 건드리지 않는다. */
+const LEGACY_CAP = 5_000_000
 
 export async function settings(): Promise<Settings> {
   const s = await get<Settings>('SETTINGS')
@@ -18,6 +20,15 @@ export async function settings(): Promise<Settings> {
         ConditionExpression: 'openAt = :old',
         UpdateExpression: 'SET openAt = :new',
         ExpressionAttributeValues: { ':old': LEGACY_OPEN_AT, ':new': defaultSettings.openAt },
+      })).catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
+      return (await get<Settings>('SETTINGS'))!
+    }
+    if (s.totalCap === LEGACY_CAP && !s.capSet) {
+      await db.send(new UpdateCommand({
+        TableName, Key: { pk: 'SETTINGS' },
+        ConditionExpression: 'totalCap = :old AND attribute_not_exists(capSet)',
+        UpdateExpression: 'SET totalCap = :new, capSet = :yes',
+        ExpressionAttributeValues: { ':old': LEGACY_CAP, ':new': defaultSettings.totalCap, ':yes': true },
       })).catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
       return (await get<Settings>('SETTINGS'))!
     }
@@ -46,7 +57,7 @@ export async function saveSettings(b: Body) {
   check(openAt < closeAt && closeAt <= proofCloseAt, 'BAD_TIME'); check(typeof paused === 'boolean', 'BAD_INPUT')
   await tx([[{ Update: {
     TableName, Key: { pk: 'SETTINGS' }, ConditionExpression: 'rev = :r',
-    UpdateExpression: 'SET openAt = :o, closeAt = :c, proofCloseAt = :p, paused = :s, perPerson = :n, totalCap = :t, rev = :next',
-    ExpressionAttributeValues: { ':o': openAt, ':c': closeAt, ':p': proofCloseAt, ':s': paused, ':n': won(b.perPerson ?? s.perPerson, 1000, HARD.perPerson), ':t': won(b.totalCap ?? s.totalCap, 0, HARD.totalCap), ':r': s.rev, ':next': s.rev + 1 },
+    UpdateExpression: 'SET openAt = :o, closeAt = :c, proofCloseAt = :p, paused = :s, perPerson = :n, totalCap = :t, capSet = :yes, rev = :next',
+    ExpressionAttributeValues: { ':o': openAt, ':c': closeAt, ':p': proofCloseAt, ':s': paused, ':n': won(b.perPerson ?? s.perPerson, 1000, HARD.perPerson), ':t': won(b.totalCap ?? s.totalCap, 0, HARD.totalCap), ':r': s.rev, ':next': s.rev + 1, ':yes': true },
   } }, 'CHANGED']])
 }
