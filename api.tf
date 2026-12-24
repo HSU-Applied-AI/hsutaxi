@@ -1,0 +1,101 @@
+resource "random_password" "session" {
+  length  = 48
+  special = false
+}
+
+data "aws_iam_policy_document" "assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+# 이 서비스의 표, 영수증 폴더, 자기 로그에만 손댈 수 있다.
+data "aws_iam_policy_document" "api" {
+  statement {
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:Query"]
+    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/list"]
+  }
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.receipts.arn}/receipts/*"]
+  }
+  # 이 권한이 없으면 S3가 "없는 사진"을 404가 아니라 403으로 알려 준다.
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.receipts.arn]
+  }
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
+  }
+}
+resource "aws_iam_role" "api" {
+  name               = "${var.name}-api"
+  assume_role_policy = data.aws_iam_policy_document.assume.json
+}
+resource "aws_iam_role_policy" "api" {
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api.json
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${var.name}-api"
+  retention_in_days = 14
+}
+resource "aws_lambda_function" "api" {
+  function_name    = "${var.name}-api"
+  role             = aws_iam_role.api.arn
+  runtime          = "nodejs24.x"
+  architectures    = ["arm64"]
+  handler          = "index.handler"
+  filename         = var.lambda_zip
+  source_code_hash = filebase64sha256(var.lambda_zip)
+  memory_size      = 512
+  timeout          = 10
+  environment {
+    variables = {
+      TABLE_NAME       = aws_dynamodb_table.main.name
+      RECEIPT_BUCKET   = aws_s3_bucket.receipts.id
+      GOOGLE_CLIENT_ID = var.google_client_id
+      ADMIN_EMAILS     = join(",", var.admin_emails)
+      SESSION_SECRET   = random_password.session.result
+      PURGE_AT         = var.purge_at
+    }
+  }
+  depends_on = [aws_cloudwatch_log_group.api, aws_iam_role_policy.api]
+}
+
+resource "aws_apigatewayv2_api" "api" {
+  name          = var.name
+  protocol_type = "HTTP"
+}
+resource "aws_apigatewayv2_integration" "api" {
+  api_id                 = aws_apigatewayv2_api.api.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.api.invoke_arn
+  payload_format_version = "2.0"
+}
+resource "aws_apigatewayv2_route" "api" {
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "ANY /api/{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+resource "aws_apigatewayv2_stage" "live" {
+  api_id      = aws_apigatewayv2_api.api.id
+  name        = "$default"
+  auto_deploy = true
+  # 누가 마구 불러도 비용이 끝없이 늘지 않게 한다.
+  default_route_settings {
+    throttling_rate_limit  = 100
+    throttling_burst_limit = 200
+  }
+}
+resource "aws_lambda_permission" "api" {
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.api.execution_arn}/*"
+}
