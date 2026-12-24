@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, day, toJpeg, uploadPhoto, won, type Req } from '../api'
+import { Taxi } from '../Scene'
 import { AskButton, Empty, Field, MoneyInput, PhotoButton, ReportButton, digits, onSubmit, useApp, useRun } from '../ui'
 
-const STEPS = ['선배 기다리는 중', '선배와 연결됨', '영수증 올림', '선배가 보냄', '입금 확인']
+const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
 
 export function Student() {
@@ -34,12 +35,18 @@ function Mine({ r }: { r: Req }) {
   const cancel = <AskButton label="요청 취소" kind="quiet" disabled={busy} title="요청을 취소할까요?" text={r.status === 'claimed' ? '맡아 준 선배와의 연결도 끊어져요.' : '취소한 뒤에는 처음부터 다시 올려야 해요.'} yes="취소하기" onYes={() => void run(() => api('POST', `/requests/${r.id}/cancel`), '요청을 취소했어요.')} />
   return (
     <>
-      <h1>{r.area}까지 {won(r.amount ?? r.estimate)}</h1>
-      <ol className="track" aria-label="진행 상황">{STEPS.map((name, i) => <li key={name} className={i < now ? 'past' : ''} aria-current={i === now ? 'step' : undefined}>{name}</li>)}</ol>
+      <section className="live">
+        <div className="head"><h1>{r.area}</h1><span className="won">{won(r.amount ?? r.estimate)}</span></div>
+        <ol className="track" aria-label="진행 상황">
+          {STEPS.map((name, i) => <li key={name} className={i < now ? 'past' : ''} aria-current={i === now ? 'step' : undefined}>{name}</li>)}
+          <li className="car" style={{ left: `${10 + now * 20}%` }} aria-hidden="true"><svg viewBox="-4 -12 178 98"><g transform="translate(170) scale(-1 1)"><Taxi /></g></svg></li>
+        </ol>
+      </section>
 
       {r.status === 'open' && (
-        <section className="card">
-          <h2>아직 연결된 선배가 없어요</h2>
+        <section className="card center">
+          <img className="bugi" src="/bugi-side.svg" alt="" />
+          <h2>선배를 찾고 있어요</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요. 새 선배가 맡으면 바로 보내 줄 수 있어요.' : '선배가 맡으면 이 화면이 바뀌어요. 연결되지 않을 수도 있으니, 막차가 있다면 먼저 타세요.'}</p>
           {!r.hasPhoto && cancel}
         </section>
@@ -81,7 +88,8 @@ function Mine({ r }: { r: Req }) {
         </section>
       )}
       {r.status === 'done' && (
-        <section className="card">
+        <section className="card center">
+          <img className="bugi" src="/bugi.svg" alt="" />
           <h2>잘 도착해서 다행이에요</h2>
           <p>{won(r.amount!)}을 받았고, 계좌 정보는 지웠어요.</p>
           {r.thanks && <blockquote>{r.thanks}</blockquote>}
@@ -105,10 +113,14 @@ function Receipt({ r }: { r: Req }) {
   return (
     <form className="card" onSubmit={onSubmit((f) => { if (photo) void run(() => send(f), '영수증을 올렸어요.'); else say('영수증 사진을 먼저 골라 주세요.', true) })}>
       <h2>집에 도착했나요?</h2>
-      <Field label="영수증 사진" hint="택시 앱의 이용 내역을 캡처해도 돼요. 집 주소와 카드번호는 가리고 올려 주세요.">
-        <input type="file" accept="image/*" onChange={(e) => pick(e.target.files?.[0])} />
-      </Field>
-      {photo && <img className="preview" src={photo.url} alt="올릴 영수증 미리보기" />}
+      <div className="field">
+        <span className="label">영수증 사진</span>
+        <label className="pick">
+          <input type="file" accept="image/*" aria-label="영수증 사진" onChange={(e) => pick(e.target.files?.[0])} />
+          {photo ? <><img className="preview" src={photo.url} alt="올릴 영수증 미리보기" />다른 사진 고르기</> : '사진 고르기'}
+        </label>
+        <span className="hint">택시 앱의 이용 내역을 캡처해도 돼요. 집 주소와 카드번호는 가리고 올려 주세요.</span>
+      </div>
       <Field label="실제로 낸 택시비" hint={`요청한 ${won(r.estimate)}보다 많이 나왔어도 ${won(r.estimate)}까지만 받아요.`}><MoneyInput name="actual" /></Field>
       <div className="pair">
         <Field label="은행"><input name="bank" required minLength={2} maxLength={20} placeholder="예: 국민은행" autoComplete="off" /></Field>

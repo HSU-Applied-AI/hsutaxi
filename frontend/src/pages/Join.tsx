@@ -22,11 +22,12 @@ export function Login({ role }: { role?: Role }) {
     loadGoogle().then((g) => {
       if (!box.current) return
       g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => login.current(r.credential) })
-      g.accounts.id.renderButton(box.current, { theme: 'filled_black', size: 'large', text: 'continue_with', locale: 'ko', width: 300 })
+      g.accounts.id.renderButton(box.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ko', width: 300 })
     }, (e: Error) => say(e.message, true))
   }, [say])
   return (
-    <div className="narrow">
+    <div className="narrow login">
+      <img className="bugi big" src="/bugi.svg" alt="" />
       <h1>{role === 'alumni' ? '후배를 도우려면 로그인해 주세요' : role === 'student' ? '학교 계정으로 로그인해 주세요' : '로그인'}</h1>
       <p>{role === 'alumni' ? '학교 계정이 없으면 개인 구글 계정으로 로그인해도 돼요.' : role === 'student' ? `재학생 확인에 @${SCHOOL_DOMAIN} 구글 계정을 써요.` : `재학생은 @${SCHOOL_DOMAIN} 계정으로, 선배는 아무 구글 계정으로나 로그인할 수 있어요.`}</p>
       {DEMO ? <Notice title="시연 화면이에요">맨 위에서 재학생이나 선배를 고르면 로그인한 화면이 나와요.</Notice> : <div ref={box} className="google" />}

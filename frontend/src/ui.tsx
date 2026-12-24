@@ -28,6 +28,17 @@ export function useGet<T>(path: string) {
   return got
 }
 
+/** 아이폰 기본 앱처럼 속이 찬 그림 */
+const SHAPES: Record<string, string> = {
+  home: 'M12 3.200 3.500 10.200V19.500a1.200 1.200 0 001.200 1.200h4.600v-6h5.400v6h4.600a1.200 1.200 0 001.200-1.200v-9.300z',
+  car: 'M7 4.500h10a2 2 0 011.900 1.300l1.500 4.400A3 3 0 0122 12.800V18a1.500 1.500 0 01-3 0v-.800H5V18a1.500 1.500 0 01-3 0v-5.200a3 3 0 011.600-2.600l1.500-4.400A2 2 0 017 4.500zm.300 2.200L6.100 10h11.800l-1.200-3.300zM6.300 12.200a1.300 1.300 0 100 2.600 1.300 1.300 0 000-2.600zm11.400 0a1.300 1.300 0 100 2.600 1.300 1.300 0 000-2.600z',
+  people: 'M8.500 11.500a3.600 3.600 0 100-7.200 3.600 3.600 0 000 7.200zM1.500 19.200c0-3.600 3-6.200 7-6.200s7 2.600 7 6.200c0 .500-.400.800-.900.800H2.400c-.500 0-.900-.300-.900-.800zM16.600 11.600a3 3 0 100-6 5.300 5.300 0 01-.700 5.900zM17.400 20h4.200c.500 0 .900-.300.900-.800 0-3.200-2.600-5.600-6-5.700a7.300 7.300 0 011.300 6.100z',
+  heart: 'M12 20.600C5.500 16.200 2.500 12.700 2.500 9A5 5 0 017.500 4c1.900 0 3.500.900 4.500 2.500C13 4.900 14.600 4 16.500 4a5 5 0 015 5c0 3.700-3 7.200-9.500 11.600z',
+  tune: 'M4 6.500h9.200a2.800 2.800 0 005.400 0H20a1 1 0 000-2h-1.400a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2zM20 11h-9.200a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2h1.400a2.800 2.800 0 005.400 0H20a1 1 0 000-2zM4 19.500h9.200a2.800 2.800 0 005.400 0H20a1 1 0 000-2h-1.400a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2z',
+  person: 'M12 12a4.300 4.300 0 100-8.600A4.300 4.300 0 0012 12zM4 19.600c0-3.500 3.400-6 8-6s8 2.500 8 6c0 .600-.400 1-1 1H5c-.600 0-1-.400-1-1z',
+}
+export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d={SHAPES[name]} /></svg>
+
 export const digits = (v: unknown) => Number(String(v ?? '').replace(/\D/g, ''))
 /** 화면의 시각은 기기 설정과 상관없이 한국 시간으로 적고 읽는다. */
 export const toKst = (iso: string) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 16)
@@ -55,7 +66,7 @@ export function Notice({ tone = 'plain', title, children }: { tone?: 'plain' | '
   return <div className={`notice ${tone}`}>{title && <strong>{title}</strong>}<div>{children}</div></div>
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>
+  return <div className="empty"><img src="/bugi-back.svg" alt="" /><strong>{title}</strong>{children && <p>{children}</p>}</div>
 }
 export function Loading({ error }: { error?: string }) {
   return error ? <Notice tone="warn">{error}</Notice> : <p className="loading" role="status">불러오는 중…</p>
