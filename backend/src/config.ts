@@ -18,7 +18,10 @@ export const config = {
 export const HARD = { perPerson: 50_000, totalCap: 9_900_000 }
 export const RIDE_SEATS = 4
 export const MAX_UNSENT_CLAIMS = 3
+/** 영수증을 올린 뒤 이 시간이 지나도 선배가 안 보내면 다른 선배를 찾을 수 있다. */
 export const REMATCH_HOURS = 12
+/** ‘안 들어왔어요’를 누른 뒤 이 시간이 지나도 해결되지 않으면 다른 선배를 찾을 수 있다. */
+export const MISSING_MINUTES = 30
 
 /** 처음 켤 때 한 번 저장되는 값. 뒤에는 운영자 화면에서 바꾼다. */
 export const defaultSettings = {

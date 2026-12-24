@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { RIDE_SEATS, config } from './config.ts'
-import { TableName, get, list as query, tx } from './db.ts'
+import { TableName, get, list as query, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, time, won, type Body } from './input.ts'
 import { needOpen, settings } from './settings.ts'
@@ -11,7 +11,7 @@ const GONE = 30 * 60e3
 const gone = (r: Ride) => Date.parse(r.departAt) < Date.now() - GONE
 
 /** 한 사람은 한 방에만. 없어졌거나 이미 떠난 방에 묶여 있으면 풀린 것으로 본다. */
-async function seat(u: User, rideId: string): Promise<Parameters<typeof tx>[0][number]> {
+async function seat(u: User, rideId: string): Promise<Step> {
   const old = u.rideId ? await get<Ride>(`RIDE#${u.rideId}`) : undefined
   check(!old || gone(old) || !old.members.has(u.id), 'ALREADY_RIDING')
   return [{ Update: {

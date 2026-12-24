@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { MAX_UNSENT_CLAIMS, REMATCH_HOURS, config } from './config.ts'
-import { TableName, get, list, tx } from './db.ts'
+import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, REMATCH_HOURS, config } from './config.ts'
+import { TableName, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { text, won, type Body } from './input.ts'
+import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings } from './settings.ts'
 import type { Storage } from './storage.ts'
 import { userKey, type User } from './users.ts'
@@ -14,15 +15,21 @@ export type Request = {
   photo?: string; bank?: string; account?: string; holder?: string; thanks?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
+  /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지 */
+  missingAt?: string; resentAt?: string; reportId?: string; missedBefore?: boolean
+  /** 학생이나 운영자가 연결을 끊은 선배. 같은 요청을 다시 맡지 못한다. */
+  refused?: Set<string>
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
-const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined }
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
+/** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
+export const breakable = (r: Request) => unsent(r) || (r.status === 'sent' && !!r.missingAt)
 const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
@@ -33,7 +40,7 @@ export async function load(id: unknown): Promise<Request> {
 }
 
 /** 읽은 뒤 누가 먼저 바꿨으면(version이 다르면) 실패한다. set에서 undefined인 칸은 지운다. */
-function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Parameters<typeof tx>[0][number] {
+function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Step {
   const names: Record<string, string> = { '#version': 'version' }, values: Record<string, unknown> = { ':v': r.version, ':one': 1 }
   const put: string[] = ['#version = #version + :one'], drop: string[] = []
   for (const [k, v] of Object.entries(set)) {
@@ -46,7 +53,7 @@ function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Parameters
   } }, code]
 }
 /** guard를 주면 그 한도 안일 때만 바꾼다. open이면 운영자가 멈추지 않았을 때만 */
-function money(m: Money, guard?: { room: number; cap: number; open: boolean }): Parameters<typeof tx>[0][number] {
+function money(m: Money, guard?: { room: number; cap: number; open: boolean }): Step {
   const e = Object.entries(m)
   return [{ Update: {
     TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'ADD ' + e.map(([k]) => `#${k} :${k}`).join(', '),
@@ -56,10 +63,11 @@ function money(m: Money, guard?: { room: number; cap: number; open: boolean }): 
   } }, 'TOTAL_FULL']
 }
 /** 선배 쪽 기록: 맡은 목록과 아직 안 보낸 건수 */
-function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'paid'): Parameters<typeof tx>[0][number] {
+function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'dropSent' | 'paid'): Step {
   const Key = userKey(id), set = new Set([reqId])
   if (how === 'take') return [{ Update: { TableName, Key, UpdateExpression: 'ADD claims :s, unsent :n', ConditionExpression: 'unsent < :max AND banned = :no', ExpressionAttributeValues: { ':s': set, ':n': 1, ':max': MAX_UNSENT_CLAIMS, ':no': false } } }, 'TOO_MANY_CLAIMS']
   if (how === 'paid') return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n', ExpressionAttributeValues: { ':n': -1 } } }, 'CHANGED']
+  if (how === 'dropSent') return [{ Update: { TableName, Key, UpdateExpression: 'DELETE claims :s', ExpressionAttributeValues: { ':s': set } } }, 'CHANGED']
   return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n DELETE claims :s', ExpressionAttributeValues: { ':s': set, ':n': -1 } } }, 'CHANGED']
 }
 
@@ -90,14 +98,15 @@ export async function cancel(u: User, id: unknown) {
   await withdraw(r)
 }
 
-export async function openList() {
-  const rows = await list<Request>('OPEN')
+export async function openList(u: User) {
+  const rows = (await list<Request>('OPEN')).filter((r) => !r.refused?.has(u.id))
   return rows.map((r) => ({ id: r.id, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.createdAt }))
 }
 
 export async function claim(u: User, id: unknown) {
   const [s, r] = await Promise.all([settings(), load(id)])
   if (r.sponsorId === u.id && unsent(r)) return
+  check(!r.refused?.has(u.id), 'ALREADY_TAKEN')
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
   await tx([
@@ -107,8 +116,10 @@ export async function claim(u: User, id: unknown) {
   ])
 }
 
-export async function reopen(r: Request) {
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(r.sponsorId!, r.id, 'drop'), money({ used: -cost(r), linked: -1 })])
+/** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
+export async function reopen(r: Request, refuse = false) {
+  const id = r.sponsorId!
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(id, r.id, r.status === 'sent' ? 'dropSent' : 'drop'), money({ used: -cost(r), linked: -1 })])
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
@@ -116,21 +127,25 @@ export async function release(u: User, id: unknown) {
   check(r.sponsorId === u.id, 'NOT_FOUND'); check(unsent(r), 'CHANGED')
   await reopen(r)
 }
-/** 막힌 사람의 요청을 내리고, 맡고 있던 후배는 다른 선배를 찾게 한다. 이미 보냈다고 한 것은 그대로 둔다. */
+/** 막힌 사람의 요청을 내리고, 맡고 있던 후배는 다른 선배를 찾게 한다. 보냈다고 했고 학생도 아무 말 없는 것은 그대로 둔다. */
 export async function dropAll(u: User) {
   for (const id of [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]) {
     const r = await get<Request>(`REQ#${id}`)
     if (r?.studentId === u.id && (r.status === 'open' || unsent(r))) await withdraw(r)
-    else if (r?.sponsorId === u.id && unsent(r)) await reopen(r)
+    else if (r?.sponsorId === u.id && breakable(r)) await reopen(r, true)
   }
 }
-const waitedEnough = (r: Request) => r.status === 'receipt' && Date.now() - Date.parse(r.waitFrom ?? r.receiptAt!) > REMATCH_HOURS * 3600e3
+const since = (at: string) => Date.now() - Date.parse(at)
+/** 안 들어왔다고 해서 바꾸는 것은 한 번뿐이다. 받고도 안 받았다고 하는 일을 막으려고 두 번째부터는 운영자가 푼다. */
+const waitedEnough = (r: Request) => r.status === 'receipt'
+  ? since(r.waitFrom ?? r.receiptAt!) > REMATCH_HOURS * 3600e3
+  : r.status === 'sent' && !!r.missingAt && !r.missedBefore && since(r.resentAt ?? r.missingAt) > MISSING_MINUTES * 60e3
 export async function rematch(u: User, id: unknown) {
   const [s, r] = await Promise.all([settings(), load(id)])
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'open' && r.photo) return
   check(now() <= s.proofCloseAt, 'CLOSED'); check(waitedEnough(r), 'CHANGED') // 마감 뒤에는 새로 맡을 선배가 없다
-  await reopen(r)
+  await reopen(r, true)
 }
 
 const photoKey = (r: Request) => `receipts/${r.id}.jpg`
@@ -173,13 +188,33 @@ export async function markSent(u: User, id: unknown) {
   check(r.status === 'receipt', 'CHANGED')
   await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid')])
 }
+/** 학생: 보냈다는데 안 들어왔다. 우리는 은행 기록을 볼 수 없으므로 선배에게 다시 확인을 청하고 운영자에게도 알린다. */
+export async function notReceived(u: User, id: unknown) {
+  const r = await load(id)
+  check(r.studentId === u.id, 'NOT_FOUND')
+  check(r.status === 'sent', 'CHANGED')
+  if (r.missingAt) return
+  const reportId = randomUUID()
+  await tx([
+    change(r, { missingAt: now(), reportId }),
+    writeReport({ target: 'request', targetId: r.id, reporterId: u.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
+  ])
+}
+/** 선배: 계좌와 이체 내역을 다시 확인했다. 학생이 통장을 볼 시간을 한 번 더 준다. */
+export async function resent(u: User, id: unknown) {
+  const r = await load(id)
+  check(r.sponsorId === u.id, 'NOT_FOUND')
+  if (r.status === 'done' || r.resentAt) return
+  check(r.status === 'sent' && r.missingAt, 'CHANGED')
+  await tx([change(r, { resentAt: now() })])
+}
 /** 입금을 확인하는 순간 계좌 정보를 지운다. */
 export async function confirm(u: User, id: unknown, b: Body) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) })])
+  await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
 }
 
 export async function mine(u: User) {
@@ -188,7 +223,7 @@ export async function mine(u: User) {
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
     id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
-    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
+    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
     // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
     ...(u.banned || (r.studentId !== u.id && r.status !== 'receipt' && r.status !== 'sent') ? {} : { bank: r.bank, account: r.account, holder: r.holder }),
   }))

@@ -1,27 +1,25 @@
-import { randomUUID } from 'node:crypto'
-import { config } from './config.ts'
 import { TableName, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
-import { dropAll, reopen, withdraw, type Request } from './requests.ts'
+import { writeReport, type Report } from './reports.ts'
+import { breakable, dropAll, reopen, withdraw, type Request } from './requests.ts'
 import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
-type Report = { pk: string; id: string; target: 'request' | 'ride'; targetId: string; againstId: string; reason: string; createdAt: string; resolvedAs?: string }
 const MAX_REPORTS = 10
 const find = (r: Pick<Report, 'target' | 'targetId'>): Promise<Request | Ride | undefined> => (r.target === 'request' ? get<Request>(`REQ#${r.targetId}`) : get<Ride>(`RIDE#${r.targetId}`))
 
 export async function report(u: User, b: Body) {
-  const id = randomUUID(), createdAt = new Date().toISOString(), target = oneOf(b.target, ['request', 'ride']), targetId = text(b.id, 36, 36)
+  const target = oneOf(b.target, ['request', 'ride']), targetId = text(b.id, 36, 36)
   const t = await find({ target, targetId })
   check(u.reports < MAX_REPORTS, 'TOO_MANY')
   check(t, 'NOT_FOUND')
   // 학생이 자기 요청을 신고하면 상대는 맡은 선배다
-  const againstId = 'hostId' in t ? t.hostId : t.studentId === u.id ? t.sponsorId : t.studentId
+  const [against, againstId] = 'hostId' in t ? ['host', t.hostId] as const : t.studentId === u.id ? ['sponsor', t.sponsorId] as const : ['student', t.studentId] as const
   check(againstId && againstId !== u.id, 'BAD_INPUT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `REPORT#${id}`, id, reporterId: u.id, target, targetId, againstId, reason: text(b.reason, 2, 200), createdAt, listKey: 'REPORT', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    writeReport({ target, targetId, reporterId: u.id, againstId, against, reason: text(b.reason, 2, 200) }),
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'ADD reports :one', ConditionExpression: 'reports < :max', ExpressionAttributeValues: { ':one': 1, ':max': MAX_REPORTS } } }, 'TOO_MANY'],
   ])
 }
@@ -30,7 +28,7 @@ export async function overview() {
   const [state, s, reports] = await Promise.all([publicState(), settings(), list<Report>('REPORT')])
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, against: !t || 'hostId' in t ? 'host' : t.studentId === r.againstId ? 'student' : 'sponsor' }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, against: r.against }
   }))
   return { ...state, used: s.used, rev: s.rev, reports: rows }
 }
@@ -49,6 +47,6 @@ export async function resolve(id: string, b: Body) {
   const t = action === 'skip' ? undefined : await find(r)
   if (t && 'hostId' in t) await close(t)
   else if (t && t.studentId === r.againstId) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
-  else if (t && t.sponsorId === r.againstId && ['claimed', 'receipt'].includes(t.status)) await reopen(t) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
+  else if (t && t.sponsorId === r.againstId && breakable(t)) await reopen(t, true) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
   await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
 }
