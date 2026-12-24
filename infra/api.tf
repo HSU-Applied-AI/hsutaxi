@@ -20,7 +20,7 @@ data "aws_iam_policy_document" "api" {
     resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/list"]
   }
   statement {
-    actions   = ["s3:GetObject", "s3:PutObject"]
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.receipts.arn}/receipts/*"]
   }
   # 이 권한이 없으면 S3가 "없는 사진"을 404가 아니라 403으로 알려 준다.
