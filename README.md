@@ -8,4 +8,4 @@
 | `backend/` | API (AWS Lambda + DynamoDB) |
 | `infra/` | AWS 배포 코드 (Terraform) |
 
-실행과 배포 방법은 각 폴더의 README에 있다.
+실행과 배포 방법은 각 폴더의 README에 있다. 백엔드에 남은 일은 [backend/TODO.md](backend/TODO.md)에 있다.

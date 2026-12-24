@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type Me, type State } from './api'
+import { api, clock, type Me, type State } from './api'
 
 type App = { state: State; me: Me; tick: number; reload: () => Promise<void>; say: (text: string, bad?: boolean) => void }
 export const AppContext = createContext<App | null>(null)
@@ -35,6 +35,7 @@ const SHAPES: Record<string, string> = {
   people: 'M8.500 11.500a3.600 3.600 0 100-7.200 3.600 3.600 0 000 7.200zM1.500 19.200c0-3.600 3-6.200 7-6.200s7 2.600 7 6.200c0 .500-.400.800-.900.800H2.400c-.500 0-.900-.300-.900-.800zM16.600 11.600a3 3 0 100-6 5.300 5.300 0 01-.700 5.900zM17.400 20h4.200c.500 0 .900-.300.900-.800 0-3.200-2.600-5.600-6-5.700a7.300 7.300 0 011.300 6.100z',
   heart: 'M12 20.600C5.500 16.200 2.500 12.700 2.500 9A5 5 0 017.500 4c1.900 0 3.500.900 4.500 2.500C13 4.900 14.600 4 16.500 4a5 5 0 015 5c0 3.700-3 7.200-9.500 11.600z',
   tune: 'M4 6.500h9.200a2.800 2.800 0 005.400 0H20a1 1 0 000-2h-1.400a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2zM20 11h-9.200a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2h1.400a2.800 2.800 0 005.400 0H20a1 1 0 000-2zM4 19.500h9.200a2.800 2.800 0 005.400 0H20a1 1 0 000-2h-1.400a2.800 2.800 0 00-5.400 0H4a1 1 0 000 2z',
+  bell: 'M12 2.800a6.200 6.200 0 00-6.200 6.200v3.600l-1.600 3.100a1 1 0 00.900 1.500h13.800a1 1 0 00.900-1.500l-1.600-3.100V9A6.200 6.200 0 0012 2.800zM9.600 18.700a2.500 2.500 0 004.800 0z',
   person: 'M12 12a4.300 4.300 0 100-8.600A4.300 4.300 0 0012 12zM4 19.600c0-3.500 3.400-6 8-6s8 2.500 8 6c0 .600-.400 1-1 1H5c-.600 0-1-.400-1-1z',
 }
 export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d={SHAPES[name]} /></svg>
@@ -101,6 +102,27 @@ export function ReportButton({ target, id }: { target: 'request' | 'ride'; id: s
     <AskButton label="신고" kind="quiet" disabled={busy} title="무슨 일이 있었나요?" text="운영자만 봅니다. 상대에게는 알리지 않아요." yes="신고 보내기"
       onYes={(f) => run(() => api('POST', '/reports', { target, id, reason: f.reason }), '신고를 보냈어요. 운영자가 확인할게요.')}>
       <Field label="내용"><textarea name="reason" required minLength={2} maxLength={200} rows={3} /></Field>
+    </AskButton>
+  )
+}
+
+/** 카카오 T 앱을 연다. 앱이 없으면 아무 일도 안 일어나므로 잠시 뒤에도 이 화면이면 알려 준다. */
+export function TaxiButton() {
+  const { say } = useApp()
+  const open = () => { location.href = 'kakaot://'; setTimeout(() => { if (!document.hidden) say('카카오 T가 안 열리면 앱이 있는지 확인해 주세요.') }, 2000) }
+  return <button type="button" className="ghost" onClick={open}>카카오 T 열기</button>
+}
+/** 탄 차를 가족이나 친구에게 보낸다. 적은 내용은 서버로 보내지 않는다. */
+export function TellButton({ to }: { to: string }) {
+  const { say } = useApp()
+  const tell = (plate: string) => {
+    const text = `${clock(new Date().toISOString())}에 ${plate ? `${plate} ` : ''}택시를 타고 ${to.replace(/\s*방[면향]$/, '')} 방향으로 가요. 도착하면 연락할게요.`
+    const copy = () => navigator.clipboard.writeText(text).then(() => say('보낼 문장을 복사했어요. 붙여 넣어 보내 주세요.'), () => say('복사하지 못했어요.', true))
+    if (navigator.share) navigator.share({ text }).catch((e: Error) => { if (e.name !== 'AbortError') void copy() }); else void copy()
+  }
+  return (
+    <AskButton label="가는 길 알리기" title="가족이나 친구에게 알려요" text="탄 택시 번호를 넣어 보낼 문장을 만들어 드려요. 적은 내용은 저장하지 않아요." yes="보내기" onYes={(f) => tell(String(f.plate).trim())}>
+      <Field label="택시 번호 (안 적어도 돼요)"><input name="plate" maxLength={14} placeholder="예: 서울 33바 1234" autoComplete="off" /></Field>
     </AskButton>
   )
 }
