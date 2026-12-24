@@ -7,6 +7,6 @@ export async function resetTable() {
   await raw.send(new CreateTableCommand({
     TableName, BillingMode: 'PAY_PER_REQUEST', KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
     AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'listKey', AttributeType: 'S' }, { AttributeName: 'listAt', AttributeType: 'S' }],
-    GlobalSecondaryIndexes: [{ IndexName: 'list', KeySchema: [{ AttributeName: 'listKey', KeyType: 'HASH' }, { AttributeName: 'listAt', KeyType: 'RANGE' }], Projection: { ProjectionType: 'INCLUDE', NonKeyAttributes: LISTED } }],
+    GlobalSecondaryIndexes: [{ IndexName: 'listed', KeySchema: [{ AttributeName: 'listKey', KeyType: 'HASH' }, { AttributeName: 'listAt', KeyType: 'RANGE' }], Projection: { ProjectionType: 'INCLUDE', NonKeyAttributes: LISTED } }],
   }))
 }

@@ -15,3 +15,10 @@ test('목록 색인에는 학생·신고자 식별값과 오픈채팅 주소가 
   assert.ok((await a('GET /api/requests'))[0].createdAt); assert.ok((await op('GET /api/admin')).reports[0].createdAt) // 색인에 없어도 화면에는 만든 시각이 간다
   assert.deepEqual([(await s('GET /api/rides'))[0].chat, (await z('GET /api/rides'))[0].chat, (await z('GET /api/rides'))[0].departAt], [chat, undefined, departAt])
 })
+
+test('인프라의 listed 색인 칸이 LISTED와 같다', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const tf = await readFile(new URL('../../infra/data.tf', import.meta.url), 'utf8')
+  const keys = tf.match(/non_key_attributes\s*=\s*\[([^\]]*)\]/)![1].match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1))
+  assert.deepEqual(keys.sort(), [...LISTED].sort())
+})

@@ -62,7 +62,7 @@ export async function list<T>(listKey: string, from = ' ', max = 500): Promise<T
   let start: Record<string, any> | undefined
   do {
     const r = await db.send(new QueryCommand({
-      TableName, IndexName: 'list', KeyConditionExpression: 'listKey = :k AND listAt >= :f', ExpressionAttributeValues: { ':k': listKey, ':f': from }, Limit: max - out.length, ExclusiveStartKey: start,
+      TableName, IndexName: 'listed', KeyConditionExpression: 'listKey = :k AND listAt >= :f', ExpressionAttributeValues: { ':k': listKey, ':f': from }, Limit: max - out.length, ExclusiveStartKey: start,
     }))
     out.push(...((r.Items ?? []) as T[])); start = r.LastEvaluatedKey
   } while (start && out.length < max)
@@ -72,7 +72,7 @@ export async function count(listKey: string): Promise<number> {
   let n = 0, start: Record<string, any> | undefined
   do {
     const r = await db.send(new QueryCommand({
-      TableName, IndexName: 'list', Select: 'COUNT', KeyConditionExpression: 'listKey = :k', ExpressionAttributeValues: { ':k': listKey }, ExclusiveStartKey: start,
+      TableName, IndexName: 'listed', Select: 'COUNT', KeyConditionExpression: 'listKey = :k', ExpressionAttributeValues: { ':k': listKey }, ExclusiveStartKey: start,
     }))
     n += r.Count ?? 0; start = r.LastEvaluatedKey
   } while (start)
