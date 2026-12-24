@@ -4,7 +4,7 @@ import { WAY } from './way'
 export type Note = { at: string; title: string; text: string; to: string }
 
 /** 맡은 선배는 ‘18학번 선배 부기’로만 부른다. 한성대를 다니지 않은 후원자는 학번이 없어 ‘익명의 선배님’이다. */
-export const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '익명의 선배님')
+export const sponsorName = (r: Pick<Req, 'sponsorYear'>) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '익명의 선배님')
 export const sponsorDid = (r: Req) => sponsorName(r) + (r.sponsorYear ? '가' : '이')
 const sponsorWith = (r: Req) => sponsorName(r) + (r.sponsorYear ? '와' : '과')
 

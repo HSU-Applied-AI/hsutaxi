@@ -529,6 +529,10 @@ nav a[aria-current] .tab-ic {
 .rows small { display: block; color: var(--soft); font-size: var(--text-sm); line-height: 1.45; }
 .rows .time { margin-top: 3px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
+q { quotes: '“' '”'; }
+.cheers q { display: block; font-weight: 600; }
+.cheers small { margin-top: 2px; }
+
 .rows.due {
   border-color: transparent;
   background: var(--navy);

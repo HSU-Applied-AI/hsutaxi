@@ -1,6 +1,7 @@
 import { ago, api, day, won, type OpenReq, type Req } from '../api'
 import { PLACE_DONGS } from '../config'
 import { AskButton, Empty, Field, Loading, MoneyInput, Notice, PhotoButton, ReportButton, digits, useApp, useGet, useRun } from '../ui'
+import { sponsorName } from '../notices'
 import { WAY } from '../way'
 
 export function Alumni() {
@@ -85,7 +86,9 @@ function Claimed({ r }: { r: Req }) {
           <p>영수증을 확인하고 {won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
-            <AskButton label="송금 완료" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="송금 완료" onYes={() => void run(() => api('POST', `/requests/${r.id}/sent`), '후배에게 알렸어요')} />
+            <AskButton label="송금 완료" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="송금 완료" onYes={(f) => void run(async () => { await api('POST', `/requests/${r.id}/sent`); if (String(f.cheer).trim()) await api('POST', `/requests/${r.id}/cheer`, { cheer: f.cheer }) }, '후배에게 알렸어요')}>
+              <CheerField />
+            </AskButton>
             <button type="button" className="ghost" onClick={() => void copy()}>계좌 복사</button>
             <PhotoButton id={r.id} />
             {r.hasAttend && <PhotoButton id={r.id} what="attend" />}
@@ -98,7 +101,7 @@ function Claimed({ r }: { r: Req }) {
             {release}<ReportButton target="request" id={r.id} /></div>
         </>
       )}
-      {r.status === 'sent' && !r.missingAt && <p>후배의 입금 확인을 기다리고 있어요</p>}
+      {r.status === 'sent' && !r.missingAt && <><p>후배의 입금 확인을 기다리고 있어요</p><MyCheer r={r} /></>}
       {r.status === 'sent' && r.missingAt && (
         <>
           <Notice tone="warn" title="후배에게 돈이 안 들어왔대요">{r.resentAt ? '다시 확인했다고 알렸어요. 후배가 통장을 보고 있어요.' : '계좌와 이체 내역을 다시 확인해 주세요. 이미 보냈다면 두 번 보내지 마세요.'}</Notice>
@@ -110,7 +113,23 @@ function Claimed({ r }: { r: Req }) {
           </div>
         </>
       )}
-      {r.status === 'done' && <><p>후배가 입금을 확인했어요</p>{r.thanks && <blockquote>{r.thanks}</blockquote>}</>}
+      {r.status === 'done' && <><p>후배가 입금을 확인했어요</p>{r.thanks && <blockquote>{r.thanks}</blockquote>}<MyCheer r={r} /></>}
     </li>
+  )
+}
+
+/** 첫 화면에 모두에게 보이는 글이라, 어디에 어떤 이름으로 나가는지 쓰는 자리에서 알린다. */
+function CheerField({ value }: { value?: string }) {
+  const { me } = useApp()
+  return <Field label="선배 한마디 (선택)" hint={`후배가 입금을 확인하면 첫 화면에 ‘${sponsorName({ sponsorYear: me!.profile!.year })}’ 이름으로 모두에게 보여요. 이름이나 연락처는 적지 마세요.`}><textarea name="cheer" maxLength={60} rows={2} defaultValue={value} placeholder="예: 늦은 밤까지 고생했어요" /></Field>
+}
+function MyCheer({ r }: { r: Req }) {
+  const { busy, run } = useRun()
+  if (r.cheerOff) return <p className="hint">운영자가 한마디를 내렸어요</p>
+  return (
+    <>
+      {r.cheer && <p>내 한마디 <q>{r.cheer}</q></p>}
+      <div className="row"><AskButton key={r.cheer} label={r.cheer ? '한마디 고치기' : '한마디 남기기'} disabled={busy} title="선배 한마디" text={r.cheer && '비우고 저장하면 지워져요'} yes="저장" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/cheer`, { cheer: f.cheer }), String(f.cheer).trim() ? '한마디를 저장했어요' : '한마디를 지웠어요')}><CheerField value={r.cheer} /></AskButton></div>
+    </>
   )
 }

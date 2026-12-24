@@ -11,7 +11,7 @@ const has = (o: object, keys: string) => { for (const k of keys.split(' ')) asse
 test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
   await resetTable(); await op('PUT /api/admin/settings', window)
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
-  has(await as(null)('GET /api/state'), 'now openAt closeAt proofCloseAt paused perPerson totalCap waiting linked done doneSum offers')
+  has(await as(null)('GET /api/state'), 'now openAt closeAt proofCloseAt paused perPerson totalCap waiting linked done doneSum offers cheers')
   assert.equal(await as(null)('GET /api/me'), null); assert.equal((await as('new')('GET /api/me')).profile, null)
   const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
   has((await a('GET /api/requests'))[0], 'id way place area amount arrived createdAt')
@@ -23,5 +23,5 @@ test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
   has(await s('POST /api/rides', { way: 'home', area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }), 'id')
   has((await s('GET /api/rides'))[0], 'id way area meet departAt who people host joined chat fare')
   await s('POST /api/reports', { target: 'request', id, reason: '확인해 주세요' })
-  const admin = await op('GET /api/admin'); has(admin, 'used reports rev openAt closeAt proofCloseAt paused perPerson totalCap'); has(admin.reports[0], 'id target targetId reason createdAt area hasPhoto hasAttend against')
+  const admin = await op('GET /api/admin'); has(admin, 'used reports cheers rev openAt closeAt proofCloseAt paused perPerson totalCap'); has(admin.reports[0], 'id target targetId reason createdAt area hasPhoto hasAttend against')
 })

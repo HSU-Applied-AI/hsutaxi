@@ -19,7 +19,7 @@ const photos = new Map<string, string>()
 const row = (area: string, estimate: number, h: number, more: Partial<Row> = {}): Row => ({ id: uid(), student: uid(), way: n % 6 < 4 ? 'home' : 'come', place: PLACES[n % 4]!, area, estimate, status: 'open', hasPhoto: false, createdAt: at(h), canRematch: false, ...more })
 let rows: Row[] = [
   row('노원구 상계동', 17000, -2.4), row('강서구 화곡동', 29000, -2.1), row('의정부시 호원동', 26000, -1.6), row('은평구 불광동', 16000, -1.1), row('중랑구 면목동', 13000, -0.4),
-  row('고양시 화정동', 30000, -2.8, { status: 'done', amount: 28800, sponsor: 'x' }), row('관악구 신림동', 22000, -2.7, { status: 'done', amount: 20900, sponsor: 'x' }),
+  row('고양시 화정동', 30000, -2.8, { status: 'done', amount: 28800, sponsor: 'x', sponsorYear: '09', doneAt: at(-1.2), cheer: '늦은 밤까지 고생했어요. 조심히 들어가요!' }), row('관악구 신림동', 22000, -2.7, { status: 'done', amount: 20900, sponsor: 'x', doneAt: at(-1.9), cheer: '후배님들 고마워요' }),
 ]
 const chat = 'https://open.kakao.com/o/example'
 let rooms: Room[] = [
@@ -38,7 +38,7 @@ function need(ok: unknown, code: string): asserts ok { if (!ok) throw new ApiErr
 const cost = (r: Row) => r.amount ?? r.estimate
 const unsent = (p: string) => rows.filter((x) => x.sponsor === p && (x.status === 'claimed' || x.status === 'receipt')).length
 const link = (r: Row, sponsor: string) => Object.assign(r, { status: r.hasPhoto ? 'receipt' : 'claimed', sponsor, sponsorSchool: false, sponsorYear: people[sponsor]?.year, claimedAt: at(0), receiptAt: r.hasPhoto ? at(0) : undefined, reopenedAt: undefined })
-const unlink = (r: Row) => Object.assign(r, { missedBefore: r.missedBefore || r.status === 'sent', status: 'open', canRematch: false, missingAt: undefined, resentAt: undefined, sentAt: undefined, sponsor: undefined, sponsorYear: undefined, claimedAt: undefined, returned: undefined, returnedAt: undefined, reopenedAt: at(0) })
+const unlink = (r: Row) => Object.assign(r, { missedBefore: r.missedBefore || r.status === 'sent', status: 'open', canRematch: false, missingAt: undefined, resentAt: undefined, sentAt: undefined, sponsor: undefined, sponsorYear: undefined, claimedAt: undefined, returned: undefined, returnedAt: undefined, reopenedAt: at(0), cheer: undefined })
 /** 미리 올려 둔 도움과 기다리는 요청을 오래된 것부터 잇는다. */
 function pair() {
   for (const r of rows.filter((x) => x.status === 'open')) {
@@ -50,8 +50,9 @@ function pair() {
 const taken = () => rows.filter((r) => r.status !== 'open')
 const state = (): State => {
   const done = rows.filter((r) => r.status === 'done')
-  return { now: at(0), ...settings, waiting: rows.length - taken().length, linked: taken().length, done: done.length, doneSum: done.reduce((s, r) => s + cost(r), 0), offers: offers.length }
+  return { now: at(0), ...settings, waiting: rows.length - taken().length, linked: taken().length, done: done.length, doneSum: done.reduce((s, r) => s + cost(r), 0), offers: offers.length, cheers: cheers().map(({ text, year }) => ({ text, year })) }
 }
+const cheers = () => rows.filter((r) => r.status === 'done' && r.cheer).sort((a, b) => b.doneAt!.localeCompare(a.doneAt!)).map((r) => ({ id: r.id, text: r.cheer!, year: r.sponsorYear }))
 
 export async function demoApi(method: string, path: string, body?: unknown): Promise<unknown> {
   await new Promise((ok) => setTimeout(ok, 120))
@@ -92,6 +93,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       Object.assign(r, { status: 'receipt', kind: b.kind, hasAttend: attend, amount: Math.min(b.actual, r.estimate), hasPhoto: true, bank: b.bank, account: String(b.account).replace(/[\s-]/g, ''), holder: b.holder, receiptAt: at(0), returned: undefined, returnedAt: undefined }); return null
     case 'GET /requests/:id/photo': case 'GET /requests/:id/attend': return { url: photos.get(`${id}/${act}`) ?? '' }
     case 'POST /requests/:id/sent': need(r?.status === 'receipt', 'CHANGED'); Object.assign(r, { status: 'sent', sentAt: at(0) }); return null
+    case 'POST /requests/:id/cheer': need(r?.sponsor === who && (r.status === 'sent' || r.status === 'done'), 'CHANGED'); r.cheer = String(b.cheer).trim() || undefined; return null
     case 'POST /requests/:id/missing': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { missingAt: at(0), canRematch: !r.missedBefore }); return null // 시연에서는 30분을 기다리지 않는다
     case 'POST /requests/:id/resent': need(r?.status === 'sent' && r.missingAt, 'CHANGED'); r.resentAt = at(0); return null
     case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
@@ -106,9 +108,11 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
     case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, against: b.target === 'ride' ? 'host' : who === 'student' ? 'sponsor' : 'student' }); return null
-    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports] }
+    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports], cheers: cheers() }
     case 'PUT /admin/:id': Object.assign(settings, b); return null
-    case 'POST /admin/:id/' + act: { const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
+    case 'POST /admin/:id/' + act: {
+      if (id === 'cheers') { const x = rows.find((y) => y.id === act); if (x) Object.assign(x, { cheer: undefined, cheerOff: true }); return null }
+      const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
   }
   throw new ApiError('NOT_FOUND')
 }

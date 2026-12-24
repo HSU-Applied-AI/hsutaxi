@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { goneId } from './auth.ts'
+import { cheerText, dropCheer, showCheer } from './cheers.ts'
 import { MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, get, list, quietly, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
@@ -18,6 +19,8 @@ export type Request = {
   studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; way: 'home' | 'come'; /** 학교 쪽에서 타거나(home) 내리는(come) 곳 */ place: string; area: string; estimate: number; amount?: number
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 친구에게 보낸 이체 내역 */
   kind?: 'app' | 'other'; photo?: string; /** 총회 참석 사진. 입금을 확인하면 지운다. */ attend?: string; thanks?: string
+  /** 선배가 남긴 한마디. 입금을 확인하면 첫 화면에도 올린다. cheerOff: 운영자가 내려서 다시 쓸 수 없다 */
+  cheer?: string; cheerOff?: boolean
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
   /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지 */
@@ -33,7 +36,7 @@ type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
-const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined }
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
@@ -155,6 +158,7 @@ export async function dropAll(u: User) {
     const r = await get<Request>(`REQ#${id}`)
     if (r?.studentId === u.id && (r.status === 'open' || unsent(r))) await withdraw(r)
     else if (r?.sponsorId === u.id && breakable(r)) await reopen(r, true)
+    else if (r?.sponsorId === u.id && r.cheer) await hideCheer(r)
   }
 }
 /** 영수증 마감이 지났는데 아직 안 올린 연결을 푼다. */
@@ -265,13 +269,26 @@ export async function resent(u: User, id: unknown) {
   await tx([change(r, { resentAt: now() })])
   await notify(r.studentId)
 }
+/** 선배: 보낸 뒤에 한마디를 남기거나 고친다. 비우면 지운다. */
+export async function setCheer(u: User, id: unknown, b: Body) {
+  const r = await load(id), cheer = cheerText(b.cheer)
+  check(r.sponsorId === u.id, 'NOT_FOUND'); check(r.status === 'sent' || r.status === 'done', 'CHANGED')
+  if (r.cheer === cheer) return
+  check(!r.cheerOff, 'CHEER_OFF')
+  await tx([change(r, { cheer }), ...(r.status === 'done' ? [cheer ? showCheer(r.id, cheer, r.sponsorYear, r.doneAt!) : dropCheer(r.id)] : [])])
+}
+/** 운영자가 한마디를 내린다. 그 선배는 이 요청에 다시 쓸 수 없다. */
+export async function hideCheer(r: Request) {
+  if (r.cheer) await tx([change(r, { cheer: undefined, cheerOff: true }), dropCheer(r.id)])
+}
 /** 입금을 확인하는 순간 계좌 정보와 참석 사진을 지운다. */
 export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  await tx([change(r, { status: 'done', doneAt: now(), attend: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
+  const doneAt = now()
+  await tx([change(r, { status: 'done', doneAt, attend: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
   if (r.attend) await quietly('photo', () => st.remove(r.attend!))
   await notify(r.sponsorId)
 }
@@ -288,6 +305,7 @@ export async function mine(u: User) {
   return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
     id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: !!r.photo, hasAttend: !!r.attend, thanks: r.thanks,
     createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
+    ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
     ...(see(r) ? await livePay(r.id) : {}),
   })))
 }

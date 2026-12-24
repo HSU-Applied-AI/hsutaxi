@@ -1,4 +1,5 @@
 import { goneId, type Session } from './auth.ts'
+import { dropCheer } from './cheers.ts'
 import { config } from './config.ts'
 import { TableName, get, quietly, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
@@ -35,7 +36,9 @@ export async function leave(s: Session | null, st: Storage) {
   check(!now.some((r) => linked(r) || r.status === 'open'), 'STILL_LINKED')
   const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id).flatMap((r) => [uploadKey(r, 'photo'), uploadKey(r, 'attend'), r.photo, r.attend]).filter((k) => !!k) as string[]
   // 한 트랜잭션은 100건까지다. 넘치는 옛 기록은 먼저 뗀다.
-  const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined, attend: undefined } : { sponsorId: goneId(u.id) }))
+  const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined, attend: undefined } : { sponsorId: goneId(u.id), cheer: undefined }))
+  const cheers = mine.filter((r) => r.sponsorId === u.id && r.cheer).map((r) => dropCheer(r.id)) // 남긴 한마디도 첫 화면에서 내린다
+  for (let i = 0; i < cheers.length; i += 90) await tx(cheers.slice(i, i + 90))
   for (let i = 90; i < cut.length; i += 90) await tx(cut.slice(i, i + 90))
   const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
   const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId'] as const

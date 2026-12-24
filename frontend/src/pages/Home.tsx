@@ -1,7 +1,8 @@
-import { day, won } from '../api'
+import { useState } from 'react'
+import { day, won, type Cheer } from '../api'
 import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
-import { todo } from '../notices'
+import { sponsorName, todo } from '../notices'
 import { Icon, useApp } from '../ui'
 
 export function Home() {
@@ -41,6 +42,8 @@ export function Home() {
         {line && <p className="hint">{line}</p>}
       </section>
 
+      {!!s.cheers?.length && <Cheers all={s.cheers} />}
+
       {role !== 'alumni' && (
         <ul className="rows">
           <li><a href="#/rides"><Icon name="people" /><span><strong>같이 타기</strong><small>같은 방향끼리 최대 4명</small></span></a></li>
@@ -74,5 +77,17 @@ export function Home() {
       <ul className="rows"><li><a href="#/faq"><span><strong>자주 묻는 질문</strong></span></a></li></ul>
       <p className="hint fine">학교나 총학생회가 운영하지 않아요. {NAME}는 돈을 받거나 맡지 않아요.</p>
     </>
+  )
+}
+
+const FEW = 3
+function Cheers({ all }: { all: Cheer[] }) {
+  const [more, setMore] = useState(false)
+  return (
+    <section>
+      <h2>선배 한마디</h2>
+      <ul className="rows cheers">{(more ? all : all.slice(0, FEW)).map((c, i) => <li key={i}><span><q>{c.text}</q><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
+      {!more && all.length > FEW && <button type="button" className="ghost" onClick={() => setMore(true)}>더 보기</button>}
+    </section>
   )
 }

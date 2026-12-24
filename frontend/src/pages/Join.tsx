@@ -118,7 +118,7 @@ export function Join({ want }: { want?: Role }) {
             <label className="check"><input type="checkbox" checked={outside} onChange={() => { setOutside(!outside); setAgreed([]) }} /><span>한성대를 다닌 적이 없어요</span></label>
             {outside && !school && <Field label="학교 이름 (선택)" hint="한성대가 아니면 적어 주세요. 본인이 입력한 값으로 표시돼요"><input name="univ" maxLength={20} autoComplete="off" /></Field>}
             {!outside && <Field label="입학 연도" hint="2018년에 입학했으면 18"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={4} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').replace(/^(?:19|20)(\d\d)$/, '$1'))} /><span>학번</span></span></Field>}
-            <Notice title={outside ? '맡은 후배에게 ‘익명의 선배님’으로 보여요' : `맡은 후배에게만 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
+            <Notice title={outside ? '맡은 후배에게 ‘익명의 선배님’으로 보여요' : `맡은 후배에게 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
           </>
         )}
         <fieldset className="agree">

@@ -3,7 +3,8 @@ import type { Way } from './way'
 
 export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
-export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number }
+export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number; /** 입금이 확인된 선배가 남긴 한마디. 최근 것부터 */ cheers?: Cheer[] }
+export type Cheer = { text: string; /** 학번. 없으면 ‘익명의 선배님’ */ year?: string }
 export type Kind = 'app' | 'other'
 export type Req = {
   id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; hasPhoto: boolean; thanks?: string
@@ -14,17 +15,19 @@ export type Req = {
   returned?: string; returnedAt?: string; reopenedAt?: string
   /** 학생이 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 이 일로 이미 한 번 선배를 바꿨는지 */
   missingAt?: string; resentAt?: string; missedBefore?: boolean
+  /** 내가 선배로서 남긴 한마디, 운영자가 내렸는지 */
+  cheer?: string; cheerOff?: boolean
 }
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' }
-export type Admin = State & { used: number; rev: number; reports: Report[] }
+export type Admin = Omit<State, 'cheers'> & { used: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[] }
 
 const MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입해 주세요', BANNED: '이용이 제한된 계정이에요. 운영자에게 문의해 주세요.',
   WRONG_ROLE: '이 계정으로는 할 수 없어요', SCHOOL_ACCOUNT_REQUIRED: '학교 구글 계정으로 로그인해 주세요', ALREADY_JOINED: '이미 가입한 계정이에요',
-  BAD_INPUT: '빠졌거나 잘못 적은 칸이 있어요', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요',
+  BAD_INPUT: '빠졌거나 잘못 적은 칸이 있어요', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요', NO_CONTACT: '한마디에는 연락처나 주소를 적을 수 없어요', CHEER_OFF: '운영자가 내린 한마디라 다시 쓸 수 없어요',
   OVER_LIMIT: '1인 한도 안에서 적어 주세요', ALREADY_REQUESTED: '이미 올린 요청이 있어요', ALREADY_TAKEN: '방금 다른 선배가 맡았어요',
   TOO_MANY_QUITS: '영수증을 본 뒤 연결을 여러 번 끊어서 더 맡을 수 없어요. 운영자에게 문의해 주세요.',
   TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: '송금 전인 후배는 3명까지 맡을 수 있어요', CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',

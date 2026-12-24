@@ -71,6 +71,7 @@ const routes: Record<string, Route> = {
   'POST /api/requests/:id/return': async (c) => requests.returnReceipt(await alumni(c), c.id, c.b),
   'POST /api/requests/:id/sent': async (c) => requests.markSent(await alumni(c), c.id),
   'POST /api/requests/:id/resent': async (c) => requests.resent(await alumni(c), c.id),
+  'POST /api/requests/:id/cheer': async (c) => requests.setCheer(await alumni(c), c.id, c.b),
   'GET /api/requests/:id/photo': (c) => photo(c, 'photo'),
   'GET /api/requests/:id/attend': (c) => photo(c, 'attend'),
 
@@ -84,10 +85,11 @@ const routes: Record<string, Route> = {
   'GET /api/admin': async (c) => { needAdmin(c); return admin.overview((l) => note(c, { what: 'overview', target: l.map((r) => r.id), about: l.map((r) => r.againstId) }, true)) },
   'PUT /api/admin/settings': async (c) => { needAdmin(c); await note(c, { what: 'settings', detail: JSON.stringify(Object.fromEntries(SETTINGS.map((k) => [k, c.b[k]]))).slice(0, 400) }); return saveSettings(c.b) },
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); await note(c, { what: 'report', target: [c.id], about: [(await get<Report>(`REPORT#${c.id}`))?.againstId], detail: String(c.b.action).slice(0, 10) }); return admin.resolve(c.id, c.b) },
+  'POST /api/admin/cheers/:id': async (c) => { needAdmin(c); const r = await requests.load(c.id); await note(c, { what: 'cheer', target: [c.id], about: [r.sponsorId] }); return requests.hideCheer(r) },
 }
 
 function match(method: string, path: string): { run: Route; id: string; name: string } {
-  const p = path.split('/'), id = p[3] === 'reports' ? p[4] : p[3]
+  const p = path.split('/'), id = p[2] === 'admin' ? p[4] : p[3]
   const exact = routes[`${method} ${path}`]
   if (exact) return { run: exact, id: '', name: `${method} ${path}` }
   check(id && /^[0-9a-f-]{36}$/.test(id), 'NOT_FOUND')

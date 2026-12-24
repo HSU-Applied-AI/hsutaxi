@@ -1,4 +1,5 @@
 import { api, day, won, type Admin as Data, type Report } from '../api'
+import { sponsorName } from '../notices'
 import { AskButton, Empty, Field, Loading, MoneyInput, PhotoButton, digits, fromKst, onSubmit, toKst, useGet, useRun } from '../ui'
 
 const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생' }
@@ -27,6 +28,18 @@ export function Admin() {
         <h2>신고 <span className="count">{d.reports.length}건</span></h2>
         {d.reports.length === 0 ? <Empty title="처리할 신고가 없어요" /> : <ul className="cards">{d.reports.map((r) => <Item key={r.id} r={r} />)}</ul>}
       </section>
+
+      {d.cheers.length > 0 && (
+        <section>
+          <h2>선배 한마디 <span className="count">{d.cheers.length}건</span></h2>
+          <ul className="list">{d.cheers.map((c) => (
+            <li key={c.id}>
+              <div><strong>{c.text}</strong><span className="hint">{sponsorName({ sponsorYear: c.year })}</span></div>
+              <AskButton label="내리기" disabled={busy} title="이 한마디를 내릴까요?" text="첫 화면에서 사라지고, 그 선배는 이 후원에 다시 쓸 수 없어요" yes="내리기" onYes={() => void run(() => api('POST', `/admin/cheers/${c.id}`), '내렸어요')} />
+            </li>
+          ))}</ul>
+        </section>
+      )}
 
       <section className="narrow">
         <h2>시간과 한도</h2>

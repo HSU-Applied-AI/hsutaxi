@@ -1,4 +1,5 @@
 import { goneId } from './auth.ts'
+import { adminCheers } from './cheers.ts'
 import { TableName, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
@@ -28,13 +29,13 @@ export async function report(u: User, b: Body) {
 }
 
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
-  const [state, s, reports] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT')])
+  const [state, s, reports, cheers] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
   }))
-  return { ...state, used: s.used, rev: s.rev, reports: rows }
+  return { ...state, used: s.used, rev: s.rev, reports: rows, cheers }
 }
 
 /** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */

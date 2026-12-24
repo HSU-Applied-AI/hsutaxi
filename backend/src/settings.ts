@@ -1,4 +1,5 @@
 import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { publicCheers } from './cheers.ts'
 import { HARD, defaultSettings } from './config.ts'
 import { TableName, count, db, get, tx } from './db.ts'
 import { check } from './errors.ts'
@@ -44,9 +45,9 @@ export function needOpen(s: Settings, now = new Date().toISOString()) {
 }
 
 export async function publicState() {
-  const [s, waiting, offers] = await Promise.all([settings(), count('OPEN'), count('OFFER')])
+  const [s, waiting, offers, cheers] = await Promise.all([settings(), count('OPEN'), count('OFFER'), publicCheers()])
   const { openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum } = s
-  return { now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting, offers }
+  return { now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting, offers, cheers }
 }
 
 /** 보낸 칸만 바꾼다. 화면이 읽을 때 받은 rev를 같이 보내면, 그사이 다른 운영자가 바꿨을 때 덮어쓰지 않고 CHANGED로 알린다. */
