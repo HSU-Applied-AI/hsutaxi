@@ -41,7 +41,23 @@ resource "aws_cloudfront_origin_access_control" "web" {
 data "aws_cloudfront_cache_policy" "static" { name = "Managed-CachingOptimized" }
 data "aws_cloudfront_origin_request_policy" "api" { name = "Managed-AllViewerExceptHostHeader" }
 
-# 응답이 정한 시간만 저장한다. 공개 현황(10초)만 저장되고, 나머지는 no-store라 저장되지 않는다.
+# /api/state는 로그인 여부와 무관한 공개 집계 값이므로 쿠키를 캐시 키에서 제외해
+# 로그인 사용자까지 10초 공용 CloudFront 캐시를 공유한다(Lambda 동시성 부담 절반 절감).
+resource "aws_cloudfront_cache_policy" "state" {
+  name        = "${var.name}-state"
+  min_ttl     = 0
+  default_ttl = 0
+  max_ttl     = 10
+  parameters_in_cache_key_and_forwarded_to_origin {
+    cookies_config { cookie_behavior = "none" }
+    headers_config { header_behavior = "none" }
+    query_strings_config { query_string_behavior = "none" }
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+  }
+}
+
+# 응답이 정한 시간만 저장한다. /api/state 외에는 no-store라 저장되지 않는다.
 # 쿠키를 구분 값에 넣어 한 사람의 응답이 다른 사람에게 갈 수 없게 한다.
 resource "aws_cloudfront_cache_policy" "api" {
   name        = "${var.name}-api"
@@ -136,6 +152,17 @@ resource "aws_cloudfront_distribution" "web" {
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.static.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.web.id
+  }
+
+  ordered_cache_behavior {
+    path_pattern             = "/api/state"
+    target_origin_id         = "api"
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["GET", "HEAD"]
+    cached_methods           = ["GET", "HEAD"]
+    compress                 = true
+    cache_policy_id          = aws_cloudfront_cache_policy.state.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.api.id
   }
 
   ordered_cache_behavior {

@@ -4,12 +4,12 @@
     path: "{{ frontend_dir }}/dist/index.html"
   register: dist_index
 
-- name: 정적 에셋 S3 동기화 (해시 파일 장기 캐시)
+- name: 정적 에셋 S3 동기화 (해시 파일 장기 캐시, 배포 중 열려 있는 탭 보호를 위해 --delete 제외)
   ansible.builtin.command:
     cmd: >-
       aws {{ aws_cli_profile_args | default('') }} --region {{ tf_cfg.region }}
       s3 sync {{ frontend_dir }}/dist s3://{{ tf_outputs.web_bucket.value }}
-      --delete --exclude index.html
+      --exclude index.html
       --cache-control "public,max-age=31536000,immutable"
   when: dist_index.stat.exists
   changed_when: true

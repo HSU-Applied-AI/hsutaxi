@@ -1,4 +1,4 @@
-# 쓴 돈이 단계별 상한(기본 5·20·50달러)을 넘으면 메일이 온다. 크레딧으로 빠지는 금액도 센다.
+# 쓴 돈이 단계별 알림 기준(기본 5·20·50달러)을 넘으면 메일이 온다(강제 차단은 아님). 크레딧으로 빠지는 금액도 센다.
 resource "aws_budgets_budget" "cost" {
   name         = var.name
   budget_type  = "COST"
@@ -64,6 +64,22 @@ resource "aws_cloudwatch_metric_alarm" "throttles" {
   dimensions          = { FunctionName = aws_lambda_function.api.function_name }
   statistic           = "Sum"
   period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "purge_errors" {
+  count               = var.enable_purge_cron ? 1 : 0
+  alarm_name          = "${var.name}-purge-errors"
+  alarm_description   = "개인정보 자동 파기 Lambda가 실패하거나 삭제 잔존 항목이 감지됐다"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  dimensions          = { FunctionName = aws_lambda_function.purge[0].function_name }
+  statistic           = "Sum"
+  period              = 300
   evaluation_periods  = 1
   threshold           = 0
   comparison_operator = "GreaterThanThreshold"

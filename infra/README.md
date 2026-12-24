@@ -9,11 +9,11 @@ AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront 
 | Auth | Google OAuth (`hd` 검증) | `@hansung.ac.kr` Workspace, 별도 메일 발송 서버 없음 |
 | Web | S3 (Private + OAC) + CloudFront | `PriceClass_200`, HTTP/2+3, CSP·HSTS 헤더 |
 | API | API Gateway HTTP API + Lambda (`arm64`) | `ANY /api/{proxy+}`, 쓰로틀링(100 req/s, burst 200) |
-| DB | DynamoDB On-Demand (`PAY_PER_REQUEST`) | GSI `list`, TTL, SSE, 삭제 보호 기본 활성화 |
+| DB | DynamoDB On-Demand (`PAY_PER_REQUEST`) | GSI `listed`, TTL, SSE, 삭제 보호 기본 활성화 |
 | Proof | S3 (Private + HTTPS 강제 + CORS) | Presigned POST/GET, 수명주기 자동 만료 |
 | Cron | EventBridge Rule → Purge Lambda | 매일 00:05 KST, `PURGE_AT` 도래 후 영수증·만료 데이터 확정 파기 |
 | TLS / Domain | ACM (`us-east-1`) + 선택형 커스텀 도메인 | 미설정 시 기본 `*.cloudfront.net`으로 즉시 HTTPS |
-| Alerts | AWS Budgets ($5/$20/$50) + SNS + CloudWatch | 크레딧 차감분 포함 추적, API 5xx·Lambda 오류/쓰로틀 알림 |
+| Alerts | AWS Budgets ($5/$20/$50 알림 기준) + SNS + CloudWatch | 강제 차단 아님(크레딧 차감분 포함), API 5xx·API/Purge Lambda 오류·쓰로틀 알림 |
 
 ## 역할 분리 (Terraform vs Ansible)
 
