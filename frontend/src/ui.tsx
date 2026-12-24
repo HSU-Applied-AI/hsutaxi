@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, clock, type Me, type State } from './api'
 import { PLACES } from './config'
+import { openKakaoT } from './outside'
 import { WAY, type Way } from './way'
 
 type App = { state: State; me: Me; tick: number; reload: () => Promise<void>; say: (text: string, bad?: boolean) => void }
@@ -124,7 +125,7 @@ export function ReportButton({ target, id }: { target: 'request' | 'ride'; id: s
 /** 카카오 T 앱을 연다. 앱이 없으면 아무 일도 안 일어나므로 잠시 뒤에도 이 화면이면 알려 준다. */
 export function TaxiButton() {
   const { say } = useApp()
-  const open = () => { location.href = 'kakaot://'; setTimeout(() => { if (!document.hidden) say('카카오 T가 안 열리면 앱이 있는지 확인해 주세요.') }, 2000) }
+  const open = () => { openKakaoT(); setTimeout(() => { if (!document.hidden) say('카카오 T가 안 열리면 앱이 있는지 확인해 주세요.') }, 2000) }
   return <button type="button" className="ghost" onClick={open}>카카오 T 열기</button>
 }
 /** 탄 차를 가족이나 친구에게 보낸다. 적은 내용은 서버로 보내지 않는다. */

@@ -9,3 +9,5 @@ export function inApp(): 'kakao' | 'other' | null {
   return /iPhone|iPad/.test(ua) && !/Safari\//.test(ua) ? 'other' : null
 }
 export const openOutside = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href) }
+/** 카카오 T를 연다. 카카오 공식 실행 쪽(t.kakao.com/launch)이 쓰는 주소와 똑같이 둔다. 안드로이드는 앱이 없으면 설치 화면이 열린다. */
+export const openKakaoT = () => { location.href = /Android/.test(navigator.userAgent) ? 'intent:kakaot://launch#Intent;package=com.kakao.taxi;end;' : 'kakaot://launch' }
