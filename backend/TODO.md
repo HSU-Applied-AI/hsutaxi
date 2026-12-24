@@ -17,8 +17,7 @@
 
 ## 배포
 
-- API Lambda 권한에 `s3:DeleteObject`(`receipts/*`)를 더한다. 없으면 탈퇴할 때 영수증 사진이, 낼 때 검사 전 원본(`receipts/new/`)이 바로 지워지지 않고 버킷 수명주기까지 남는다.
-- **첫 배포 전에** `data.tf`의 `list` 색인을 `projection_type = "INCLUDE"`로 바꾸고 `non_key_attributes`에 `src/db.ts`의 `LISTED`를 그대로 넣는다. `ALL`이어도 돌아가지만 학생 식별값과 오픈채팅 주소가 색인에 한 벌 더 생긴다. 배포한 뒤에 바꾸면 색인을 다시 만들어야 한다.
+- **접수를 열기 전에** `data.tf`의 `list` 색인을 `projection_type = "INCLUDE"`로 바꾸고 `non_key_attributes`에 `src/db.ts`의 `LISTED`를 그대로 넣는다. `ALL`이어도 돌아가지만 학생 식별값과 오픈채팅 주소가 색인에 한 벌 더 생긴다. 이미 `ALL`로 배포돼 있어 바꾸면 색인을 다시 만든다. 만드는 동안 목록이 안 열릴 수 있다.
 - 운영자 기록(`LOG#`)은 2년 남아야 한다. 행사가 끝나도 DynamoDB 표를 지우지 않는다. 지워야 하면 먼저 이 기록을 다른 곳에 옮긴다. 정리 Lambda는 `ttl`이 지난 것만 지우므로 그대로 두면 된다.
 - 운영자를 더하거나 뺀 날짜와 이유를 3년 보관한다. `ADMIN_EMAILS`는 GitHub 시크릿이라 바뀐 내용이 남지 않는다.
 - 메일을 쓰려면 SES에서 보내는 주소를 확인받고, 외부 발송 승인을 신청하고, `ses:SendEmail` 권한과 환경변수 `MAIL_FROM`, `SITE_URL`(https 주소)을 넣는다. 둘 중 하나라도 없으면 메일만 보내지 않는다.
