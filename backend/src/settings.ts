@@ -1,4 +1,4 @@
-import { PutCommand } from '@aws-sdk/lib-dynamodb'
+import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { HARD, defaultSettings } from './config.ts'
 import { TableName, count, db, get, tx } from './db.ts'
 import { check } from './errors.ts'
@@ -7,9 +7,22 @@ import { time, won, type Body } from './input.ts'
 /** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액 */
 export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number }
 
+const LEGACY_OPEN_AT = '2026-12-27T03:00:00.000Z'
+
 export async function settings(): Promise<Settings> {
   const s = await get<Settings>('SETTINGS')
-  if (s) return s
+  if (s) {
+    if (s.openAt === LEGACY_OPEN_AT) {
+      await db.send(new UpdateCommand({
+        TableName, Key: { pk: 'SETTINGS' },
+        ConditionExpression: 'openAt = :old',
+        UpdateExpression: 'SET openAt = :new',
+        ExpressionAttributeValues: { ':old': LEGACY_OPEN_AT, ':new': defaultSettings.openAt },
+      })).catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
+      return (await get<Settings>('SETTINGS'))!
+    }
+    return s
+  }
   await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, linked: 0, done: 0, doneSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
     .catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
   return (await get<Settings>('SETTINGS'))!
