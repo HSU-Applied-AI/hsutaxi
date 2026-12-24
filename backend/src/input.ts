@@ -14,7 +14,8 @@ export function won(v: unknown, min: number, max: number, code = 'BAD_INPUT'): n
 }
 export function time(v: unknown): string {
   const t = typeof v === 'string' ? Date.parse(v) : NaN
-  check(Number.isFinite(t), 'BAD_TIME')
+  // 시각은 글자 순서로 비교한다. 다섯 자리 연도는 '+010000'으로 적혀 2026보다 앞선 것으로 보이므로 받지 않는다.
+  check(t >= 0 && t < 253402300800000, 'BAD_TIME')
   return new Date(t).toISOString()
 }
 export function oneOf<const T extends string>(v: unknown, options: readonly T[]): T {
