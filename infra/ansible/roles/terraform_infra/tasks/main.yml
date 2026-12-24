@@ -1,7 +1,15 @@
 ---
-- name: Terraform 초기화
+- name: 원격 백엔드 설정 파일 확인 (backend.hcl)
+  ansible.builtin.stat:
+    path: "{{ infra_dir }}/{{ tf_backend_config_file if (tf_backend_config_file | length > 0) else 'backend.hcl' }}"
+  register: backend_hcl_stat
+
+- name: Terraform 초기화 (원격 S3 백엔드)
   ansible.builtin.command:
-    cmd: terraform init -input=false
+    cmd: >-
+      terraform init -input=false -reconfigure
+      {{ ('-backend-config=' + (tf_backend_config_file if (tf_backend_config_file | length > 0) else 'backend.hcl')) if backend_hcl_stat.stat.exists else '' }}
+      {{ tf_backend_flags }}
     chdir: "{{ infra_dir }}"
   changed_when: false
 

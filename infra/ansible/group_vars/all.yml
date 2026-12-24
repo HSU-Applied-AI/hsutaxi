@@ -6,6 +6,9 @@ backend_dir: "{{ project_root }}/backend"
 frontend_dir: "{{ project_root }}/frontend"
 
 tfvars_file: "prod.tfvars"
+tf_backend_config_file: ""
+tf_backend_flags: ""
+aws_auth_mode: "auto"  # auto | profile | oidc
 tf_apply: false
 deploy_frontend: true
 run_verify: true

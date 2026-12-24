@@ -9,3 +9,5 @@
 | `infra/` | AWS 서버리스 인프라 및 배포 자동화 (Terraform + Ansible) |
 
 실행과 배포 방법은 각 폴더의 README에 있다. 백엔드에 남은 일은 [backend/TODO.md](backend/TODO.md)에 있다.
+
+개인정보를 받을 때 지킬 법과 남은 일은 [docs/개인정보-법률-점검.md](docs/개인정보-법률-점검.md)에 있다.

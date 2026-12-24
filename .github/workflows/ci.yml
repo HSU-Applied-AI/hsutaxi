@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  backend:
+    name: Backend Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Start DynamoDB Local
+        run: |
+          docker run --rm -d --name motsun-db -p 127.0.0.1:8123:8000 \
+            amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory -sharedDb
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8123 >/dev/null 2>&1 || [ $? -eq 22 ]; then
+              break
+            fi
+            sleep 1
+          done
+      - working-directory: backend
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+  infra:
+    name: Infra Validate (Terraform & Ansible)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+      - name: Install Ansible
+        run: python3 -m pip install --upgrade --quiet ansible-core
+      - name: Terraform format & validate (infra + bootstrap)
+        run: |
+          terraform -chdir=infra fmt -check -recursive
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate
+          terraform -chdir=infra/bootstrap init -backend=false -input=false
+          terraform -chdir=infra/bootstrap validate
+      - name: Script & Purge Lambda syntax check
+        run: |
+          node --check infra/lambda/purge/index.mjs
+          bash -n infra/deploy.sh
+      - name: Ansible syntax & preflight dry-run
+        working-directory: infra/ansible
+        run: |
+          for pb in playbooks/preflight.yml playbooks/deploy.yml playbooks/verify.yml playbooks/destroy.yml; do
+            ansible-playbook --syntax-check "$pb"
+          done
+          ansible-playbook playbooks/preflight.yml -e skip_aws_check=true

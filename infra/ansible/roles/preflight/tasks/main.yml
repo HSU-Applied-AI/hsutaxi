@@ -64,37 +64,47 @@
     tf_cfg: "{{ parsed_tfvars.stdout | from_json }}"
   when: tfvars_stat.stat.exists
 
-- name: default AWS 프로필 오배포 방지 경고 및 필수값 검증
+- name: AWS 인증 방식 판별 (OIDC STS 임시 자격증명 vs 로컬 프로필)
+  ansible.builtin.set_fact:
+    use_sts_auth: "{{ (aws_auth_mode == 'oidc') or (aws_auth_mode == 'auto' and (lookup('env', 'AWS_SESSION_TOKEN') | length > 0)) }}"
+  when: tfvars_stat.stat.exists
+
+- name: AWS CLI 프로필 인자 구성
+  ansible.builtin.set_fact:
+    aws_cli_profile_args: "{{ '' if (use_sts_auth | bool) else ('--profile ' + (tf_cfg.aws_profile | default(''))) }}"
+  when: tfvars_stat.stat.exists
+
+- name: 로컬 프로필 오배포 방지 및 필수값 검증
   ansible.builtin.assert:
     that:
-      - tf_cfg.aws_profile | length > 0
-      - tf_cfg.aws_profile != 'default'
       - tf_cfg.aws_account_id is regex('^[0-9]{12}$')
       - tf_cfg.google_client_id | length > 0
+      - (use_sts_auth | bool) or (tf_cfg.aws_profile | length > 0 and tf_cfg.aws_profile != 'default')
     fail_msg: >-
-      tfvars 필수값이 비었거나 aws_profile이 'default'입니다.
-      다른 프로젝트 계정에 오배포되지 않도록 명시적 개인 AWS 프로필을 지정하세요.
+      tfvars 필수값이 비었거나 로컬 모드에서 aws_profile이 비어 있거나 'default'입니다.
+      OIDC STS 환경이 아니면 명시적 개인 AWS 프로필을 지정하세요.
   when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
 
-- name: AWS CLI 호출 계정 ID 교차 검증
+- name: AWS CLI 호출 주체 및 계정 ID 교차 검증
   ansible.builtin.command:
-    cmd: "aws --profile {{ tf_cfg.aws_profile }} sts get-caller-identity --query Account --output text"
-  register: caller_account
+    cmd: "aws {{ aws_cli_profile_args }} sts get-caller-identity --query '[Account, Arn]' --output json"
+  register: caller_identity_raw
   changed_when: false
   no_log: true
   when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
 
-- name: 호출 계정 ID 일치 검증
+- name: 호출 계정 ID 및 STS 임시 역할 일치 검증
   ansible.builtin.assert:
     that:
-      - (caller_account.stdout | trim) == tf_cfg.aws_account_id
-    fail_msg: "AWS 프로필의 실제 계정 ID가 tfvars의 aws_account_id와 다릅니다. 배포를 중단합니다."
+      - "(caller_identity_raw.stdout | from_json)[0] == tf_cfg.aws_account_id"
+      - "(not (use_sts_auth | bool)) or (':assumed-role/' in (caller_identity_raw.stdout | from_json)[1])"
+    fail_msg: "AWS 실제 계정 ID가 tfvars의 aws_account_id와 다르거나, OIDC STS 모드에서 assumed-role이 아닙니다."
   when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
 
 - name: Lambda 계정 동시 실행 한도 확인 (참고용)
   ansible.builtin.command:
     cmd: >-
-      aws --profile {{ tf_cfg.aws_profile }} --region {{ tf_cfg.region }}
+      aws {{ aws_cli_profile_args }} --region {{ tf_cfg.region }}
       lambda get-account-settings --query AccountLimit.ConcurrentExecutions --output text
   register: lambda_concurrency
   changed_when: false
