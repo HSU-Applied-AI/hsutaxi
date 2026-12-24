@@ -5,7 +5,7 @@ import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 
 export type User = {
-  id: string; role: 'student' | 'alumni'; name: string; studentNo: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
+  id: string; role: 'student' | 'alumni'; name: string; /** 선배가 안 적었으면 한성대를 다니지 않은 후원자이고, 후배에게 '익명의 선배님'으로 보인다 */ studentNo?: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
   mail: boolean; banned: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
   /** 그 길의 택시비를 이미 받았다. 탈퇴했다 다시 와도 이어진다. */
   homeGot?: boolean; comeGot?: boolean
@@ -43,14 +43,15 @@ export async function join(s: Session | null, b: Body) {
   check(s, 'LOGIN_REQUIRED')
   const role = oneOf(b.role, ['student', 'alumni'])
   check(role === 'alumni' || s.school, 'SCHOOL_ACCOUNT_REQUIRED')
-  // 선배는 입학 연도 두 자리(18학번이면 18)만 받는다. 맡은 후배에게 '18학번 선배 부기'로 보인다. 트랙제라 과는 묻지 않는다. 다른 학교 사람도 후원할 수 있다.
-  check(typeof b.studentNo === 'string' && (role === 'alumni' ? /^\d{2}$/ : /^\d{2,10}$/).test(b.studentNo), 'BAD_INPUT')
+  // 선배는 입학 연도 두 자리(18학번이면 18)만 받는다. 맡은 후배에게 '18학번 선배 부기'로 보인다. 트랙제라 과는 묻지 않는다. 한성대를 다니지 않은 후원자는 비운다.
+  const studentNo = role === 'alumni' && (b.studentNo === undefined || b.studentNo === null || b.studentNo === '') ? undefined : b.studentNo
+  check(studentNo === undefined ? role === 'alumni' : typeof studentNo === 'string' && (role === 'alumni' ? /^\d{2}$/ : /^\d{2,10}$/).test(studentNo), 'BAD_INPUT')
   const gone = await get<Gone>(goneId(s.id))
   check(!gone?.banned, 'BANNED')
   const agreed = MUST_AGREE[role], now = new Date().toISOString()
   check(Array.isArray(b.agreed) && agreed.every((k) => (b.agreed as unknown[]).includes(k)), 'CONSENT_REQUIRED')
   const Item = {
-    ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo: b.studentNo, dept: role === 'student' ? text(b.dept, 2, 30) : undefined, email: s.email, school: s.school,
+    ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo, dept: role === 'student' ? text(b.dept, 2, 30) : undefined, email: s.email, school: s.school,
     univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, mail: true, homeGot: gone?.homeGot, comeGot: gone?.comeGot, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
   }
   const old = await get<User>(Item.pk)

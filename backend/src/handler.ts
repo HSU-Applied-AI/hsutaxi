@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
 import * as admin from './admin.ts'
 import { audit, type Seen } from './audit.ts'
@@ -23,6 +24,19 @@ export const cookie = (token: string, maxAge = 4 * 86400) => `${COOKIE}=${token}
 const student = (c: Ctx) => needUser(c.s, 'student'), alumni = (c: Ctx) => needUser(c.s, 'alumni')
 const needAdmin = (c: Ctx) => check(isAdmin(c.s), 'NOT_FOUND')
 const note = (c: Ctx, e: Seen, hourly = false) => audit(c.s!, c.from, e, hourly)
+async function login(c: Ctx) {
+  const s = await verifyGoogle(c.b.credential)
+  if (isAdmin(s)) await audit(s, c.from, { what: 'login' })
+  c.cookies.push(cookie(await issue(s)))
+}
+/** 아이폰은 구글이 폼을 이 주소로 바로 보낸다. 화면이 아니라 브라우저가 오므로 JSON 대신 다른 주소로 돌려보낸다. */
+const CALLBACK = 'POST /api/auth/google/callback'
+const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts']
+/** 구글이 심은 쿠키와 폼 값이 같아야 한다. 다른 사이트가 남의 계정으로 로그인시키는 일을 막는다. */
+function sameCsrf(e: APIGatewayProxyEventV2, sent: unknown) {
+  const a = Buffer.from(e.cookies?.find((c) => c.startsWith('g_csrf_token='))?.slice(13) ?? ''), b = Buffer.from(typeof sent === 'string' ? sent : '')
+  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b)
+}
 const SETTINGS = ['openAt', 'closeAt', 'proofCloseAt', 'paused', 'perPerson', 'totalCap']
 
 async function photo(c: Ctx, what: requests.What) {
@@ -33,11 +47,8 @@ async function photo(c: Ctx, what: requests.What) {
 
 const routes: Record<string, Route> = {
   'GET /api/state': () => publicState(),
-  'POST /api/auth/google': async (c) => {
-    const s = await verifyGoogle(c.b.credential)
-    if (isAdmin(s)) await audit(s, c.from, { what: 'login' })
-    c.cookies.push(cookie(await issue(s)))
-  },
+  'POST /api/auth/google': login,
+  [CALLBACK]: login,
   'POST /api/auth/logout': async (c) => { c.cookies.push(cookie('', 0)) },
   'GET /api/me': (c) => me(c.s),
   'POST /api/profile': (c) => join(c.s, c.b),
@@ -89,29 +100,35 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
   const cookies: string[] = [], method = e.requestContext.http.method
   // CloudFront를 거치면 뒤에서 두 번째가 실제 접속 주소다. 앞쪽은 보내는 사람이 꾸밀 수 있어 끝부분만 남긴다.
   const from = (e.headers['x-forwarded-for'] ?? e.requestContext.http.sourceIp ?? '').slice(-100)
+  const loginFail = { statusCode: 303, headers: { 'cache-control': 'no-store', location: '/?login=fail#/login' }, body: '' }
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': method === 'GET' && e.rawPath === '/api/state' ? 'public, max-age=10' : 'no-store' }
   let route = `${method} ?` // 없는 주소에는 무엇이 적혀 있을지 몰라 기록하지 않는다
   try {
     const { run, id, name } = match(method, e.rawPath); route = name
     let b: Body = {}
     if (method !== 'GET') {
-      check(e.headers['content-type']?.startsWith('application/json'), 'BAD_INPUT') // 다른 사이트의 폼 전송을 막는다
+      const form = route === CALLBACK
+      check(e.headers['content-type']?.startsWith(form ? 'application/x-www-form-urlencoded' : 'application/json'), 'BAD_INPUT') // 다른 사이트의 폼 전송을 막는다
       const rawBody = e.isBase64Encoded ? Buffer.from(e.body ?? '', 'base64').toString() : (e.body ?? '')
       check(rawBody.length < 10_000, 'BAD_INPUT')
-      try { b = JSON.parse(rawBody || '{}') } catch { throw new Fail('BAD_INPUT') }
+      if (form) { b = Object.fromEntries(new URLSearchParams(rawBody)); check(sameCsrf(e, b.g_csrf_token), 'BAD_INPUT') }
+      else try { b = JSON.parse(rawBody || '{}') } catch { throw new Fail('BAD_INPUT') }
       check(b && typeof b === 'object' && !Array.isArray(b), 'BAD_INPUT')
     }
     const token = e.cookies?.find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
     const s = await readSession(token), out = await settle(() => run({ s, b, id, st, cookies, from }))
     // 화면이 저절로 읽는 GET은 쓰는 중으로 치지 않는다. 로그인이 끝나는 때는 늘리지 않는다.
     if (s && isAdmin(s) && method !== 'GET' && !cookies.length) cookies.push(cookie(await issue({ ...s, at: undefined }), Math.max(0, s.until! - Math.floor(Date.now() / 1000))))
+    if (route === CALLBACK) return { statusCode: 303, headers: { ...headers, location: `/#${BACK_TO.includes(b.state as string) ? b.state : '/login'}` }, cookies, body: '' }
     return { statusCode: 200, headers, cookies, body: JSON.stringify(out ?? null) }
   } catch (err) {
     if (err instanceof Fail) {
       if (err.status !== 401) console.warn(JSON.stringify({ route, status: err.status, code: err.code })) // 가입이 안 된다는 말이 오면 여기서 이유를 찾는다
+      if (route === CALLBACK) return loginFail
       return { statusCode: err.status, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: err.code }) }
     }
     console.error(JSON.stringify({ route, error: (err as Error).name, at: (err as Error).stack?.split('\n')[1]?.trim() })) // 입력값은 남기지 않는다
+    if (route === CALLBACK) return loginFail
     return { statusCode: 500, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: 'SERVER' }) }
   }
 }

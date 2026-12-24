@@ -228,7 +228,8 @@ export async function returnReceipt(u: User, id: unknown, b: Body) {
 }
 export async function photo(u: User | null, admin: boolean, id: unknown, what: What, st: Storage) {
   const r = await load(id), key = r[what]
-  check(key && (admin || (u && (r.studentId === u.id || r.sponsorId === u.id))), 'NOT_FOUND')
+  // 선배에게는 입금을 확인할 때까지만 보여 준다(가입 동의에 적은 기간).
+  check(key && (admin || (u && (r.studentId === u.id || (r.sponsorId === u.id && r.status !== 'done')))), 'NOT_FOUND')
   return { url: await st.view(key) }
 }
 
@@ -285,7 +286,7 @@ export async function mine(u: User) {
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
   return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
     id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: !!r.photo, hasAttend: !!r.attend, thanks: r.thanks,
-    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
+    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
     ...(see(r) ? await livePay(r.id) : {}),
   })))
 }

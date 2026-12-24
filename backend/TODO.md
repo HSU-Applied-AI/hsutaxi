@@ -2,21 +2,8 @@
 
 아래가 되어야 실제로 쓸 수 있다.
 
-## 백엔드
-
-- **구글 로그인 돌아오는 길(급함)**: 구글 문서가 [아이폰에서는 redirect 방식이어야 한다](https://developers.google.com/identity/gsi/web/guides/supported-browsers)고 적어 두었는데, 지금 화면은 팝업 방식이다. `POST /api/auth/google/callback`을 만들어 주면 화면을 redirect로 바꾼다.
-  - 본문은 JSON이 아니라 `application/x-www-form-urlencoded`이고 `credential`, `g_csrf_token`, `state`가 온다. JSON만 받는 검사에서 이 경로만 뺀다.
-  - 쿠키 `g_csrf_token`과 본문 `g_csrf_token`이 둘 다 있고 같은지 먼저 본다. 그다음은 `POST /api/auth/google`과 같이 `verifyGoogle`로 확인하고 로그인 쿠키를 준다.
-  - 되면 303으로 `/#` + `state`로 보낸다. `state`는 `/request`, `/rides`, `/help`, `/login`, `/alerts` 중 하나만 받고, 아니면 `/login`으로 본다. 안 되면 303으로 `/?login=fail#/login`으로 보낸다.
-  - 구글 콘솔의 승인된 리디렉션 URI에 `https://(실제 주소)/api/auth/google/callback`을 넣어야 한다.
-- **입금 확인 뒤 영수증 닫기**: `photo()`가 `done`이 된 뒤에도 맡은 선배에게 영수증을 보여 준다. 가입 동의에는 "입금을 확인할 때까지"라고 적어 두었으니, `done`이면 선배에게 `NOT_FOUND`를 준다. 학생 본인과 신고를 보는 운영자는 그대로 둔다.
-
 ## 화면
 
-- **안 들어왔어요**: 상태가 `sent`인 학생에게 `POST /api/requests/:id/missing` 버튼을 보여 준다. 누르면 `missingAt`이 생긴다.
-  - 선배에게는 `missingAt`이 있으면 "계좌와 이체 내역을 다시 확인해 주세요"와 `POST /api/requests/:id/resent`(다시 확인했어요) 버튼을 보여 준다. 누르면 `resentAt`이 생기고 30분을 한 번 더 기다린다.
-  - 30분이 지나면 `canRematch`가 참이 된다. 다른 선배 찾기 버튼은 `sent`에서도 이 값으로 보인다. 두 번째부터는 참이 되지 않으니 "운영자가 확인하고 있어요"라고 안내한다.
-- **다른 학교 후원자**: 선배 가입 때 학교 이름 칸을 두고 `univ`(2~20자, 한글·영문·띄어쓰기)로 보낸다. 우리 학교면 비운다. 학생에게는 `sponsorUniv`, 본인에게는 `profile.univ`로 온다. 본인이 적은 내용이라고 표시하고, 개인정보 안내의 수집·제공 항목에도 학교 이름을 더한다.
 - 새 실패 코드: `CONSENT_REQUIRED`(필수 동의가 빠짐)
 - `NO_PHOTO`는 사진이 없을 때뿐 아니라 JPEG가 아니거나 깨졌을 때도 온다.
 - 보냈다고 한 지 3일이 지나면 `sent`인데 `bank`, `account`, `holder`가 없을 수 있다. 그때는 "보관 기간이 지나 계좌를 지웠어요"라고 보여 준다.
