@@ -52,7 +52,7 @@ function Item({ r }: { r: Report }) {
       <p>{r.reason}</p>
       <p className="hint">신고 대상: {who}</p>
       <div className="row">
-        {r.hasPhoto && <PhotoButton id={r.targetId} />}
+        {r.hasPhoto && <PhotoButton id={r.targetId} />}{r.hasAttend && <PhotoButton id={r.targetId} what="attend" />}
         <button className="ghost" disabled={busy} onClick={act('skip', '그대로 두었어요.')}>문제없음</button>
         <AskButton label={r.against === 'sponsor' ? '연결 끊기' : '글 내리기'} disabled={busy} title={r.against === 'sponsor' ? '선배와의 연결을 끊을까요?' : '글을 내릴까요?'} text={r.against === 'sponsor' ? '학생 요청은 남고 다른 선배를 기다리게 돼요.' : undefined} yes="확인" onYes={act('hide', '처리했어요.')} />
         <AskButton label="이용 막기" kind="danger" disabled={busy} title={`${who}의 이용을 막을까요?`} text="이 계정은 더는 쓸 수 없어요. 이 화면에서는 되돌릴 수 없어요." yes="막기" onYes={act('ban', '이용을 막았어요.')} />

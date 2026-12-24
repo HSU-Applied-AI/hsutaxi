@@ -25,6 +25,12 @@ const needAdmin = (c: Ctx) => check(isAdmin(c.s), 'NOT_FOUND')
 const note = (c: Ctx, e: Seen, hourly = false) => audit(c.s!, c.from, e, hourly)
 const SETTINGS = ['openAt', 'closeAt', 'proofCloseAt', 'paused', 'perPerson', 'totalCap']
 
+async function photo(c: Ctx, what: requests.What) {
+  const op = isAdmin(c.s)
+  if (op) await note(c, { what, target: [c.id], about: [(await requests.load(c.id)).studentId] })
+  return requests.photo(op ? null : await needUser(c.s), op, c.id, what, c.st)
+}
+
 const routes: Record<string, Route> = {
   'GET /api/state': () => publicState(),
   'POST /api/auth/google': async (c) => {
@@ -44,21 +50,18 @@ const routes: Record<string, Route> = {
   'POST /api/offer': async (c) => offers.save(await alumni(c), c.b),
   'POST /api/offer/cancel': async (c) => offers.cancel(await alumni(c)),
   'POST /api/requests/:id/cancel': async (c) => requests.cancel(await student(c), c.id),
-  'POST /api/requests/:id/upload': async (c) => requests.uploadTicket(await student(c), c.id, c.st),
+  'POST /api/requests/:id/upload': async (c) => requests.uploadTicket(await student(c), c.id, c.b, c.st),
   'POST /api/requests/:id/receipt': async (c) => requests.submitReceipt(await student(c), c.id, c.b, c.st),
   'POST /api/requests/:id/rematch': async (c) => requests.rematch(await student(c), c.id),
   'POST /api/requests/:id/missing': async (c) => requests.notReceived(await student(c), c.id),
-  'POST /api/requests/:id/confirm': async (c) => requests.confirm(await student(c), c.id, c.b),
+  'POST /api/requests/:id/confirm': async (c) => requests.confirm(await student(c), c.id, c.b, c.st),
   'POST /api/requests/:id/claim': async (c) => requests.claim(await alumni(c), c.id),
   'POST /api/requests/:id/release': async (c) => requests.release(await alumni(c), c.id),
   'POST /api/requests/:id/return': async (c) => requests.returnReceipt(await alumni(c), c.id, c.b),
   'POST /api/requests/:id/sent': async (c) => requests.markSent(await alumni(c), c.id),
   'POST /api/requests/:id/resent': async (c) => requests.resent(await alumni(c), c.id),
-  'GET /api/requests/:id/photo': async (c) => {
-    const op = isAdmin(c.s)
-    if (op) await note(c, { what: 'photo', target: [c.id], about: [(await requests.load(c.id)).studentId] })
-    return requests.photo(op ? null : await needUser(c.s), op, c.id, c.st)
-  },
+  'GET /api/requests/:id/photo': (c) => photo(c, 'photo'),
+  'GET /api/requests/:id/attend': (c) => photo(c, 'attend'),
 
   'GET /api/rides': async (c) => rides.list(await student(c)),
   'POST /api/rides': async (c) => rides.create(await student(c), c.b),

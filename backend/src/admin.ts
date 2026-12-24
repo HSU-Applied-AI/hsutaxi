@@ -32,7 +32,7 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, against: r.against }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
   }))
   return { ...state, used: s.used, rev: s.rev, reports: rows }
 }

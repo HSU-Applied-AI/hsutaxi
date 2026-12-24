@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach, mock } from 'node:test'
-import { as, joinAs, op, resetTable, window } from './setup.ts'
+import { as, joinAs, op, resetTable, upload, window } from './setup.ts'
 const { db, get, list } = await import('../src/db.ts')
 const { issue, readSession, goneId } = await import('../src/auth.ts')
 const { respond, cookie } = await import('../src/handler.ts')
@@ -13,7 +13,7 @@ const boss = { id: 'op', email: 'op@example.com', school: false }
 
 test('운영자가 본 것과 한 일이 남고, 정보 주인은 되돌릴 수 없는 값으로 남는다', async () => {
   const s = await joinAs('student-one', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
-  await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); await s(`POST /api/requests/${id}/receipt`, { actual: 18000, bank: '국민은행', account: '12345678', holder: '홍길동' })
+  await a(`POST /api/requests/${id}/claim`); await upload(s, id); await s(`POST /api/requests/${id}/receipt`, { kind: 'other', actual: 18000, bank: '국민은행', account: '12345678', holder: '홍길동' })
   await a('POST /api/reports', { target: 'request', id, reason: '이상해요' }); const [r] = (await op('GET /api/admin')).reports
   for (let i = 0; i < 3; i++) await op('GET /api/admin') // 저절로 새로 읽은 것
   await op(`GET /api/requests/${id}/photo`); await op(`POST /api/admin/reports/${r.id}`, { action: 'skip' }); await a(`GET /api/requests/${id}/photo`)

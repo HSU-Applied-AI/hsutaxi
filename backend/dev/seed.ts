@@ -24,9 +24,9 @@ export async function seed(st: Storage, photos: Map<string, Buffer>) {
     const { id } = await requests.create(u, { way: i % 3 ? 'home' : 'come', place: PLACES[i % 4], area, estimate, attending: true })
     if (i < 5) continue
     await requests.claim(helper, id)
-    photos.set(`receipts/new/${id}.jpg`, SAMPLE)
-    await requests.submitReceipt(u, id, { actual: estimate - 1200, bank: '가상은행', account: '000000000000', holder: '학생' }, st)
-    await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' })
+    for (const what of ['photo', 'attend'] as const) photos.set(requests.uploadKey(await requests.load(id), what), SAMPLE)
+    await requests.submitReceipt(u, id, { kind: 'other', actual: estimate - 1200, bank: '가상은행', account: '000000000000', holder: '학생' }, st)
+    await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' }, st)
   }
   const chat = 'https://open.kakao.com/o/example'
   const r = await rides.create(await needUser(s('s0')), { way: 'home', area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: hours(1.5), who: 'any', chat, fare: 24000 })

@@ -4,8 +4,11 @@ import type { Way } from './way'
 export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
 export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number }
+export type Kind = 'app' | 'other'
 export type Req = {
   id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
+  /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 이체 내역 */
+  kind?: Kind; hasAttend?: boolean
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각, 연결이 풀려 다시 찾기 시작한 시각 */
   returned?: string; returnedAt?: string; reopenedAt?: string
@@ -13,7 +16,7 @@ export type Req = {
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
-export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; against: 'student' | 'sponsor' | 'host' }
+export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' }
 export type Admin = State & { used: number; reports: Report[] }
 
 const MESSAGES: Record<string, string> = {
@@ -22,7 +25,7 @@ const MESSAGES: Record<string, string> = {
   BAD_INPUT: '빠졌거나 형식이 다른 칸이 있어요. 다시 확인해 주세요.', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요.',
   OVER_LIMIT: '한 사람 한도 안에서 적어 주세요.', ALREADY_REQUESTED: '이미 올린 요청이 있어요.', ALREADY_TAKEN: '방금 다른 선배가 맡았어요. 다른 후배를 골라 주세요.',
   TOTAL_FULL: '전체 후원 한도가 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
-  NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
+  NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요.', CONSENT_REQUIRED: '필수 동의를 확인해 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
   RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.', STILL_LINKED: '이어진 요청이 끝난 뒤에 탈퇴할 수 있어요.',
   NOT_FOUND: '찾을 수 없어요.', BUSY: '지금 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.', NETWORK: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.',
 }
@@ -48,9 +51,9 @@ export async function toJpeg(file: File): Promise<Blob> {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('사진을 바꾸지 못했어요.'))), 'image/jpeg', 0.85))
 }
-export async function uploadPhoto(id: string, photo: Blob) {
-  const t = await api<{ url: string; fields: Record<string, string> }>('POST', `/requests/${id}/upload`)
-  if (DEMO) return (await import('./demo')).keepPhoto(id, photo)
+export async function uploadPhoto(id: string, what: 'photo' | 'attend', photo: Blob) {
+  const t = await api<{ url: string; fields: Record<string, string> }>('POST', `/requests/${id}/upload`, { what })
+  if (DEMO) return (await import('./demo')).keepPhoto(id, what, photo)
   const f = new FormData()
   for (const [k, v] of Object.entries(t.fields)) f.append(k, v)
   f.append('file', photo)

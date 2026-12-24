@@ -32,7 +32,7 @@ let reports: Report[] = [{ id: uid(), target: 'request', targetId: rows[3]!.id, 
 
 export const persona = () => who
 export const become = (p: Persona) => { who = p }
-export const keepPhoto = (id: string, b: Blob) => { photos.set(id, URL.createObjectURL(b)) }
+export const keepPhoto = (id: string, what: string, b: Blob) => { photos.set(`${id}/${what}`, URL.createObjectURL(b)) }
 
 function need(ok: unknown, code: string): asserts ok { if (!ok) throw new ApiError(code) }
 const cost = (r: Row) => r.amount ?? r.estimate
@@ -76,7 +76,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /offer/:id': offers = offers.filter((x) => x.who !== who); return null
     case 'GET /requests': return rows.filter((x) => x.status === 'open').map((x) => ({ id: x.id, way: x.way, place: x.place, area: x.area, amount: cost(x), arrived: x.hasPhoto, createdAt: x.createdAt }))
     case 'POST /requests':
-      need(!settings.paused, 'PAUSED'); need(b.estimate >= 1000 && b.estimate <= settings.perPerson, 'OVER_LIMIT'); need(!rows.some((x) => x.student === who), 'ALREADY_REQUESTED')
+      need(!settings.paused, 'PAUSED'); need(b.estimate >= 1000 && b.estimate <= settings.perPerson, 'OVER_LIMIT'); need(!rows.some((x) => x.student === who && x.way === b.way), 'ALREADY_REQUESTED')
       need(PLACES.includes(b.place), 'BAD_INPUT'); rows.push(row(b.area, b.estimate, 0, { student: who, way: b.way, place: b.place })); pair(); return null
     case 'POST /requests/:id/cancel': rows = rows.filter((x) => x !== r); return null
     case 'POST /requests/:id/claim':
@@ -87,10 +87,12 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /requests/:id/upload': return { url: '', fields: {} }
     case 'POST /requests/:id/receipt':
       need(r?.status === 'claimed', 'CHANGED'); need(/^\d{8,16}$/.test(String(b.account).replace(/[\s-]/g, '')), 'BAD_INPUT')
-      Object.assign(r, { status: 'receipt', amount: Math.min(b.actual, r.estimate), hasPhoto: true, bank: b.bank, account: String(b.account).replace(/[\s-]/g, ''), holder: b.holder, receiptAt: at(0), returned: undefined, returnedAt: undefined }); return null
-    case 'GET /requests/:id/photo': return { url: photos.get(id!) ?? '' }
+      const attend = r.way === 'home' || b.kind === 'other'
+      need(photos.has(`${id}/photo`), 'NO_PHOTO'); need(!attend || photos.has(`${id}/attend`), 'NO_ATTEND')
+      Object.assign(r, { status: 'receipt', kind: b.kind, hasAttend: attend, amount: Math.min(b.actual, r.estimate), hasPhoto: true, bank: b.bank, account: String(b.account).replace(/[\s-]/g, ''), holder: b.holder, receiptAt: at(0), returned: undefined, returnedAt: undefined }); return null
+    case 'GET /requests/:id/photo': case 'GET /requests/:id/attend': return { url: photos.get(`${id}/${act}`) ?? '' }
     case 'POST /requests/:id/sent': need(r?.status === 'receipt', 'CHANGED'); Object.assign(r, { status: 'sent', sentAt: at(0) }); return null
-    case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
+    case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
     case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined }))
     case 'POST /rides':
       need(/^https:\/\/open\.kakao\.com\//.test(b.chat), 'BAD_CHAT'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); need(b.departAt > at(0) && b.departAt < settings.closeAt, 'BAD_TIME')

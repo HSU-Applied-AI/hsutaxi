@@ -31,9 +31,9 @@ test('이상한 역할·이름·학번·학부는 저장되지 않는다', async
 })
 
 test('몰래 넣은 칸은 저장되지 않고, 이름의 군더더기 공백은 정리된다', async () => {
-  assert.equal(await as('s')(JOIN, student({ name: '  홍\t 길동 ', id: 'other', admin: true, banned: true, received: true, unsent: -9, email: 'op@example.com', univ: '건국대' })), null)
+  assert.equal(await as('s')(JOIN, student({ name: '  홍\t 길동 ', id: 'other', admin: true, banned: true, homeGot: true, unsent: -9, email: 'op@example.com', univ: '건국대' })), null)
   const u = (await get<any>('USER#s'))!
-  assert.deepEqual([u.id, u.name, u.admin, u.banned, u.received, u.unsent, u.email, u.univ], ['s', '홍 길동', undefined, false, undefined, 0, 's@hansung.ac.kr', undefined])
+  assert.deepEqual([u.id, u.name, u.admin, u.banned, u.homeGot, u.unsent, u.email, u.univ], ['s', '홍 길동', undefined, false, undefined, 0, 's@hansung.ac.kr', undefined])
   assert.equal(await get('USER#other'), undefined); assert.equal((await as('s')('GET /api/me')).admin, false)
 })
 

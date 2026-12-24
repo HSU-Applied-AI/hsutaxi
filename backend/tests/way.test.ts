@@ -17,9 +17,15 @@ test('학교 쪽 장소는 정한 곳만 받고, 선배와 본인에게 어느 �
   for (const x of [s, a]) { const [r] = (await x('GET /api/me')).requests; assert.deepEqual([r.way, r.place], ['come', '창신역']) }
 })
 
-test('오는 길과 가는 길을 합쳐 한 사람이 한 번만 요청한다', async () => {
-  const s = await joinAs('s1', 'student')
-  assert.ok((await s('POST /api/requests', { ...ask, way: 'come' })).id); assert.equal(await s('POST /api/requests', ask), 'ALREADY_REQUESTED')
+test('오는 길과 가는 길을 따로, 길마다 한 번씩 요청한다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  const made = await Promise.all([...WAYS, ...WAYS, ...WAYS].map((way) => s('POST /api/requests', { ...ask, way })))
+  assert.equal(made.filter((r) => r.id).length, 2); assert.ok(made.every((r) => r.id || r === 'ALREADY_REQUESTED'), JSON.stringify(made))
+  const rows = (await s('GET /api/me')).requests; assert.deepEqual(rows.map((r: any) => r.way).sort(), ['come', 'home'])
+  const come = rows.find((r: any) => r.way === 'come').id; await s(`POST /api/requests/${come}/cancel`)
+  assert.deepEqual((await s('GET /api/me')).requests.map((r: any) => r.way), ['home']); assert.ok((await s('POST /api/requests', { ...ask, way: 'come' })).id) // 취소한 길만 다시 올릴 수 있다
+  for (const r of await a('GET /api/requests')) assert.equal(await a(`POST /api/requests/${r.id}/claim`), null) // 한 선배가 둘 다 맡아도 된다
+  assert.equal((await op('GET /api/admin')).used, 40000)
 })
 
 test('목록에 있는 곳은 두 길 모두 고를 수 있다', async () => {

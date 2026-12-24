@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach, mock } from 'node:test'
 import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
-import { as, joinAs, op, resetTable, window } from './setup.ts'
+import { as, joinAs, op, resetTable, upload, window } from './setup.ts'
 const { db, get } = await import('../src/db.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); await op('PUT /api/admin/settings', window) })
@@ -84,7 +84,7 @@ test('막힌 선배의 도움은 내려간다', async () => {
 test('영수증 마감이 지나면 안 올린 연결만 풀린다', async () => {
   const [x, y] = await students(2), [a] = await alumni(1), ids: string[] = []
   for (const s of [x!, y!]) { const { id } = await s('POST /api/requests', ask()); await a!(`POST /api/requests/${id}/claim`); ids.push(id) }
-  await y!(`POST /api/requests/${ids[1]}/upload`); await y!(`POST /api/requests/${ids[1]}/receipt`, { actual: 18000, bank: '국민은행', account: '12345678', holder: '홍길동' })
+  await upload(y!, ids[1]!); await y!(`POST /api/requests/${ids[1]}/receipt`, { kind: 'other', actual: 18000, bank: '국민은행', account: '12345678', holder: '홍길동' })
   const h = (n: number) => new Date(Date.now() + n * 3600e3).toISOString(); await op('PUT /api/admin/settings', { openAt: h(-9), closeAt: h(-2), proofCloseAt: h(-1) })
   await Promise.all([me(a!), me(x!), me(a!)]); assert.deepEqual([await status(x!), await status(y!)], ['open', 'receipt']); assert.equal((await op('GET /api/admin')).used, 18000); assert.equal((await user('a0')).unsent, 1)
 })

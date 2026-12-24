@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
 import { SignJWT, generateKeyPair } from 'jose'
-import { agreed, as, joinAs, op, poke, resetTable, window } from './setup.ts'
+import { agreed, as, joinAs, op, poke, resetTable, upload, window } from './setup.ts'
 const { get } = await import('../src/db.ts')
 const { verifyGoogle } = await import('../src/auth.ts')
 
 beforeEach(async () => { await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
 const ask = (estimate = 20000) => ({ way: 'home', place: '창신역', area: '노원구', estimate, attending: true })
-const paper = (over = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...over })
+const paper = (over = {}) => ({ kind: 'other', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...over })
 type Me = Awaited<ReturnType<typeof joinAs>>
 const first = async (me: Me) => (await me('GET /api/me')).requests[0]
 async function toReceipt(s: Me, a: Me, estimate = 20000) {
   const { id } = await s('POST /api/requests', ask(estimate))
-  assert.equal(await a(`POST /api/requests/${id}/claim`), null); await s(`POST /api/requests/${id}/upload`)
+  assert.equal(await a(`POST /api/requests/${id}/claim`), null); await upload(s, id)
   assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
   return id as string
 }
@@ -80,10 +80,10 @@ test('한도와 이상한 값', async () => {
   assert.equal(await s('POST /api/requests', { ...ask(), attending: false }), 'BAD_INPUT')
   assert.equal(await s('POST /api/requests', ask(), 'text/plain'), 'BAD_INPUT')
   const { id } = await s('POST /api/requests', ask())
-  assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), 'CHANGED'); assert.equal(await s(`POST /api/requests/${id}/upload`), 'CHANGED')
+  assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), 'CHANGED'); assert.equal(await s(`POST /api/requests/${id}/upload`, { what: 'photo' }), 'CHANGED')
   await a(`POST /api/requests/${id}/claim`)
   assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), 'NO_PHOTO')
-  await s(`POST /api/requests/${id}/upload`)
+  await upload(s, id)
   assert.equal(await s(`POST /api/requests/${id}/receipt`, paper({ account: '12' })), 'BAD_INPUT')
   assert.equal(await s(`POST /api/requests/${id}/receipt`, paper({ actual: 45000 })), null)
   assert.equal((await first(s)).amount, 20000)

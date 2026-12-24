@@ -33,5 +33,7 @@ export const joinAs = async (id: string, role: 'student' | 'alumni', school = tr
   if (r !== null) throw new Error(r)
   return me
 }
+/** 영수증과 참석 사진을 올린다. */
+export const upload = async (me: ReturnType<typeof as>, id: string) => { for (const what of ['photo', 'attend']) await me(`POST /api/requests/${id}/upload`, { what }) }
 export const poke = (pk: string, field: string, value: unknown) =>
   db.send(new UpdateCommand({ TableName, Key: { pk }, UpdateExpression: 'SET #f = :v', ExpressionAttributeNames: { '#f': field }, ExpressionAttributeValues: { ':v': value } }))

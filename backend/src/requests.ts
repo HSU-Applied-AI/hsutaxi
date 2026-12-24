@@ -10,13 +10,14 @@ import { dropPay, keepPay, livePay, putPay } from './pay.ts'
 import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings, type Settings } from './settings.ts'
 import type { Storage } from './storage.ts'
-import { userKey, type User } from './users.ts'
+import { SLOT, reqIds, userKey, type User } from './users.ts'
 
 /** open 기다림 → claimed 선배가 맡음 → receipt 영수증 올림 → sent 보냄 → done 입금 확인. 그만두면 cancelled */
 export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
   studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; way: 'home' | 'come'; /** 학교 쪽에서 타거나(home) 내리는(come) 곳 */ place: string; area: string; estimate: number; amount?: number
-  photo?: string; thanks?: string
+  /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 친구에게 보낸 이체 내역 */
+  kind?: 'app' | 'other'; photo?: string; /** 총회 참석 사진. 입금을 확인하면 지운다. */ attend?: string; thanks?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
   /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지 */
@@ -27,6 +28,7 @@ export type Request = {
   avoid?: Set<string>
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
+export type What = 'photo' | 'attend'
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
@@ -81,22 +83,24 @@ function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'dropSent' | 
 }
 
 export async function create(u: User, b: Body) {
-  const s = await settings(); needOpen(s); check(!u.requestId && !u.received, 'ALREADY_REQUESTED')
+  const way = oneOf(b.way, WAYS), { req, got } = SLOT[way]
+  const s = await settings(); needOpen(s); check(!u[req] && !u[got], 'ALREADY_REQUESTED') // 길마다 한 번씩
   const estimate = won(b.estimate, 1000, s.perPerson, 'OVER_LIMIT'), id = randomUUID(), createdAt = now()
   check(b.attending === true, 'BAD_INPUT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `REQ#${id}`, id, version: 1, status: 'open', studentId: u.id, way: oneOf(b.way, WAYS), place: oneOf(b.place, PLACES), area: text(b.area, 2, 20), estimate, createdAt, listKey: 'OPEN', listAt: createdAt, ttl: config.purgeAt }, ConditionExpression: 'attribute_not_exists(pk)' } }, 'CHANGED'],
-    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET requestId = :r', ConditionExpression: 'attribute_not_exists(requestId) AND attribute_not_exists(received) AND banned = :no', ExpressionAttributeValues: { ':r': id, ':no': false } } }, 'ALREADY_REQUESTED'],
+    [{ Put: { TableName, Item: { pk: `REQ#${id}`, id, version: 1, status: 'open', studentId: u.id, way, place: oneOf(b.place, PLACES), area: text(b.area, 2, 20), estimate, createdAt, listKey: 'OPEN', listAt: createdAt, ttl: config.purgeAt }, ConditionExpression: 'attribute_not_exists(pk)' } }, 'CHANGED'],
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: `SET ${req} = :r`, ConditionExpression: `attribute_not_exists(${req}) AND attribute_not_exists(${got}) AND banned = :no`, ExpressionAttributeValues: { ':r': id, ':no': false } } }, 'ALREADY_REQUESTED'],
   ])
   return { id }
 }
 
 /** 요청을 내린다. 학생이 취소할 때와 운영자가 신고를 처리할 때 같이 쓴다. */
 export async function withdraw(r: Request) {
+  const { req, got } = SLOT[r.way]
   await tx([
     change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined }),
     dropPay(r.id),
-    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${r.missedBefore ? 'SET received = :y ' : ''}REMOVE requestId ADD past :r`, ConditionExpression: 'requestId = :id', ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(r.missedBefore ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
+    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${r.missedBefore ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(r.missedBefore ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
     ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), ...unlink(r)] : []),
   ])
 }
@@ -146,7 +150,7 @@ export async function release(u: User, id: unknown) {
 }
 /** 막힌 사람의 요청을 내리고, 맡고 있던 후배는 다른 선배를 찾게 한다. 보냈다고 했고 학생도 아무 말 없는 것은 그대로 둔다. */
 export async function dropAll(u: User) {
-  for (const id of [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]) {
+  for (const id of [...reqIds(u), ...(u.claims ?? [])]) {
     const r = await get<Request>(`REQ#${id}`)
     if (r?.studentId === u.id && (r.status === 'open' || unsent(r))) await withdraw(r)
     else if (r?.sponsorId === u.id && breakable(r)) await reopen(r, true)
@@ -171,36 +175,46 @@ export async function rematch(u: User, id: unknown) {
 }
 
 /** 올리는 곳과 보관하는 곳을 나눈다. 올리는 주소는 2분 동안 살아 있지만, 낸 사진은 다른 이름으로 옮겨 두어 바꿀 수 없다. */
-export const uploadKey = (r: Request) => `receipts/new/${r.id}.jpg`
-export async function uploadTicket(u: User, id: unknown, st: Storage) {
+export const uploadKey = (r: Request, what: What) => `receipts/new/${r.id}${what === 'photo' ? '' : '-attend'}.jpg`
+/** 집으로 가는 길은 늘 참석 사진을 받는다. 학교로 오는 길은 내린 곳이 안 보이는 영수증일 때만 받는다. 화면(Student.tsx)과 같아야 한다. */
+const needAttend = (r: Request, kind: Request['kind']) => r.way === 'home' || kind === 'other'
+export async function uploadTicket(u: User, id: unknown, b: Body, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND'); check(r.status === 'claimed', 'CHANGED')
-  return st.ticket(uploadKey(r))
+  return st.ticket(uploadKey(r, oneOf(b.what, ['photo', 'attend'])))
 }
 export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) {
   const [s, r] = await Promise.all([settings(), load(id)])
   check(r.studentId === u.id, 'NOT_FOUND')
   const amount = Math.min(won(b.actual, 1000, 1_000_000), r.estimate), account = String(b.account ?? '').replace(/[\s-]/g, '')
   check(/^\d{8,16}$/.test(account), 'BAD_INPUT')
-  const bank = text(b.bank, 2, 20), holder = text(b.holder, 2, 20)
-  if (r.status === 'receipt' && r.amount === amount) {
+  const bank = text(b.bank, 2, 20), holder = text(b.holder, 2, 20), kind = oneOf(b.kind, ['app', 'other'])
+  if (r.status === 'receipt' && r.amount === amount && r.kind === kind) {
     const p = await livePay(r.id)
     if (p?.bank === bank && p.account === account && p.holder === holder) return
   }
   check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
   const more = amount - cost(r) // 다시 올릴 때는 직전 금액과의 차이만 고친다
   check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
-  const sent = await st.read(uploadKey(r))
-  if (!sent && !r.photo) throw new Fail('NO_PHOTO', true) // 두 번 눌러 먼저 것이 이미 옮겼을 수 있으니 다시 읽어 본다
-  const clean = sent && cleanJpeg(sent), photo = sent ? `receipts/${r.id}-${randomUUID()}.jpg` : r.photo! // 돌려받은 뒤 사진은 그대로 두고 금액이나 계좌만 고칠 수 있다
-  if (sent) { check(clean, 'NO_PHOTO'); await st.write(photo, clean) }
+  // 새로 올린 사진은 확인해서 보관할 이름으로 옮긴다. 새로 올리지 않았으면 전에 낸 것을 그대로 쓴다(돌려받은 뒤 금액이나 계좌만 고칠 때).
+  const need: What[] = needAttend(r, kind) ? ['photo', 'attend'] : ['photo'], keep: Partial<Record<What, string>> = {}, fresh: { key: string; body: Buffer; old: string[] }[] = []
+  for (const what of need) {
+    const sent = await st.read(uploadKey(r, what)), code = what === 'photo' ? 'NO_PHOTO' : 'NO_ATTEND'
+    if (!sent && !r[what]) throw new Fail(code, true) // 두 번 눌러 먼저 것이 이미 옮겼을 수 있으니 다시 읽어 본다
+    const body = sent && cleanJpeg(sent)
+    check(!sent || body, code)
+    if (body) fresh.push({ key: `receipts/${r.id}-${randomUUID()}.jpg`, body, old: [uploadKey(r, what), r[what]].filter((k) => !!k) as string[] })
+    keep[what] = body ? fresh.at(-1)!.key : r[what]
+  }
+  const drop = keep.attend ? [] : [uploadKey(r, 'attend'), ...(r.attend ? [r.attend] : [])] // 필요 없는 참석 사진은 남기지 않는다
+  for (const f of fresh) await st.write(f.key, f.body)
   try {
-    await tx([change(r, { status: 'receipt', amount, photo, receiptAt: now(), returned: undefined, returnedAt: undefined }), putPay(r.id, { bank, account, holder }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+    await tx([change(r, { status: 'receipt', amount, kind, photo: keep.photo, attend: keep.attend, receiptAt: now(), returned: undefined, returnedAt: undefined }), putPay(r.id, { bank, account, holder }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
   } catch (e) {
-    if (sent && e instanceof Fail) await quietly('photo', () => st.remove(photo)) // 저장됐는지 모르는 실패면 사진을 남겨 둔다
+    if (e instanceof Fail) for (const f of fresh) await quietly('photo', () => st.remove(f.key)) // 저장됐는지 모르는 실패면 사진을 남겨 둔다
     throw e
   }
-  if (sent) for (const key of [uploadKey(r), r.photo]) if (key) await quietly('photo', () => st.remove(key))
+  for (const key of [...fresh.flatMap((f) => f.old), ...drop]) await quietly('photo', () => st.remove(key))
   await notify(r.sponsorId)
 }
 /** 선배가 이유를 적어 영수증을 돌려보낸다. 연결은 그대로고, 학생이 고쳐서 다시 올린다. */
@@ -212,10 +226,10 @@ export async function returnReceipt(u: User, id: unknown, b: Body) {
   await tx([change(r, { status: 'claimed', returned, returnedAt: now(), receiptAt: undefined, waitFrom: r.waitFrom ?? r.receiptAt })])
   await notify(r.studentId)
 }
-export async function photo(u: User | null, admin: boolean, id: unknown, st: Storage) {
-  const r = await load(id)
-  check(r.photo && (admin || (u && (r.studentId === u.id || r.sponsorId === u.id))), 'NOT_FOUND')
-  return { url: await st.view(r.photo) }
+export async function photo(u: User | null, admin: boolean, id: unknown, what: What, st: Storage) {
+  const r = await load(id), key = r[what]
+  check(key && (admin || (u && (r.studentId === u.id || r.sponsorId === u.id))), 'NOT_FOUND')
+  return { url: await st.view(key) }
 }
 
 export async function markSent(u: User, id: unknown) {
@@ -249,18 +263,19 @@ export async function resent(u: User, id: unknown) {
   await tx([change(r, { resentAt: now() })])
   await notify(r.studentId)
 }
-/** 입금을 확인하는 순간 계좌 정보를 지운다. */
-export async function confirm(u: User, id: unknown, b: Body) {
+/** 입금을 확인하는 순간 계좌 정보와 참석 사진을 지운다. */
+export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  await tx([change(r, { status: 'done', doneAt: now(), thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
+  await tx([change(r, { status: 'done', doneAt: now(), attend: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
+  if (r.attend) await quietly('photo', () => st.remove(r.attend!))
   await notify(r.sponsorId)
 }
 
 export async function myRows(u: User) {
-  const ids = [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]
+  const ids = [...reqIds(u), ...(u.claims ?? [])]
   return (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
 }
 export async function mine(u: User) {
@@ -269,7 +284,7 @@ export async function mine(u: User) {
   // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
   return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
-    id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
+    id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: !!r.photo, hasAttend: !!r.attend, thanks: r.thanks,
     createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
     ...(see(r) ? await livePay(r.id) : {}),
   })))

@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach, mock } from 'node:test'
 import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { agreed, as, joinAs, op, poke, resetTable, window } from './setup.ts'
+import { agreed, as, joinAs, op, poke, resetTable, upload, window } from './setup.ts'
 const { db, get, list } = await import('../src/db.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
 type Me = Awaited<ReturnType<typeof joinAs>>
 const ask = { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true }
-const paper = { actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' }
+const paper = { kind: 'other', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' }
 const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
 const ride = () => ({ way: 'home', area: '노원구', meet: '한성대 정문', departAt: hours(1), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 })
 const students = (n: number, p = 's') => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`${p}${i}`, 'student')))
 const alumni = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`a${i}`, 'alumni')))
 const request = async (s: Me) => (await s('POST /api/requests', ask)).id as string
-const receipt = async (s: Me, id: string) => { await s(`POST /api/requests/${id}/upload`); return s(`POST /api/requests/${id}/receipt`, paper) }
+const receipt = async (s: Me, id: string) => { await upload(s, id); return s(`POST /api/requests/${id}/receipt`, paper) }
 const real = db.send.bind(db) as (c: any) => Promise<any>
 
 /** 읽고 나서 쓰기 직전에 다른 사람이 끼어드는 상황을 만든다. */
@@ -25,7 +25,7 @@ function cutIn(fn: () => Promise<unknown>) {
 /** 저장된 기록끼리 앞뒤가 맞는지 처음부터 다시 세어 본다. */
 async function audit(S: number, A: number) {
   const users = await Promise.all([...Array.from({ length: S }, (_, i) => `s${i}`), ...Array.from({ length: A }, (_, i) => `a${i}`)].map((i) => get<any>(`USER#${i}`)))
-  const ids = new Set(users.flatMap((u) => [u.requestId, ...(u.claims ?? [])]).filter(Boolean)), rows = await Promise.all([...ids].map((i) => get<any>(`REQ#${i}`)))
+  const ids = new Set(users.flatMap((u) => [u.homeReq, u.comeReq, ...(u.claims ?? [])]).filter(Boolean)), rows = await Promise.all([...ids].map((i) => get<any>(`REQ#${i}`)))
   const held = rows.filter((r) => r.sponsorId), done = rows.filter((r) => r.status === 'done'), cost = (r: any) => r.amount ?? r.estimate, sum = (l: any[]) => l.reduce((n, r) => n + cost(r), 0)
   const s = await get<any>('SETTINGS')
   assert.deepEqual({ used: s.used, linked: s.linked, done: s.done, doneSum: s.doneSum }, { used: sum(held), linked: held.length, done: done.length, doneSum: sum(done) })
@@ -33,7 +33,7 @@ async function audit(S: number, A: number) {
   for (const u of users) {
     const mine = held.filter((r) => r.sponsorId === u.id)
     assert.deepEqual([...(u.claims ?? [])].sort(), mine.map((r) => r.id).sort()); assert.equal(u.unsent, mine.filter((r) => ['claimed', 'receipt'].includes(r.status)).length); assert.ok(u.unsent <= 3)
-    if (u.requestId) assert.equal(rows.find((r) => r.id === u.requestId).studentId, u.id)
+    for (const [way, id] of [['home', u.homeReq], ['come', u.comeReq]]) if (id) { const r = rows.find((x) => x.id === id); assert.deepEqual([r.studentId, r.way], [u.id, way]) }
   }
   for (const r of rows) { assert.equal(!!r.listKey, r.status === 'open'); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); const pay = await get(`PAY#${r.id}`); if (['done', 'cancelled'].includes(r.status)) assert.equal(pay, undefined); if (['receipt', 'sent'].includes(r.status)) assert.ok(pay) }
 }
@@ -63,7 +63,7 @@ test('같은 버튼을 두 번 눌러도 한 번 누른 것과 같다', async ()
   const gone = await request(s!); await twice(s!, `POST /api/requests/${gone}/cancel`)
   const id = await request(s!)
   await twice(a!, `POST /api/requests/${id}/claim`); await twice(a!, `POST /api/requests/${id}/release`); await twice(a!, `POST /api/requests/${id}/claim`)
-  await s!(`POST /api/requests/${id}/upload`); await twice(s!, `POST /api/requests/${id}/receipt`, paper)
+  await upload(s!, id); await twice(s!, `POST /api/requests/${id}/receipt`, paper)
   assert.equal(await s!(`POST /api/requests/${id}/receipt`, { ...paper, account: '99999999999' }), 'CHANGED') // 다른 내용이면 덮지 않는다
   await poke(`REQ#${id}`, 'receiptAt', hours(-13)); await twice(s!, `POST /api/requests/${id}/rematch`)
   await twice(b!, `POST /api/requests/${id}/claim`); await twice(b!, `POST /api/requests/${id}/sent`); await twice(s!, `POST /api/requests/${id}/confirm`, { thanks: '고맙습니다' })
@@ -146,8 +146,8 @@ test('여럿이 아무 버튼이나 마구 눌러도 금액과 건수가 맞는�
   const S = await students(12), A = await alumni(6), pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)]!, seen = new Set<string>()
   const say = (r: unknown) => { if (typeof r === 'string') seen.add(r) }
   const student = async (s: Me) => {
-    const [r] = (await s('GET /api/me')).requests
-    if (!r) return say(await s('POST /api/requests', ask))
+    const way = pick(['home', 'come']), r = (await s('GET /api/me')).requests.find((x: any) => x.way === way)
+    if (!r) return say(await s('POST /api/requests', { ...ask, way }))
     if (r.status === 'claimed') return say(Math.random() < 0.3 ? await s(`POST /api/requests/${r.id}/cancel`) : await receipt(s, r.id))
     if (r.status === 'receipt' && Math.random() < 0.3) { await poke(`REQ#${r.id}`, 'receiptAt', hours(-13)); return say(await s(`POST /api/requests/${r.id}/rematch`)) }
     if (r.status === 'sent') return say(await s(`POST /api/requests/${r.id}/confirm`))

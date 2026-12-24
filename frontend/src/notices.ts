@@ -10,12 +10,13 @@ export const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 
 export function notes(me: Me): Note[] {
   if (!me?.profile) return []
   const student = me.profile.role === 'student', to = student ? '/request' : '/help'
+  const which = (r: Req) => (student && me.requests.length > 1 ? `${WAY[r.way].name}: ` : '') // 두 길을 다 올렸을 때만 어느 길인지 붙인다
   const all = me.requests.flatMap((r): [string | undefined, string, string][] => student
     ? [
-      [r.claimedAt, '선배와 이어졌어요', `${sponsorName(r)}가 택시비를 맡았어요.`],
-      [r.returnedAt, '영수증을 다시 올려 주세요', r.returned ?? '선배가 영수증을 돌려보냈어요.'],
-      [r.sentAt, '통장을 확인해 주세요', `선배가 ${won(r.amount ?? r.estimate)}을 보냈다고 했어요.`],
-      [r.reopenedAt, '선배와의 연결이 풀렸어요', '요청은 그대로 두고 다른 선배를 찾고 있어요.'],
+      [r.claimedAt, '선배와 이어졌어요', `${which(r)}${sponsorName(r)}가 택시비를 맡았어요.`],
+      [r.returnedAt, '영수증을 다시 올려 주세요', which(r) + (r.returned ?? '선배가 영수증을 돌려보냈어요.')],
+      [r.sentAt, '통장을 확인해 주세요', `${which(r)}선배가 ${won(r.amount ?? r.estimate)}을 보냈다고 했어요.`],
+      [r.reopenedAt, '선배와의 연결이 풀렸어요', `${which(r)}요청은 그대로 두고 다른 선배를 찾고 있어요.`],
     ]
     : [
       [r.claimedAt, '후배와 이어졌어요', `${r.area} 후배가 ${WAY[r.way].end}에 도착하면 영수증을 올려요.`],

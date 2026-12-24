@@ -6,11 +6,11 @@ const { cleanJpeg } = await import('../src/jpeg.ts')
 const { get } = await import('../src/db.ts')
 
 beforeEach(async () => { photos.clear(); await resetTable(); await op('PUT /api/admin/settings', window) })
-const paper = (o = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
+const paper = (o = {}) => ({ kind: 'app', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
 const part = (m: number, body: string) => { const b = Buffer.from(body), h = Buffer.from([0xff, m, 0, 0]); h.writeUInt16BE(b.length + 2, 2); return Buffer.concat([h, b]) }
 const withPart = (p: Buffer) => Buffer.concat([SAMPLE.subarray(0, 2), p, SAMPLE.subarray(2)])
 async function claimed() {
-  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { way: 'come', place: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); return { s, a, id: id as string, url: `POST /api/requests/${id}`, up: `receipts/new/${id}.jpg` }
 }
 const stored = async (id: string) => (await get<any>(`REQ#${id}`))!.photo as string
@@ -31,18 +31,18 @@ test('가짜 파일을 내면 상태와 금액이 그대로고, 제대로 올리
   const { s, url, up, id } = await claimed()
   assert.equal(await s(`${url}/receipt`, paper()), 'NO_PHOTO'); photos.set(up, Buffer.from('%PDF-1.7')); assert.equal(await s(`${url}/receipt`, paper()), 'NO_PHOTO')
   assert.equal((await s('GET /api/me')).requests[0].status, 'claimed'); assert.equal((await op('GET /api/admin')).used, 20000); assert.equal(photos.size, 1)
-  await s(`${url}/upload`); assert.equal(await s(`${url}/receipt`, paper()), null); assert.deepEqual([...photos.keys()], [await stored(id)])
+  await s(`${url}/upload`, { what: 'photo' }); assert.equal(await s(`${url}/receipt`, paper()), null); assert.deepEqual([...photos.keys()], [await stored(id)])
 })
 
 test('낸 뒤에 올리는 주소로 다른 사진을 보내도 낸 사진은 바뀌지 않는다', async () => {
-  const { s, a, url, up, id } = await claimed(); await s(`${url}/upload`); await s(`${url}/receipt`, paper()); const key = await stored(id), was = photos.get(key)
+  const { s, a, url, up, id } = await claimed(); await s(`${url}/upload`, { what: 'photo' }); await s(`${url}/receipt`, paper()); const key = await stored(id), was = photos.get(key)
   photos.set(up, Buffer.from('바꿔치기')); assert.equal((await a(`GET /api/requests/${id}/photo`)).url, `signed:${key}`); assert.notEqual(key, up); assert.equal(photos.get(key), was)
 })
 
 test('동시에 여러 번 내도 사진은 하나만 남고, 돌려받으면 새 사진으로 바뀐다', async () => {
-  const { s, a, url, id } = await claimed(); await s(`${url}/upload`)
+  const { s, a, url, id } = await claimed(); await s(`${url}/upload`, { what: 'photo' })
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => s(`${url}/receipt`, paper()))), [null, null, null, null]); const one = await stored(id); assert.deepEqual([...photos.keys()], [one])
-  await a(`${url}/return`, { reason: '흐려요' }); await s(`${url}/upload`); assert.equal(await s(`${url}/receipt`, paper()), null)
+  await a(`${url}/return`, { reason: '흐려요' }); await s(`${url}/upload`, { what: 'photo' }); assert.equal(await s(`${url}/receipt`, paper()), null)
   const two = await stored(id); assert.notEqual(two, one); assert.deepEqual([...photos.keys()], [two])
   await a(`${url}/return`, { reason: '계좌가 달라요' }); assert.equal(await s(`${url}/receipt`, paper({ account: '99999999999' })), null); assert.equal(await stored(id), two) // 사진은 그대로 쓴다
 })

@@ -6,10 +6,10 @@ import { cancel as dropOffer } from './offers.ts'
 import { change, myRows, uploadKey, withdraw, type Request } from './requests.ts'
 import * as rides from './rides.ts'
 import type { Storage } from './storage.ts'
-import { userKey, type User } from './users.ts'
+import { SLOT, userKey, type Gone, type User } from './users.ts'
 
 /** 막힌 사람이나 이미 받은 사람이 탈퇴했다 다시 와도 알아볼 수 있게 남긴다. */
-export const markGone = (id: string, m: { received?: boolean; banned?: boolean }): Step => {
+export const markGone = (id: string, m: Gone): Step => {
   const on = Object.entries(m).filter(([, v]) => v).map(([k]) => k)
   return [{ Update: { TableName, Key: { pk: goneId(id) }, UpdateExpression: `SET #ttl = :ttl${on.map((k) => `, ${k} = :y`).join('')}`, ExpressionAttributeNames: { '#ttl': 'ttl' }, ExpressionAttributeValues: { ':ttl': config.purgeAt, ...(on.length ? { ':y': true } : {}) } } }, 'CHANGED']
 }
@@ -33,16 +33,17 @@ export async function leave(s: Session | null, st: Storage) {
   if (!u) return
   const now = await myRows(u), past = await Promise.all([...(u.past ?? [])].map((id) => get<Request>(`REQ#${id}`)))
   check(!now.some((r) => linked(r) || r.status === 'open'), 'STILL_LINKED')
-  const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id).flatMap((r) => [uploadKey(r), ...(r.photo ? [r.photo] : [])])
+  const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id).flatMap((r) => [uploadKey(r, 'photo'), uploadKey(r, 'attend'), r.photo, r.attend]).filter((k) => !!k) as string[]
   // 한 트랜잭션은 100건까지다. 넘치는 옛 기록은 먼저 뗀다.
-  const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined } : { sponsorId: goneId(u.id) }))
+  const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined, attend: undefined } : { sponsorId: goneId(u.id) }))
   for (let i = 90; i < cut.length; i += 90) await tx(cut.slice(i, i + 90))
-  const received = u.received || now.some((r) => r.studentId === u.id && r.status === 'done')
-  const still = (k: 'requestId' | 'rideId') => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
+  const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
+  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned }, keys = ['homeReq', 'comeReq', 'rideId'] as const
+  const still = (k: (typeof keys)[number]) => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
   await tx([
-    [{ Delete: { TableName, Key: userKey(u.id), ConditionExpression: `unsent = :zero AND banned = :b AND ${still('requestId')} AND ${still('rideId')}`, ExpressionAttributeValues: { ':zero': 0, ':b': u.banned, ...(u.requestId ? { ':requestId': u.requestId } : {}), ...(u.rideId ? { ':rideId': u.rideId } : {}) } } }, 'STILL_LINKED'],
+    [{ Delete: { TableName, Key: userKey(u.id), ConditionExpression: `unsent = :zero AND banned = :b AND ${keys.map(still).join(' AND ')}`, ExpressionAttributeValues: { ':zero': 0, ':b': u.banned, ...Object.fromEntries(keys.filter((k) => u[k]).map((k) => [`:${k}`, u[k]])) } } }, 'STILL_LINKED'],
     [{ Delete: { TableName, Key: { pk: `OFFER#${u.id}` } } }, 'CHANGED'],
-    ...(received || u.banned ? [markGone(u.id, { received, banned: u.banned })] : []),
+    ...(Object.values(gone).some(Boolean) ? [markGone(u.id, gone)] : []),
     ...cut.slice(0, 90),
   ])
   for (const key of photos) await quietly('photo', () => st.remove(key))

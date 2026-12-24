@@ -68,11 +68,15 @@ export function MoneyInput({ name, value, max }: { name: string; value?: number;
 /** 한성대 근처에서만 고른다. */
 export const PlaceSelect = () => <select name="place" required defaultValue=""><option value="" disabled>고르기</option>{PLACES.map((s) => <option key={s}>{s}</option>)}</select>
 /** 오는 길과 가는 길을 바꾼다. */
-export const WaySwitch = ({ way, onPick }: { way: Way; onPick: (w: Way) => void }) => (
-  <div className="seg" role="radiogroup" aria-label="어느 길인가요?">
-    {(['come', 'home'] as const).map((w) => <label key={w}><input type="radio" name="way" value={w} checked={way === w} onChange={() => onPick(w)} />{WAY[w].name}</label>)}
-  </div>
-)
+export const WaySwitch = ({ way, onPick }: { way: Way; onPick: (w: Way) => void }) => <Seg label="어느 길인가요?" value={way} items={{ come: WAY.come.name, home: WAY.home.name }} onPick={onPick} />
+/** 둘 중 하나를 고르는 단추 */
+export function Seg<T extends string>({ label, value, items, onPick }: { label: string; value: T; items: Record<T, string>; onPick: (v: T) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {(Object.keys(items) as T[]).map((k) => <label key={k}><input type="radio" value={k} checked={value === k} onChange={() => onPick(k)} />{items[k]}</label>)}
+    </div>
+  )
+}
 
 export function Notice({ tone = 'plain', title, children }: { tone?: 'plain' | 'warn'; title?: string; children: ReactNode }) {
   return <div className={`notice ${tone}`}>{title && <strong>{title}</strong>}<div>{children}</div></div>
@@ -138,16 +142,17 @@ export function TellButton({ to }: { to: string }) {
   )
 }
 
-export function PhotoButton({ id }: { id: string }) {
+export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo' | 'attend' }) {
+  const name = what === 'photo' ? '영수증' : '참석 사진'
   const { say } = useApp()
   const [url, setUrl] = useState('')
   const box = useRef<HTMLDialogElement>(null)
-  const open = () => api<{ url: string }>('GET', `/requests/${id}/photo`).then((r) => { setUrl(r.url); box.current?.showModal() }, (e: Error) => say(e.message, true))
+  const open = () => api<{ url: string }>('GET', `/requests/${id}/${what}`).then((r) => { setUrl(r.url); box.current?.showModal() }, (e: Error) => say(e.message, true))
   return (
     <>
-      <button type="button" className="ghost" onClick={open}>영수증 보기</button>
-      <dialog ref={box} aria-label="영수증 사진" onClose={() => setUrl('')}>
-        {url ? <img className="photo" src={url} alt="학생이 올린 택시 영수증" /> : <p>시연용 요청이라 사진이 없어요.</p>}
+      <button type="button" className="ghost" onClick={open}>{name} 보기</button>
+      <dialog ref={box} aria-label={name} onClose={() => setUrl('')}>
+        {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} /> : <p>시연용 요청이라 사진이 없어요.</p>}
         <div className="row end"><button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button></div>
       </dialog>
     </>

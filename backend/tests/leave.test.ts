@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach, mock } from 'node:test'
-import { agreed, as, joinAs, op, poke, photos, resetTable, window } from './setup.ts'
+import { agreed, as, joinAs, op, poke, photos, resetTable, upload, window } from './setup.ts'
 const { db, get, TableName } = await import('../src/db.ts')
 const { ScanCommand, TransactWriteCommand } = await import('@aws-sdk/lib-dynamodb')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); await op('PUT /api/admin/settings', window) })
 type Me = Awaited<ReturnType<typeof joinAs>>
 const ago = (min: number) => new Date(Date.now() - min * 60e3).toISOString()
-const paper = (o = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
+const paper = (o = {}) => ({ kind: 'other', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
 const first = async (me: Me) => (await me('GET /api/me')).requests[0]
 const totals = async () => { const s = await op('GET /api/admin'); return [s.used, s.linked, s.done] }
 const row = async (id: string) => (await get<any>(`REQ#${id}`))!
 async function toReceipt(s: Me, a: Me) {
   const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
-  await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
+  await a(`POST /api/requests/${id}/claim`); await upload(s, id); assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
   return id as string
 }
 const again = (id: string) => as(id)('POST /api/profile', { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1', agreed })
