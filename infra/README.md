@@ -1,12 +1,13 @@
 # 이어부기 인프라 (Terraform + Ansible)
 
-AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront ACM만 `us-east-1`). **문법·로컬 검증만 수행했고 실제 AWS 배포(`apply`)는 아직 하지 않았습니다.**
+AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront ACM만 `us-east-1`). 2026-12-24부터 **https://hsutaxi.site 로 운영 중**이고, `main`에 올리면 CI를 거쳐 자동으로 배포됩니다.
 
 ## 확정 인프라 구성
 
 | 계층 | AWS 서비스 | 비고 |
 | --- | --- | --- |
-| Auth | Google OAuth (`hd` 검증) | `@hansung.ac.kr` Workspace, 별도 메일 발송 서버 없음 |
+| Auth | Google OAuth (`hd` 검증) | `@hansung.ac.kr` Workspace, 인증 메일 없음 |
+| Mail | SES (서울) | `noreply@hsutaxi.site` 진행 알림 메일 |
 | Web | S3 (Private + OAC) + CloudFront | `PriceClass_200`, HTTP/2+3, CSP·HSTS 헤더 |
 | API | API Gateway HTTP API + Lambda (`arm64`) | `ANY /api/{proxy+}`, 쓰로틀링(100 req/s, burst 200) |
 | DB | DynamoDB On-Demand (`PAY_PER_REQUEST`) | GSI `listed`, TTL, SSE, 삭제 보호 기본 활성화 |
@@ -51,6 +52,8 @@ ansible-playbook playbooks/deploy.yml -e tf_apply=true
 - 나온 `google_oauth_authorized_origins` 주소를 Google Cloud OAuth **승인된 자바스크립트 원본**에 등록해야 로그인이 동작합니다.
 
 ### 3) 커스텀 도메인 연결 (선택)
+지금은 `hsutaxi.site`(가비아 등록, Cloudflare DNS)를 쓰고 있습니다. 새 도메인으로 바꿀 때 따릅니다.
+
 - **초기 개발·QA**: `custom_domain`을 비워 두면 기본 `https://*.cloudfront.net`으로 바로 테스트할 수 있습니다.
 - **외부 DNS(Cloudflare·가비아 100원 도메인 등)**:
   1. `prod.tfvars`에 `custom_domain = "motsun.example.kr"`만 넣고 `deploy.yml -e tf_apply=true` 1차 실행.
@@ -66,19 +69,29 @@ cd infra/ansible
 ansible-playbook playbooks/verify.yml
 
 # 행사 종료 후 영수증·웹 S3 비우기 + DynamoDB 삭제보호 해제 + 전체 삭제
+# 주의: 2년 보관해야 하는 운영자 기록(LOG#)도 함께 지워진다. 먼저 다른 곳에 옮긴다.
 ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 ```
 
-## GitHub Actions CI/CD (AWS OIDC STS + 관리자 체크 배포)
+## GitHub Actions CI/CD (AWS OIDC STS + CI 통과 후 자동 배포)
 
 정적 AWS 키를 저장소에 두지 않고 **GitHub OIDC → AWS STS(`AssumeRoleWithWebIdentity`)** 임시 자격증명과 원격 S3 상태 파일(`infra/bootstrap/`)을 사용합니다.
 
 - **`.github/workflows/ci.yml`**: PR·`main` 푸시마다 프론트 빌드, 백엔드 타입체크·DynamoDB Local 테스트·빌드, Terraform 포맷/검증, Ansible 문법 검증을 자동 실행합니다(AWS 변경 없음).
 - **`.github/workflows/deploy.yml`**:
-  - `main` 푸시 시 읽기 전용 **Plan Role**(`hansung-motsun-github-plan`)만 수임해 원격 S3 상태 연결·`terraform plan`만 수행합니다.
-  - 실제 AWS 반영은 **Actions → Deploy (AWS OIDC STS) → Run workflow**에서 `mode=apply`와 **관리자 확인 체크박스(`admin_approve`)**를 모두 선택해야만 진행됩니다.
-  - 3중 잠금: (1) 저장소 `admin` 권한 및 `DEPLOY_ADMINS` 목록 확인 → (2) `main` 브랜치 및 `admin_approve=true` 확인 → (3) AWS **Deploy Role**(`hansung-motsun-github-deploy`) 신뢰 정책이 `environment:production` subject만 허용.
-  - 참고: 비공개(Private) 저장소의 GitHub Free 플랜은 Environment 기본 `Required reviewers` API를 제한(HTTP 422)하므로 `admin-gate` 체크박스 게이트로 차단하며, 저장소를 Public 전환하거나 Team 플랜으로 올리면 `production` 환경에 `Required reviewers`를 그대로 추가할 수 있습니다.
+  - `main` 푸시의 CI가 **성공했을 때만** 자동으로 실제 AWS에 배포하고 스모크 검증까지 합니다. 별도 승인 단계는 없습니다(한시적 행사라 2026-12-24에 바꿈).
+  - 수동 실행은 **Actions → Deploy (AWS OIDC STS) → Run workflow**에서 합니다. `mode=plan`은 읽기 전용 확인, `mode=apply`는 즉시 배포입니다.
+  - 역할은 둘로 나눕니다. **Plan Role**(`hansung-motsun-github-plan`)은 학생 DB와 영수증을 읽지 못하고, **Deploy Role**(`hansung-motsun-github-deploy`)은 `*-github-*` 역할을 고치지 못합니다.
+
+### 저장소 이름을 바꿀 때
+
+배포 역할의 신뢰 정책은 저장소 이름이 들어간 OIDC `sub` 값만 받습니다. **이름을 먼저 바꾸면 배포가 멈춥니다.** 관리자가 아래 순서로 합니다.
+
+1. `infra/bootstrap/main.tf`의 `github_repo`와 `github_oidc_sub_prefix`에 새 이름을 넣고, 이름을 바꾼 직후 `infra/bootstrap`을 apply할 수 있게 준비합니다(관리자 로컬).
+2. GitHub에서 저장소 이름을 바꿉니다. `gh api repos/<owner>/<새 이름>/actions/oidc/customization/sub`로 실제 값을 확인합니다.
+3. `infra/bootstrap`을 apply하고, Deploy를 `mode=plan`으로 돌려 권한을 확인합니다.
+
+`project_name`(`hansung-motsun`)은 DynamoDB 표와 S3 버킷 이름에 쓰여 바꾸면 새 자원이 만들어집니다. 행사 중에는 바꾸지 않습니다.
 
 ### 첫 배포 전 GitHub Variables에 채울 값 (`Settings > Secrets and variables > Actions > Variables`)
 

@@ -1,5 +1,5 @@
 ---
-- name: 한성멋선 배포 전 사전 점검 (읽기 전용)
+- name: 이어부기 배포 전 사전 점검 (읽기 전용)
   hosts: localhost
   gather_facts: true
   vars_files:

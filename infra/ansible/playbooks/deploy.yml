@@ -1,5 +1,5 @@
 ---
-- name: 한성멋선 AWS 서버리스 배포 (기본 plan-only, -e tf_apply=true 시 실제 반영)
+- name: 이어부기 AWS 서버리스 배포 (기본 plan-only, -e tf_apply=true 시 실제 반영)
   hosts: localhost
   gather_facts: true
   vars_files:

@@ -1,5 +1,5 @@
 ---
-- name: 한성멋선 배포 후 HTTPS·보안 헤더·API 스모크 검증
+- name: 이어부기 배포 후 HTTPS·보안 헤더·API 스모크 검증
   hosts: localhost
   gather_facts: false
   vars_files:

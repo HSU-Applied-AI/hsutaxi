@@ -1,5 +1,5 @@
 ---
-- name: 한성멋선 행사 종료 후 데이터 파기 및 AWS 리소스 전체 삭제
+- name: 이어부기 행사 종료 후 데이터 파기 및 AWS 리소스 전체 삭제
   hosts: localhost
   gather_facts: true
   vars_files:
