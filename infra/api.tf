@@ -3,6 +3,12 @@ resource "random_password" "session" {
   special = false
 }
 
+# 받을 계좌 암호화 키. 바꾸면 이미 저장된 계좌를 읽을 수 없으므로 행사 중에는 바꾸지 않는다.
+resource "random_password" "pay_enc" {
+  length  = 48
+  special = false
+}
+
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -17,7 +23,7 @@ data "aws_iam_policy_document" "assume" {
 data "aws_iam_policy_document" "api" {
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:Query"]
-    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/list"]
+    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/list", "${aws_dynamodb_table.main.arn}/index/listed"]
   }
   statement {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
@@ -31,6 +37,18 @@ data "aws_iam_policy_document" "api" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
+  }
+  dynamic "statement" {
+    for_each = aws_sesv2_email_identity.mail
+    content {
+      actions   = ["ses:SendEmail"]
+      resources = [statement.value.arn]
+      condition {
+        test     = "StringEquals"
+        variable = "ses:FromAddress"
+        values   = [var.mail_from]
+      }
+    }
   }
 }
 
@@ -67,6 +85,9 @@ resource "aws_lambda_function" "api" {
       GOOGLE_CLIENT_ID = var.google_client_id
       ADMIN_EMAILS     = join(",", var.admin_emails)
       SESSION_SECRET   = random_password.session.result
+      PAY_ENC_KEY      = random_password.pay_enc.result
+      MAIL_FROM        = var.mail_from
+      SITE_URL         = var.mail_from != "" ? "https://${var.custom_domain}" : ""
       PURGE_AT         = var.purge_at
     }
   }

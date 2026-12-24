@@ -82,10 +82,10 @@ function Claimed({ r }: { r: Req }) {
             {r.hasAttend && <PhotoButton id={r.id} what="attend" />}
           </div>
           <div className="row">
-            <AskButton label="영수증 돌려보내기" kind="quiet" disabled={busy} title="왜 돌려보내나요?" text="후배가 이유를 보고 다시 올려요. 이미 보냈다면 누르지 마세요." yes="돌려보내기" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/return`, { reason: [f.reason, String(f.memo).trim()].filter(Boolean).join(' · ') }), '후배에게 알렸어요')}>
+            {s.now <= s.proofCloseAt && <AskButton label="영수증 돌려보내기" kind="quiet" disabled={busy} title="왜 돌려보내나요?" text="후배가 이유를 보고 다시 올려요. 이미 보냈다면 누르지 마세요." yes="돌려보내기" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/return`, { reason: [f.reason, String(f.memo).trim()].filter(Boolean).join(' · ') }), '후배에게 알렸어요')}>
               <Field label="이유"><select name="reason">{reasons(r).map((x) => <option key={x}>{x}</option>)}</select></Field>
               <Field label="덧붙일 말 (선택)"><input name="memo" maxLength={60} autoComplete="off" /></Field>
-            </AskButton>
+            </AskButton>}
             {release}<ReportButton target="request" id={r.id} /></div>
         </>
       )}

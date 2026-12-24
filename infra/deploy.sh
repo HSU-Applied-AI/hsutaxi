@@ -8,7 +8,7 @@ vars=${1:?"쓰는 법: ./deploy.sh prod.tfvars"}
 value() { sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]*)\".*/\1/p" "$vars"; }
 profile=$(value aws_profile); client=$(value google_client_id)
 : "${profile:?aws_profile이 비었습니다}" "${client:?google_client_id가 비었습니다}"
-: "${VITE_OPERATOR_NAME:?화면에 나올 운영자 이름을 정해 주세요}" "${VITE_OPERATOR_CONTACT:?문의 받을 곳을 정해 주세요}"
+: "${VITE_OPERATOR_NAME:?화면에 나올 운영자 이름을 정해 주세요}"
 back=../backend front=../frontend
 
 (cd "$back" && npm ci && npm run typecheck && npm run build)

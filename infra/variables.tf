@@ -114,3 +114,13 @@ variable "lambda_zip" {
   type    = string
   default = "build/api.zip"
 }
+
+variable "mail_from" {
+  type        = string
+  default     = ""
+  description = "알림 메일을 보내는 주소(예: noreply@hsutaxi.site). 비우면 메일을 보내지 않는다."
+  validation {
+    condition     = var.mail_from == "" || can(regex("^[^@ ]+@[^@ ]+$", var.mail_from))
+    error_message = "메일 주소여야 합니다."
+  }
+}

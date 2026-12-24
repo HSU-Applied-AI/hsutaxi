@@ -22,7 +22,7 @@ export function My() {
       </ul>
       <ul className="rows">
         <li><span>운영</span><span className="value">{OPERATOR.name}</span></li>
-        <li><span>문의</span><span className="value">{OPERATOR.contact}</span></li>
+        {OPERATOR.contact && <li><span>문의</span><span className="value">{OPERATOR.contact}</span></li>}
       </ul>
       {me && <button className="plate" disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'), '로그아웃했어요')}>로그아웃</button>}
       {p && (

@@ -56,8 +56,7 @@
   ansible.builtin.assert:
     that:
       - operator_name | length > 0
-      - operator_contact | length > 0
-    fail_msg: "프론트엔드 빌드에는 operator_name, operator_contact 가 필요합니다(group_vars/prod.yml 또는 -e 로 주입)."
+    fail_msg: "프론트엔드 빌드에는 operator_name 이 필요합니다(group_vars/prod.yml 또는 -e 로 주입)."
   when: (deploy_frontend | bool) and frontend_pkg.stat.exists
 
 - name: 프론트엔드 의존성 설치 및 정적 빌드

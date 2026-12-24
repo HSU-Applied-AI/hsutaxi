@@ -2,9 +2,9 @@ import { CONSENT_VERSION, NAME, OPERATOR, PURGE_DATE, SCHOOL_DOMAIN } from '../c
 import { Notice, useApp } from '../ui'
 import { won } from '../api'
 
-const isDraftOperator = !OPERATOR.name || !OPERATOR.contact || OPERATOR.name === '(운영자 이름 미정)' || OPERATOR.name === '부기택시 운영팀' || OPERATOR.contact === '(문의처 미정)' || OPERATOR.contact.includes('추후 공지')
+const isDraftOperator = !OPERATOR.name || !OPERATOR.contact || OPERATOR.name === '(운영자 이름 미정)' || OPERATOR.name === '부기택시 운영팀'
 const Draft = () => isDraftOperator ? <Notice tone="warn" title="초안입니다">운영자 정보가 비어 있고 법률 검토를 받지 않았습니다. 공개하기 전에 확인해야 합니다.</Notice> : null
-const Contact = () => <p>{OPERATOR.name} · {OPERATOR.contact}</p>
+const Contact = () => <p>{[OPERATOR.name, OPERATOR.contact].filter(Boolean).join(' · ')}</p>
 
 export function Terms() {
   const { state: s } = useApp()

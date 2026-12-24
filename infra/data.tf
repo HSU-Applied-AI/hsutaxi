@@ -23,6 +23,18 @@ resource "aws_dynamodb_table" "main" {
     range_key       = "listAt"
     projection_type = "ALL"
   }
+  # list를 대신할 색인. 화면 목록에 필요한 칸만 복사한다. 칸은 backend/src/db.ts의 LISTED와 같아야 한다.
+  global_secondary_index {
+    name            = "listed"
+    hash_key        = "listKey"
+    range_key       = "listAt"
+    projection_type = "INCLUDE"
+    non_key_attributes = [
+      "id", "way", "place", "area", "estimate", "amount", "photo",
+      "refused", "max", "target", "targetId", "reason", "against", "againstId",
+      "meet", "who", "hostId", "members", "people", "fare",
+    ]
+  }
   ttl {
     attribute_name = "ttl"
     enabled        = true

@@ -43,7 +43,7 @@ export function Faq() {
       {groups.map(([name, items]) => (
         <section key={name}><h2>{name}</h2><div className="rows faq">{items.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
       ))}
-      <p className="hint fine">문의 {OPERATOR.contact}</p>
+      {OPERATOR.contact && <p className="hint fine">문의 {OPERATOR.contact}</p>}
     </>
   )
 }

@@ -87,6 +87,13 @@ ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 - `ALERT_EMAIL`: 비용·오류 알림 수신 메일
 - (선택) `OPERATOR_NAME`, `OPERATOR_CONTACT`, `CUSTOM_DOMAIN`, `ROUTE53_ZONE_ID`, `CUSTOM_DOMAIN_ACM_VALIDATED`
 
+### 알림 메일 켜기
+
+1. `infra/bootstrap`을 다시 apply해 배포 역할에 SES 권한을 준다(관리자 로컬에서 한 번).
+2. Actions Variables에 `MAIL_FROM`(예: `noreply@hsutaxi.site`)을 넣고 배포한다. 비우면 메일은 꺼진 채다.
+3. `terraform output mail_dkim_records`에 나온 CNAME 3개를 DNS에 넣는다.
+4. SES 콘솔(서울)에서 프로덕션 액세스를 신청한다. 승인 전에는 확인된 주소로만 보낼 수 있다.
+
 ## 행사 전 체크리스트
 
 - 새 AWS 계정은 Lambda 동시 실행 한도가 10일 수 있습니다(`preflight.yml`이 자동 조회). 낮으면 Service Quotas에서 증설을 신청하세요.

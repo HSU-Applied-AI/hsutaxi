@@ -87,7 +87,7 @@ function Gate({ role, children }: { role?: Role; children: ReactNode }) {
   const { me } = useApp()
   if (!me) return <Login role={role} />
   if (!me.profile) return <Join want={role} />
-  if (me.profile.banned) return <Empty title="이용이 제한된 계정이에요">문의 {OPERATOR.contact}</Empty>
+  if (me.profile.banned) return <Empty title="이용이 제한된 계정이에요">{OPERATOR.contact && `문의 ${OPERATOR.contact}`}</Empty>
   if (role && me.profile.role !== role) return <Empty title={role === 'student' ? '재학생만 쓸 수 있어요' : '선배만 쓸 수 있어요'}>지금은 {me.profile.role === 'student' ? '재학생' : '선배'} 계정이에요. <a href="#/me">로그아웃이나 탈퇴는 내 정보에서</a></Empty>
   return children
 }

@@ -311,6 +311,7 @@ resource "aws_iam_role_policy" "github_deploy_policy" {
           "budgets:*",
           "acm:*",
           "route53:*",
+          "ses:*",
           "servicequotas:GetServiceQuota",
           "lambda:GetAccountSettings",
           "sts:GetCallerIdentity",
