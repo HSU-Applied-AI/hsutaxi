@@ -40,21 +40,23 @@
 
 - name: tfvars 핵심 값 파싱 (profile, account_id, google_client_id, region)
   ansible.builtin.command:
-    cmd: >-
-      python3 -c '
-      import json, re, sys
-      text = open(sys.argv[1], encoding="utf-8").read()
-      def get(k, d=""):
-          m = re.search(rf"^\s*{k}\s*=\s*\"([^\"]*)\"", text, re.M)
-          return m.group(1) if m else d
-      print(json.dumps({
-          "aws_profile": get("aws_profile"),
-          "aws_account_id": get("aws_account_id"),
-          "google_client_id": get("google_client_id"),
-          "region": get("region", "ap-northeast-2"),
-          "custom_domain": get("custom_domain", ""),
-      }))
-      ' "{{ infra_dir }}/{{ tfvars_file }}"
+    argv:
+      - python3
+      - -c
+      - |
+        import json, re, sys
+        text = open(sys.argv[1], encoding="utf-8").read()
+        def get(k, d=""):
+            m = re.search(rf'^\s*{k}\s*=\s*"([^"]*)"', text, re.M)
+            return m.group(1) if m else d
+        print(json.dumps({
+            "aws_profile": get("aws_profile"),
+            "aws_account_id": get("aws_account_id"),
+            "google_client_id": get("google_client_id"),
+            "region": get("region", "ap-northeast-2"),
+            "custom_domain": get("custom_domain", ""),
+        }))
+      - "{{ infra_dir }}/{{ tfvars_file }}"
   register: parsed_tfvars
   changed_when: false
   when: tfvars_stat.stat.exists
