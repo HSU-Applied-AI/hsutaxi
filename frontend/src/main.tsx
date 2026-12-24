@@ -56,6 +56,15 @@ function App() {
   )
 }
 
+/** 아래 메뉴 그림 */
+const ICONS: Record<string, string> = {
+  '/': 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  '/request': 'M3 17v-5l3-1 2-5h8l2 5 3 1v5zM6 11h12M10 6V3h4v3M6 17v3M18 17v3',
+  '/rides': 'M8 11a3 3 0 100-6 3 3 0 000 6zM16 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-4 2-6 6-6s6 2 6 6M16 14c4 0 6 2 6 6',
+  '/help': 'M12 20l-8-8a4.500 4.500 0 018-5 4.500 4.500 0 018 5z',
+  '/admin': 'M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4',
+}
+
 function Header({ at }: { at: string }) {
   const { me } = useApp(), { busy, run } = useRun(), role = me?.profile?.role
   const tabs: [string, string][] = [
@@ -67,7 +76,7 @@ function Header({ at }: { at: string }) {
   return (
     <header>
       <a className="brand" href="#/"><img src="/icon.svg" alt="" width="28" height="28" />{NAME}</a>
-      <nav aria-label="메뉴">{tabs.map(([to, name]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}>{name}</a>)}</nav>
+      <nav aria-label="메뉴">{tabs.map(([to, name]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[to]} /></svg>{name}</a>)}</nav>
       {me ? <button className="account" disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'), '로그아웃했어요.')}>로그아웃</button> : <a className="account" href="#/login">로그인</a>}
     </header>
   )
