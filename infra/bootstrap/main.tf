@@ -45,7 +45,13 @@ variable "project_name" {
 variable "github_repo" {
   type        = string
   default     = "HSU-Applied-AI/hansung-motsun"
-  description = "OIDC 신뢰 정책에 허용할 GitHub 저장소 (owner/repo)."
+  description = "OIDC 대상 GitHub 저장소 (owner/repo)."
+}
+
+variable "github_oidc_sub_prefix" {
+  type        = string
+  default     = "repo:HSU-Applied-AI@298684780/hansung-motsun@1509553373"
+  description = "GitHub API actions/oidc/customization/sub 의 sub_claim_prefix (immutable subject 포함)."
 }
 
 variable "plan_environment" {
@@ -164,8 +170,8 @@ resource "aws_iam_role" "github_plan" {
         }
         StringLike = {
           "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.github_repo}:ref:refs/heads/main",
-            "repo:${var.github_repo}:environment:${var.plan_environment}",
+            "${var.github_oidc_sub_prefix}:ref:refs/heads/main",
+            "${var.github_oidc_sub_prefix}:environment:${var.plan_environment}",
           ]
         }
       }
@@ -215,7 +221,7 @@ resource "aws_iam_role" "github_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:environment:${var.deploy_environment}"
+          "token.actions.githubusercontent.com:sub" = "${var.github_oidc_sub_prefix}:environment:${var.deploy_environment}"
         }
       }
     }]
