@@ -91,10 +91,28 @@ resource "aws_apigatewayv2_route" "api" {
   target    = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
 
+resource "aws_cloudwatch_log_group" "apigw" {
+  name              = "/aws/apigateway/${var.name}"
+  retention_in_days = 7
+}
+
 resource "aws_apigatewayv2_stage" "live" {
   api_id      = aws_apigatewayv2_api.api.id
   name        = "$default"
   auto_deploy = true
+  # 개인정보(IP·헤더·쿼리·본문) 없이 경로·상태코드·지연만 남겨 4xx/5xx 원인을 추적한다.
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.apigw.arn
+    format = jsonencode({
+      time              = "$context.requestTime"
+      method            = "$context.httpMethod"
+      path              = "$context.path"
+      status            = "$context.status"
+      integrationStatus = "$context.integrationStatus"
+      latencyMs         = "$context.responseLatency"
+      error             = "$context.error.message"
+    })
+  }
   # 누가 마구 불러도 비용이 끝없이 늘지 않게 한다.
   default_route_settings {
     throttling_rate_limit  = 100

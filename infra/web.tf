@@ -80,13 +80,25 @@ resource "aws_cloudfront_response_headers_policy" "web" {
         "script-src 'self' https://accounts.google.com/gsi/client",
         "frame-src https://accounts.google.com/gsi/",
         "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
-        "connect-src 'self' https://accounts.google.com/gsi/ https://${aws_s3_bucket.receipts.bucket_regional_domain_name}",
+        "connect-src 'self' https://accounts.google.com/gsi/ https://accounts.google.com/o/fedcm/ https://${aws_s3_bucket.receipts.bucket_regional_domain_name}",
         "img-src 'self' blob: data: https://${aws_s3_bucket.receipts.bucket_regional_domain_name}",
         "font-src 'self'",
         "base-uri 'none'",
         "form-action 'self'",
         "frame-ancestors 'none'",
       ])
+    }
+  }
+  custom_headers_config {
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin-allow-popups"
+      override = true
+    }
+    items {
+      header   = "Permissions-Policy"
+      value    = "identity-credentials-get=(self)"
+      override = true
     }
   }
 }
