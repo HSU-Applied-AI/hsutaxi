@@ -6,7 +6,7 @@ const { get } = await import('../src/db.ts')
 const { verifyGoogle } = await import('../src/auth.ts')
 
 beforeEach(async () => { await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
-const ask = (estimate = 20000) => ({ area: '노원구', estimate, attending: true })
+const ask = (estimate = 20000) => ({ start: '창신역', area: '노원구', estimate, attending: true })
 const paper = (over = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...over })
 type Me = Awaited<ReturnType<typeof joinAs>>
 const first = async (me: Me) => (await me('GET /api/me')).requests[0]
@@ -37,7 +37,7 @@ test('처음부터 끝까지, 확인하면 계좌가 지워진다', async () => 
 test('후원 목록에는 누구인지 알 수 있는 정보가 없다', async () => {
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
   await s('POST /api/requests', ask())
-  assert.deepEqual(Object.keys((await a('GET /api/requests'))[0]).sort(), ['amount', 'area', 'arrived', 'createdAt', 'id'])
+  assert.deepEqual(Object.keys((await a('GET /api/requests'))[0]).sort(), ['amount', 'area', 'arrived', 'createdAt', 'id', 'start'])
 })
 
 test('구글 신분증: 학교 소속 값이 있어야 재학생, 위조·만료·다른 앱 것은 거절', async () => {
@@ -136,7 +136,7 @@ test('취소와 다른 선배 찾기', async () => {
 
 test('합승: 네 명까지(동시에 눌러도), 한 방만, 대화방 주소는 들어온 사람만', async () => {
   const S = await Promise.all(Array.from({ length: 8 }, (_, i) => joinAs(`s${i}`, 'student')))
-  const ride = { area: '노원구', meet: '정문 앞', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }
+  const ride = { area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }
   for (const chat of ['https://open.kakao.com.evil.com/o/a', 'javascript:alert(1)', 'http://open.kakao.com/o/a']) assert.equal(await S[0]!('POST /api/rides', { ...ride, chat }), 'BAD_CHAT')
   assert.equal(await S[0]!('POST /api/rides', { ...ride, departAt: '2020-01-01' }), 'BAD_TIME')
   const { id } = await S[0]!('POST /api/rides', ride)

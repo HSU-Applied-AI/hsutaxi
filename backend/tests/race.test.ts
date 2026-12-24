@@ -6,10 +6,10 @@ const { db, get, list } = await import('../src/db.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
 type Me = Awaited<ReturnType<typeof joinAs>>
-const ask = { area: '노원구', estimate: 20000, attending: true }
+const ask = { start: '창신역', area: '노원구', estimate: 20000, attending: true }
 const paper = { actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' }
 const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
-const ride = () => ({ area: '노원구', meet: '정문 앞', departAt: hours(1), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 })
+const ride = () => ({ area: '노원구', meet: '한성대 정문', departAt: hours(1), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 })
 const students = (n: number, p = 's') => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`${p}${i}`, 'student')))
 const alumni = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`a${i}`, 'alumni')))
 const request = async (s: Me) => (await s('POST /api/requests', ask)).id as string

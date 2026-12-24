@@ -12,12 +12,12 @@ const first = async (me: Me) => (await me('GET /api/me')).requests[0]
 const totals = async () => { const s = await op('GET /api/admin'); return [s.used, s.linked, s.done] }
 const row = async (id: string) => (await get<any>(`REQ#${id}`))!
 async function toReceipt(s: Me, a: Me) {
-  const { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  const { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
   return id as string
 }
 const again = (id: string) => as(id)('POST /api/profile', { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1', agreed })
-const ask = { area: '노원구', estimate: 20000, attending: true }
+const ask = { start: '창신역', area: '노원구', estimate: 20000, attending: true }
 const trace = async (id: string) => JSON.stringify((await db.send(new ScanCommand({ TableName }))).Items, (_, v) => (v instanceof Set ? [...v] : v)).includes(id)
 
 test('이어진 동안에는 탈퇴할 수 없다', async () => {
@@ -32,7 +32,7 @@ test('이어진 동안에는 탈퇴할 수 없다', async () => {
 test('탈퇴하면 기다리던 요청, 들어간 방, 올린 도움이 사라지고 식별값이 남지 않는다', async () => {
   const s = await joinAs('student-one', 'student'), z = await joinAs('s2', 'student'), a = await joinAs('alumni-one', 'alumni')
   const c = await s('POST /api/requests', ask); await s(`POST /api/requests/${c.id}/cancel`); await s('POST /api/requests', ask); await a('POST /api/offer', { max: 1000, count: 1 })
-  const ride = await s('POST /api/rides', { area: '노원구', meet: '정문 앞', departAt: ago(-60), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }); await z(`POST /api/rides/${ride.id}/join`)
+  const ride = await s('POST /api/rides', { area: '노원구', meet: '한성대 정문', departAt: ago(-60), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }); await z(`POST /api/rides/${ride.id}/join`)
   assert.deepEqual(await Promise.all([s('POST /api/leave'), s('POST /api/leave'), a('POST /api/leave')]), [null, null, null])
   for (const id of ['student-one', 'alumni-one']) assert.equal(await trace(id), false, id)
   const st = await as(null)('GET /api/state'); assert.deepEqual([st.waiting, st.offers], [0, 0]); assert.equal((await z('GET /api/rides'))[0].host, true); assert.equal((await s('GET /api/me')).profile, null)

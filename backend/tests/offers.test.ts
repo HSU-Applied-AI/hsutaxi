@@ -6,7 +6,7 @@ const { db, get } = await import('../src/db.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); await op('PUT /api/admin/settings', window) })
 type Me = Awaited<ReturnType<typeof joinAs>>
-const ask = (estimate = 20000) => ({ area: '노원구', estimate, attending: true })
+const ask = (estimate = 20000) => ({ start: '창신역', area: '노원구', estimate, attending: true })
 const students = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`s${i}`, 'student')))
 const alumni = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`a${i}`, 'alumni')))
 const me = (m: Me) => m('GET /api/me')

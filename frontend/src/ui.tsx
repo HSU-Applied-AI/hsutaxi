@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, clock, type Me, type State } from './api'
+import { STARTS } from './config'
 
 type App = { state: State; me: Me; tick: number; reload: () => Promise<void>; say: (text: string, bad?: boolean) => void }
 export const AppContext = createContext<App | null>(null)
@@ -62,6 +63,9 @@ export function MoneyInput({ name, value, max }: { name: string; value?: number;
     </span>
   )
 }
+
+/** 한성대 근처에서만 고른다. */
+export const StartSelect = () => <select name="start" required defaultValue=""><option value="" disabled>고르기</option>{STARTS.map((s) => <option key={s}>{s}</option>)}</select>
 
 export function Notice({ tone = 'plain', title, children }: { tone?: 'plain' | 'warn'; title?: string; children: ReactNode }) {
   return <div className={`notice ${tone}`}>{title && <strong>{title}</strong>}<div>{children}</div></div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, clock, day, share, won, type Ride } from '../api'
-import { AskButton, Empty, Field, Loading, MoneyInput, Notice, ReportButton, TaxiButton, TellButton, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, Loading, MoneyInput, Notice, ReportButton, StartSelect, TaxiButton, TellButton, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
 
 const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
 /** 시각만 받아 가장 가까운 앞날로 바꾼다. 자정을 넘겨도 날짜를 고를 필요가 없다. */
@@ -21,11 +21,12 @@ export function Rides() {
       {!open && <Notice>{s.paused ? '운영자가 잠시 멈춰 두었어요.' : s.now < s.openAt ? `${day(s.openAt)}부터 방을 만들 수 있어요.` : '새 방은 마감했어요.'}</Notice>}
       {open && data && !mine && !making && <button className="main" onClick={() => setMaking(true)}>방 만들기</button>}
       {making && !mine && (
-        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { area: f.area, meet: f.meet, departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim(), fare: digits(f.fare) }), '방을 만들었어요.').then((ok) => { if (ok) setMaking(false) }))}>
+        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { area: f.area, meet: `${f.start} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim(), fare: digits(f.fare) }), '방을 만들었어요.').then((ok) => { if (ok) setMaking(false) }))}>
           <h2>방 만들기</h2>
           <Field label="가는 방향"><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
+          <Field label="만날 곳" hint="한성대에서 한성대입구역, 창신역까지만 고를 수 있어요."><StartSelect /></Field>
           <div className="pair">
-            <Field label="만날 곳"><input name="meet" required minLength={2} maxLength={30} placeholder="예: 정문 앞" autoComplete="off" /></Field>
+            <Field label="자세한 위치"><input name="spot" maxLength={14} placeholder="예: 2번 출구" autoComplete="off" /></Field>
             <Field label="출발 시각"><input name="time" type="time" required /></Field>
           </div>
           <Field label="예상 요금" hint="택시 앱에서 찍어 본 전체 요금이에요. 한 사람 몫을 계산해 보여 줘요."><MoneyInput name="fare" /></Field>

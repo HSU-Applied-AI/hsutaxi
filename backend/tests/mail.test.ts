@@ -9,7 +9,7 @@ const ago = (min: number) => new Date(Date.now() - min * 60e3).toISOString()
 const paper = (o = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
 const first = async (me: Me) => (await me('GET /api/me')).requests[0]
 async function toReceipt(s: Me, a: Me) {
-  const { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  const { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
   return id as string
 }

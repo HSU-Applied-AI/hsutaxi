@@ -3,7 +3,7 @@ import { api, day, share, toJpeg, uploadPhoto, won, type Req, type Ride } from '
 import { BANKS } from '../config'
 import { sponsorName } from '../notices'
 import { Taxi } from '../Scene'
-import { AskButton, Empty, Field, MoneyInput, Notice, PhotoButton, ReportButton, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, MoneyInput, Notice, PhotoButton, ReportButton, StartSelect, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
@@ -23,9 +23,10 @@ function Ask() {
   return (
     <>
       <h1>택시비 요청하기</h1>
-      <p>선배에게는 동네와 금액만 보여요. 한 사람이 한 번만 올릴 수 있어요.</p>
+      <p>선배에게는 타는 곳과 동네, 금액만 보여요. 한 사람이 한 번만 올릴 수 있어요.</p>
       {!!s.offers && <Notice title={`미리 돕겠다고 한 선배가 ${s.offers}명 있어요`}>금액이 맞으면 올리자마자 이어져요.</Notice>}
-      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { area: f.area, estimate: digits(f.estimate), attending: true }), '요청을 올렸어요.'))}>
+      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { start: f.start, area: f.area, estimate: digits(f.estimate), attending: true }), '요청을 올렸어요.'))}>
+        <Field label="택시 타는 곳" hint="한성대에서 한성대입구역, 창신역까지예요. 다른 데서 탄 택시비는 받을 수 없어요."><StartSelect /></Field>
         <Field label="가는 동네" hint="동까지만 적어 주세요. 자세한 주소는 적지 마세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
         <Field label="예상 택시비" hint="택시 앱에서 학교부터 집까지 찍어 보고 적어 주세요. 이 금액보다 더 받을 수는 없어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
         {!!part && fill !== part && <button type="button" className="ghost" onClick={() => setFill(part)}>같이 타기 내 몫 {won(part)} 넣기</button>}
@@ -43,6 +44,7 @@ function Mine({ r }: { r: Req }) {
   return (
     <>
       <section className="live">
+        {r.start && <p className="from">{r.start}에서</p>}
         <div className="head"><h1>{r.area}</h1><span className="won">{won(r.amount ?? r.estimate)}</span></div>
         <ol className="track" aria-label="진행 상황">
           {STEPS.map((name, i) => <li key={name} className={i < now ? 'past' : ''} aria-current={i === now ? 'step' : undefined}>{name}</li>)}
@@ -134,7 +136,7 @@ function Receipt({ r }: { r: Req }) {
           <input type="file" accept="image/*" aria-label="영수증 사진" onChange={(e) => pick(e.target.files?.[0])} />
           {photo ? <><img className="preview" src={photo.url} alt="올릴 영수증 미리보기" />다른 사진 고르기</> : '사진 고르기'}
         </label>
-        <span className="hint">택시 앱의 이용 내역을 캡처해도 돼요. 집 주소와 카드번호는 가리고 올려 주세요.</span>
+        <span className="hint">택시 앱의 이용 내역을 캡처해도 돼요. <strong>탄 곳, 탄 시각, 금액</strong>은 보이게 두고, 집 주소와 카드번호는 가려 주세요.</span>
       </div>
       <Field label="실제로 낸 택시비" hint={`요청한 ${won(r.estimate)}보다 많이 나왔어도 ${won(r.estimate)}까지만 받아요.`}><MoneyInput name="actual" value={r.amount} /></Field>
       <div className="pair">
