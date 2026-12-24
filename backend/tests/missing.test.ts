@@ -69,3 +69,29 @@ test('안 보낸 선배를 막으면, 안 들어왔다고 한 후배는 모두 �
   await S[0]!(`POST /api/requests/${x}/missing`); const [r] = await reports(); await op(`POST /api/admin/reports/${r.id}`, { action: 'ban' })
   assert.deepEqual([(await row(x)).status, (await row(y)).status], ['open', 'sent']); assert.deepEqual(await totals(), [18000, 1, 0])
 })
+
+for (const action of ['hide', 'ban'] as const) test(`일반 신고로 안 들어왔다고 해도 운영자가 처리하면(${action}) 다른 선배를 찾는다`, async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), b = await joinAs('a2', 'alumni'), id = await toSent(s, a), url = `POST /api/requests/${id}`
+  assert.equal(await s('POST /api/reports', { target: 'request', id, reason: '돈이 안 들어왔어요' }), null)
+  const [r] = await reports(), act = () => op(`POST /api/admin/reports/${r.id}`, { action })
+  assert.equal(await act(), null); assert.equal(await act(), null) // 두 번 눌러도 같다
+  assert.deepEqual([(await first(s)).status, await totals(), (await reports()).length], ['open', [0, 0, 0], 0])
+  assert.equal((await get<any>('USER#a1'))!.unsent, 0); assert.equal(await a(`${url}/claim`), action === 'ban' ? 'BANNED' : 'ALREADY_TAKEN')
+  assert.equal(await b(`${url}/claim`), null); assert.equal((await first(b)).status, 'receipt') // 영수증과 계좌를 다시 안 올려도 된다
+  await b(`${url}/sent`); assert.equal(await s(`${url}/confirm`), null); assert.deepEqual(await totals(), [18000, 1, 1])
+})
+
+test('일반 신고로 한 번 끊겼으면 다음 선배 때는 학생 혼자 못 바꾸고 운영자가 푼다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), b = await joinAs('a2', 'alumni'), id = await toSent(s, a), url = `POST /api/requests/${id}`
+  await s('POST /api/reports', { target: 'request', id, reason: '돈이 안 들어왔어요' }); await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'hide' })
+  assert.equal((await row(id)).missedBefore, true)
+  await b(`${url}/claim`); await b(`${url}/sent`); await s(`${url}/missing`); await poke(`REQ#${id}`, 'missingAt', ago(31)); assert.equal(await s(`${url}/rematch`), 'CHANGED')
+})
+
+test('보내기 전에 한 신고나 입금을 확인한 요청은 송금 뒤에 처리해도 연결을 끊지 않는다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), id = await toReceipt(s, a), url = `POST /api/requests/${id}`, tell = () => s('POST /api/reports', { target: 'request', id, reason: '이상한 말을 해요' })
+  await tell(); await new Promise((r) => setTimeout(r, 5)); await a(`${url}/sent`)
+  await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'hide' }); assert.equal((await first(s)).status, 'sent')
+  await tell(); await s(`${url}/confirm`)
+  await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'ban' }); assert.deepEqual([(await first(s)).status, await totals()], ['done', [18000, 1, 1]])
+})

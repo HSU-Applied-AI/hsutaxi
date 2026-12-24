@@ -139,7 +139,7 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = []) 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
 export async function reopen(r: Request, refuse = false, tell = true) {
   const id = goneId(r.sponsorId!) // 식별값을 그대로 쌓아 두지 않는다
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r), money({ used: -cost(r), linked: -1 })])
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r), money({ used: -cost(r), linked: -1 })])
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {

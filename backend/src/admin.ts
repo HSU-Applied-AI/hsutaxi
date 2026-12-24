@@ -37,7 +37,7 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   return { ...state, used: s.used, rev: s.rev, reports: rows }
 }
 
-/** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 이미 송금한 요청은 건드리지 않는다. */
+/** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
 export async function resolve(id: string, b: Body) {
   const action = oneOf(b.action, ['skip', 'hide', 'ban']), r = await get<Report>(`REPORT#${id}`)
   check(r, 'NOT_FOUND')
@@ -57,6 +57,8 @@ export async function resolve(id: string, b: Body) {
   const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
   if (t && 'hostId' in t) await close(t)
   else if (t && same(t.studentId)) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
-  else if (t && same(t.sponsorId) && breakable(t)) await reopen(t, true) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
+  // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다. 화면이 '돈이 안 들어왔으면 신고해 주세요'라고 안내하므로,
+  // 보냈다고 한 뒤에 들어온 신고면 '안 들어왔어요'를 누르지 않았어도 끊는다. 입금을 확인한 요청(done)은 그대로 둔다.
+  else if (t && same(t.sponsorId) && (breakable(t) || (t.status === 'sent' && r.createdAt >= t.sentAt!))) await reopen(t, true)
   await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt, reporterId, againstId', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
 }
