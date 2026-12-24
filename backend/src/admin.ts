@@ -41,20 +41,21 @@ export async function resolve(id: string, b: Body) {
   const action = oneOf(b.action, ['skip', 'hide', 'ban']), r = await get<Report>(`REPORT#${id}`)
   check(r, 'NOT_FOUND')
   if (r.resolvedAs) return check(r.resolvedAs === action, 'CHANGED') // 다른 운영자가 먼저 처리했다
+  const who = r.againstId!
   if (action === 'ban') {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
-    if (!(await get<User>(userKey(r.againstId).pk))) await tx([markGone(r.againstId, { banned: true })])
+    if (!(await get<User>(userKey(who).pk))) await tx([markGone(who, { banned: true })])
     else {
-      await tx([[{ Update: { TableName, Key: userKey(r.againstId), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
-      const u = await get<User>(userKey(r.againstId).pk)
+      await tx([[{ Update: { TableName, Key: userKey(who), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
+      const u = await get<User>(userKey(who).pk)
       check(u, 'CHANGED')
       await dropOffer(u); await dropAll(u); await evict(u)
     }
   }
-  const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(r.againstId)
+  const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
   if (t && 'hostId' in t) await close(t)
   else if (t && same(t.studentId)) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
   else if (t && same(t.sponsorId) && breakable(t)) await reopen(t, true) // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다
-  await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
+  await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt, reporterId, againstId', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
 }

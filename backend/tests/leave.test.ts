@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import test, { beforeEach } from 'node:test'
+import test, { beforeEach, mock } from 'node:test'
 import { agreed, as, joinAs, op, poke, photos, resetTable, window } from './setup.ts'
 const { db, get, TableName } = await import('../src/db.ts')
-const { ScanCommand } = await import('@aws-sdk/lib-dynamodb')
+const { ScanCommand, TransactWriteCommand } = await import('@aws-sdk/lib-dynamodb')
 
-beforeEach(async () => { await resetTable(); await op('PUT /api/admin/settings', window) })
+beforeEach(async () => { mock.restoreAll(); await resetTable(); await op('PUT /api/admin/settings', window) })
 type Me = Awaited<ReturnType<typeof joinAs>>
 const ago = (min: number) => new Date(Date.now() - min * 60e3).toISOString()
 const paper = (o = {}) => ({ actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동', ...o })
@@ -72,4 +72,21 @@ test('탈퇴와 맡기·잇기가 동시에 일어나도 주인 없는 연결이
     const [claimed, gone] = await Promise.all([b(`POST /api/requests/${made.id}/claim`), s('POST /api/leave')])
     assert.equal([claimed, gone].filter((g) => g === null).length, 1, `${claimed} ${gone}`); assert.equal((await op('GET /api/admin')).linked, claimed === null ? 1 : 0)
   }
+})
+
+test('확인을 마치고 지우기 직전에 새로 맡으면 탈퇴를 멈춘다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', ask)
+  const real = db.send.bind(db) as (c: any) => Promise<any>; let done = false
+  mock.method(db, 'send', async (c: any) => {
+    if (!done && c instanceof TransactWriteCommand && c.input.TransactItems?.[0]?.Delete?.Key?.pk === 'USER#a1') { done = true; assert.equal(await a(`POST /api/requests/${id}/claim`), null) }
+    return real(c)
+  })
+  assert.equal(await a('POST /api/leave'), 'STILL_LINKED'); assert.ok(done); assert.equal((await get<any>('USER#a1'))!.unsent, 1); assert.deepEqual(await totals(), [20000, 1, 0])
+})
+
+test('처리가 끝난 신고에는 두 사람의 식별값이 남지 않는다', async () => {
+  const s = await joinAs('student-one', 'student'), a = await joinAs('alumni-one', 'alumni'), { id } = await s('POST /api/requests', ask)
+  await a('POST /api/reports', { target: 'request', id, reason: '이상해요' }); const [r] = (await op('GET /api/admin')).reports
+  await op(`POST /api/admin/reports/${r.id}`, { action: 'skip' }); assert.equal(await op(`POST /api/admin/reports/${r.id}`, { action: 'skip' }), null)
+  await s('POST /api/leave'); await a('POST /api/leave'); for (const who of ['student-one', 'alumni-one']) assert.equal(await trace(who), false, who)
 })
