@@ -23,7 +23,7 @@
 - name: CSP 헤더 내 영수증 S3 도메인 및 보안 헤더 확인
   ansible.builtin.assert:
     that:
-      - "'strict-transport-security' in (web_resp | dict2items | map(attribute='key') | map('lower') | list)"
+      - "(web_resp.strict_transport_security | default('')) | length > 0"
       - "tf_outputs.receipts_bucket.value in (web_resp.content_security_policy | default(''))"
     fail_msg: "CloudFront 보안 헤더 또는 CSP 내 영수증 버킷(img-src/connect-src) 허용이 누락되었습니다."
 
