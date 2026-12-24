@@ -49,13 +49,26 @@ function Outside({ app }: { app: 'kakao' | 'other' }) {
   )
 }
 
-/** 동의는 종류마다 따로 받는다. 총회 참석 사실과 상대에게 넘기는 정보는 약관과 묶지 않는다. */
-const consents = (role: Role): [string, ReactNode, string?][] => [
-  ['terms', <><a href="#/terms" target="_blank">이용약관</a>에 동의해요</>],
-  ['privacy', <><a href="#/privacy" target="_blank">개인정보 수집·이용</a>에 동의해요</>, `이름, 학번, 메일 · ${PURGE_DATE}까지 보관`],
-  ...(role === 'student' ? [['attend', '총회 참석 사실을 쓰는 데 동의해요', '민감할 수 있어 따로 물어요. 찬반이나 투표 내용은 묻지 않아요.']] as [string, string, string][] : []),
-  role === 'student' ? ['share', '맡은 선배에게 보여 주는 데 동의해요', '동네, 금액, 영수증 사진, 은행·계좌번호·예금주'] : ['share', '맡은 후배에게 보여 주는 데 동의해요', '학번(입학 연도), 학교 계정을 썼는지'],
-  ['age', `만 14세 이상이고, ${role === 'student' ? '지금 한성대에 다니고 있어요' : '한성대를 졸업했거나 다닌 적이 있어요'}`],
+type Consent = { key: string; name: ReactNode; about?: [string, ReactNode][] }
+/** 동의는 종류마다 따로 받고, 그 자리에서 왜·무엇을·언제까지 쓰는지 알린다(개인정보 보호법 제15조·제17조·제22조·제23조).
+    보관 기간, 민감정보, 받는 사람은 굵게 적는다. key는 서버의 MUST_AGREE와 같아야 한다. */
+const until = <strong>{PURGE_DATE}까지</strong>
+const consents = (role: Role): Consent[] => role === 'student' ? [
+  { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a>에 동의해요</> },
+  { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a>에 동의해요</>, about: [
+    ['왜', '로그인, 재학생 확인, 선배와 연결, 신고 처리'], ['무엇을', '이름, 학번, 학부나 트랙, 메일, 타는 곳과 가는 동네, 택시비, 영수증 사진, 계좌'], ['언제까지', <>{until}. 계좌는 입금을 확인하면 바로 지워요</>]] },
+  { key: 'attend', name: '민감정보 이용에 동의해요', about: [
+    ['왜', '총회에 온 학생의 귀가를 돕는 일이라서'], ['무엇을', <><strong>총회에 참석한다는 사실</strong>. 찬반이나 투표는 묻지 않아요</>], ['언제까지', until]] },
+  { key: 'share', name: '선배에게 정보를 주는 데 동의해요', about: [
+    ['누구에게', <><strong>가입한 선배</strong>에게 타는 곳, 동네, 금액, 올린 시각을, <strong>맡은 선배 한 명</strong>에게 영수증 사진, 은행, 계좌번호, 예금주를 보여요</>], ['왜', <strong>요청 확인과 송금</strong>], ['언제까지', <strong>입금을 확인할 때까지</strong>]] },
+  { key: 'age', name: '만 14세 이상이고, 지금 한성대에 다니고 있어요' },
+] : [
+  { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a>에 동의해요</> },
+  { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a>에 동의해요</>, about: [
+    ['왜', '로그인, 후배와 연결, 신고 처리'], ['무엇을', '이름, 학번, 메일, 맡은 요청, 미리 정한 금액'], ['언제까지', until]] },
+  { key: 'share', name: '후배에게 정보를 주는 데 동의해요', about: [
+    ['누구에게', <><strong>맡은 후배</strong>에게 학번(입학 연도)과 학교 계정을 썼는지를 보여요</>], ['왜', <strong>누가 돕는지 알려 주려고</strong>], ['언제까지', until]] },
+  { key: 'age', name: '만 14세 이상이고, 한성대를 졸업했거나 다닌 적이 있어요' },
 ]
 
 export function Join({ want }: { want?: Role }) {
@@ -64,7 +77,7 @@ export function Join({ want }: { want?: Role }) {
   const [year, setYear] = useState('')
   const [role, setRole] = useState<Role>(school && want !== 'alumni' ? 'student' : 'alumni')
   const [agreed, setAgreed] = useState<string[]>([])
-  const items = consents(role), all = items.every(([k]) => agreed.includes(k))
+  const items = consents(role), all = items.every((x) => agreed.includes(x.key))
   const pick = (r: Role) => { setRole(r); setAgreed([]) } // 역할마다 동의할 내용이 다르다
   return (
     <div className="narrow">
@@ -82,20 +95,24 @@ export function Join({ want }: { want?: Role }) {
           <>
             <Field label="학번"><input key="no" name="studentNo" required inputMode="numeric" pattern="\d{2,10}" maxLength={10} autoComplete="off" title="숫자 2~10자리" /></Field>
             <Field label="학부나 트랙"><input key="track" name="dept" required minLength={2} maxLength={30} autoComplete="off" /></Field>
-            <p className="hint">이름·학번·트랙은 운영에 문제가 생겼을 때만 운영자가 확인해요. 상대에게는 보이지 않아요.</p>
+            <p className="hint">이름·학번·트랙은 운영에 문제가 생겼을 때만 운영자가 확인해요. 선배에게는 보이지 않지만, 나중에 적는 예금주 이름은 맡은 선배에게 보여요.</p>
           </>
         ) : (
           <>
             <Field label="몇 학번인가요?"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={2} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} /><span>학번</span></span></Field>
-            <Notice title={`후배에게는 ‘${year || '○○'}학번 선배 부기’로 보여요`}>맡은 후배에게만 보이고, 이름은 보이지 않아요.</Notice>
+            <Notice title={`후배에게는 ‘${year || '○○'}학번 선배 부기’로 보여요`}>맡은 후배에게만 보여요. 앱에는 이름이 나오지 않지만, 송금하면 후배 통장에 찍힐 수 있어요.</Notice>
           </>
         )}
         <fieldset className="agree">
           <legend>확인하고 동의해 주세요</legend>
-          <label className="check all"><input type="checkbox" checked={all} onChange={() => setAgreed(all ? [] : items.map(([k]) => k))} /><span><strong>모두 동의</strong></span></label>
-          {items.map(([k, name, sub]) => (
-            <label key={role + k} className="check"><input type="checkbox" required checked={agreed.includes(k)} onChange={() => setAgreed(agreed.includes(k) ? agreed.filter((x) => x !== k) : [...agreed, k])} /><span>{name}{sub && <small>{sub}</small>}</span></label>
+          <label className="check all"><input type="checkbox" checked={all} onChange={() => setAgreed(all ? [] : items.map((x) => x.key))} /><span><strong>모두 동의</strong></span></label>
+          {items.map(({ key: k, name, about }) => (
+            <div key={role + k}>
+              <label className="check"><input type="checkbox" required checked={agreed.includes(k)} onChange={() => setAgreed(agreed.includes(k) ? agreed.filter((x) => x !== k) : [...agreed, k])} /><span>{name}</span></label>
+              {about && <dl>{about.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>}
+            </div>
           ))}
+          <p className="hint">동의하지 않아도 돼요. 다만 이 정보가 없으면 {role === 'student' ? '선배' : '후배'}와 이어 드릴 수 없어서 가입할 수 없어요.</p>
         </fieldset>
         <button className="main wide" disabled={busy}>{NAME} 시작하기</button>
       </form>
