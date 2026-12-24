@@ -110,7 +110,7 @@ jobs:
           PURGE_AT: ${{ vars.PURGE_AT || '2027-01-08T00:00:00+09:00' }}
           BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD || '50' }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
-          OPERATOR_NAME: ${{ vars.OPERATOR_NAME || '부기택시 운영팀' }}
+          OPERATOR_NAME: ${{ vars.OPERATOR_NAME || '이어부기 운영팀' }}
           OPERATOR_CONTACT: ${{ vars.OPERATOR_CONTACT || '추후 공지' }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_MODE: ${{ inputs.mode }}

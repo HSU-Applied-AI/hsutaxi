@@ -1,4 +1,4 @@
-# 부기택시 인프라 (Terraform + Ansible)
+# 이어부기 인프라 (Terraform + Ansible)
 
 AWS 네이티브 서버리스 구성(서울 리전 `ap-northeast-2`, CloudFront ACM만 `us-east-1`). **문법·로컬 검증만 수행했고 실제 AWS 배포(`apply`)는 아직 하지 않았습니다.**
 

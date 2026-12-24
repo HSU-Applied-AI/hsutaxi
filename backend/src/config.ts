@@ -12,7 +12,7 @@ export const config = {
   /** 받을 계좌 암호화 전용 키. SESSION_SECRET과 분리해 관리한다. */
   payEncKey: env('PAY_ENC_KEY'),
   admins: env('ADMIN_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
-  serviceName: env('SERVICE_NAME', '부기택시'),
+  serviceName: env('SERVICE_NAME', '이어부기'),
   /** 알림 메일. 둘 다 있어야 보낸다. */
   mailFrom: env('MAIL_FROM'),
   siteUrl: env('SITE_URL'),

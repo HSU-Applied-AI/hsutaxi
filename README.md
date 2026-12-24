@@ -1,11 +1,11 @@
-# 부기택시
+# 이어부기
 
 총회에 오가는 택시비가 필요한 재학생과 도와줄 선배를 잇는 서비스.  
 라이브 주소: **https://hsutaxi.site**
 
 ## 전체 인프라 아키텍처
 
-![부기택시 전체 인프라 아키텍처](docs/images/infra-architecture.png)
+![이어부기 전체 인프라 아키텍처](docs/images/infra-architecture.png)
 
 상세 구성 설명과 운영 체크리스트는 [docs/인프라-아키텍처.md](docs/인프라-아키텍처.md)에 있다.
 
