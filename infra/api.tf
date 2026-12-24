@@ -23,7 +23,7 @@ data "aws_iam_policy_document" "assume" {
 data "aws_iam_policy_document" "api" {
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:Query"]
-    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/list", "${aws_dynamodb_table.main.arn}/index/listed"]
+    resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/listed"]
   }
   statement {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]

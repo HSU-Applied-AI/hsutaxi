@@ -17,13 +17,7 @@ resource "aws_dynamodb_table" "main" {
     name = "listAt"
     type = "S"
   }
-  global_secondary_index {
-    name            = "list"
-    hash_key        = "listKey"
-    range_key       = "listAt"
-    projection_type = "ALL"
-  }
-  # list를 대신할 색인. 화면 목록에 필요한 칸만 복사한다. 칸은 backend/src/db.ts의 LISTED와 같아야 한다.
+  # 화면 목록에 필요한 칸만 복사한다. 칸은 backend/src/db.ts의 LISTED와 같아야 한다.
   global_secondary_index {
     name            = "listed"
     hash_key        = "listKey"
