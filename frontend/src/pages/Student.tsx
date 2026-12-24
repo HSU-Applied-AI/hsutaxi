@@ -179,7 +179,7 @@ function Receipt({ r }: { r: Req }) {
         <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>선택</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
         <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
       </div>
-      <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="[\d\s\-]{8,24}" title="숫자 8~16자리" defaultValue={r.account} autoComplete="off" /></Field>
+      <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="(?:[\s\-]*\d){8,16}[\s\-]*" defaultValue={r.account} autoComplete="off" onInput={(e) => e.currentTarget.setCustomValidity('')} onInvalid={(e) => { if (!e.currentTarget.validity.valueMissing) e.currentTarget.setCustomValidity('계좌번호는 숫자 8~16자리로 적어 주세요') }} /></Field>
       <button className="main wide" disabled={busy}>{busy ? '올리는 중…' : '올리기'}</button>
     </form>
   )
