@@ -1,0 +1,23 @@
+# 공통 기본값 (비민감 설정만 둔다).
+# 실제 운영 값은 infra/prod.tfvars 와 infra/ansible/group_vars/prod.yml (gitignore 대상)에서 주입한다.
+project_root: "{{ (playbook_dir + '/../../..') | realpath }}"
+infra_dir: "{{ project_root }}/infra"
+backend_dir: "{{ project_root }}/backend"
+frontend_dir: "{{ project_root }}/frontend"
+
+tfvars_file: "prod.tfvars"
+tf_apply: false
+deploy_frontend: true
+run_verify: true
+skip_aws_check: false
+skip_backend_tests: false
+
+# Node 24+가 비표준 경로(nvm 등)에 있으면 지정한다. 예: /home/ubuntu/.nvm/versions/node/v24.0.0/bin
+node_bin_dir: ""
+
+# 프론트엔드 빌드에 들어갈 공개 운영자 표기(prod.yml 또는 -e 로 주입)
+operator_name: ""
+operator_contact: ""
+
+# destroy.yml 안전장치(반드시 -e confirm_destroy=YES 를 직접 넘겨야 실행된다)
+confirm_destroy: "NO"

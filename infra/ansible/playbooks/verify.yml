@@ -1,0 +1,8 @@
+---
+- name: 한성멋선 배포 후 HTTPS·보안 헤더·API 스모크 검증
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../group_vars/all.yml
+  roles:
+    - verify_deployment

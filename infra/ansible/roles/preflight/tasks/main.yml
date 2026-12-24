@@ -1,0 +1,130 @@
+---
+- name: Effective PATH 구성 (node_bin_dir 반영)
+  ansible.builtin.set_fact:
+    effective_path: "{{ (node_bin_dir + ':') if (node_bin_dir | length > 0) else '' }}{{ ansible_facts['env']['PATH'] | default(lookup('env', 'PATH')) }}"
+
+- name: 필수 CLI 도구 확인
+  ansible.builtin.command:
+    cmd: "which {{ item }}"
+  environment:
+    PATH: "{{ effective_path }}"
+  loop:
+    - terraform
+    - aws
+    - node
+    - npm
+    - python3
+  changed_when: false
+
+- name: Node.js 주 버전 확인 (24 이상 권장)
+  ansible.builtin.command:
+    cmd: node -p "process.versions.node"
+  environment:
+    PATH: "{{ effective_path }}"
+  register: node_ver
+  changed_when: false
+
+- name: Node.js 버전 안내
+  ansible.builtin.debug:
+    msg: "감지된 Node.js: v{{ node_ver.stdout | trim }} (backend/frontend 요구: >= 24; 다른 버전이면 -e node_bin_dir=... 지정)"
+
+- name: tfvars 파일 존재 확인
+  ansible.builtin.stat:
+    path: "{{ infra_dir }}/{{ tfvars_file }}"
+  register: tfvars_stat
+
+- name: tfvars 파일 누락 시 안내
+  ansible.builtin.fail:
+    msg: "{{ infra_dir }}/{{ tfvars_file }} 가 없습니다. infra/example.tfvars 를 복사해 값을 채워 주세요."
+  when: not tfvars_stat.stat.exists and not (skip_aws_check | bool)
+
+- name: tfvars 핵심 값 파싱 (profile, account_id, google_client_id, region)
+  ansible.builtin.command:
+    cmd: >-
+      python3 -c '
+      import json, re, sys
+      text = open(sys.argv[1], encoding="utf-8").read()
+      def get(k, d=""):
+          m = re.search(rf"^\s*{k}\s*=\s*\"([^\"]*)\"", text, re.M)
+          return m.group(1) if m else d
+      print(json.dumps({
+          "aws_profile": get("aws_profile"),
+          "aws_account_id": get("aws_account_id"),
+          "google_client_id": get("google_client_id"),
+          "region": get("region", "ap-northeast-2"),
+          "custom_domain": get("custom_domain", ""),
+      }))
+      ' "{{ infra_dir }}/{{ tfvars_file }}"
+  register: parsed_tfvars
+  changed_when: false
+  when: tfvars_stat.stat.exists
+
+- name: 파싱된 tfvars 팩트 저장
+  ansible.builtin.set_fact:
+    tf_cfg: "{{ parsed_tfvars.stdout | from_json }}"
+  when: tfvars_stat.stat.exists
+
+- name: default AWS 프로필 오배포 방지 경고 및 필수값 검증
+  ansible.builtin.assert:
+    that:
+      - tf_cfg.aws_profile | length > 0
+      - tf_cfg.aws_profile != 'default'
+      - tf_cfg.aws_account_id is regex('^[0-9]{12}$')
+      - tf_cfg.google_client_id | length > 0
+    fail_msg: >-
+      tfvars 필수값이 비었거나 aws_profile이 'default'입니다.
+      다른 프로젝트 계정에 오배포되지 않도록 명시적 개인 AWS 프로필을 지정하세요.
+  when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
+
+- name: AWS CLI 호출 계정 ID 교차 검증
+  ansible.builtin.command:
+    cmd: "aws --profile {{ tf_cfg.aws_profile }} sts get-caller-identity --query Account --output text"
+  register: caller_account
+  changed_when: false
+  no_log: true
+  when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
+
+- name: 호출 계정 ID 일치 검증
+  ansible.builtin.assert:
+    that:
+      - (caller_account.stdout | trim) == tf_cfg.aws_account_id
+    fail_msg: "AWS 프로필의 실제 계정 ID가 tfvars의 aws_account_id와 다릅니다. 배포를 중단합니다."
+  when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
+
+- name: Lambda 계정 동시 실행 한도 확인 (참고용)
+  ansible.builtin.command:
+    cmd: >-
+      aws --profile {{ tf_cfg.aws_profile }} --region {{ tf_cfg.region }}
+      lambda get-account-settings --query AccountLimit.ConcurrentExecutions --output text
+  register: lambda_concurrency
+  changed_when: false
+  failed_when: false
+  when: tfvars_stat.stat.exists and not (skip_aws_check | bool)
+
+- name: Lambda 동시 실행 한도 알림
+  ansible.builtin.debug:
+    msg: >-
+      서울 리전 Lambda 동시 실행 한도: {{ lambda_concurrency.stdout | trim }}
+      {{ '(낮습니다! 행사 전 Service Quotas 증설 신청 권장)' if (lambda_concurrency.stdout | trim | int(0) > 0 and lambda_concurrency.stdout | trim | int(0) <= 10) else '' }}
+  when:
+    - tfvars_stat.stat.exists
+    - not (skip_aws_check | bool)
+    - lambda_concurrency.rc == 0
+
+- name: Terraform 포맷 검사
+  ansible.builtin.command:
+    cmd: terraform fmt -check -recursive
+    chdir: "{{ infra_dir }}"
+  changed_when: false
+
+- name: Terraform 구문 검증 (backend=false)
+  ansible.builtin.command:
+    cmd: terraform validate
+    chdir: "{{ infra_dir }}"
+  register: tf_validate
+  changed_when: false
+  failed_when: false
+
+- name: Terraform init 필요 시 안내
+  ansible.builtin.debug:
+    msg: "terraform validate 사전 점검 결과(init 전이면 deploy 단계에서 init 후 재검증): rc={{ tf_validate.rc }}"
