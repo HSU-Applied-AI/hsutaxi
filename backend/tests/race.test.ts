@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach, mock } from 'node:test'
 import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { as, joinAs, op, poke, resetTable, window } from './setup.ts'
+import { agreed, as, joinAs, op, poke, resetTable, window } from './setup.ts'
 const { db, get, list } = await import('../src/db.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
@@ -59,7 +59,7 @@ test('들어가는 순간 방이 닫히면 다 찼다고 하지 않고 없어졌
 test('같은 버튼을 두 번 눌러도 한 번 누른 것과 같다', async () => {
   const [s, z] = await students(2), [a, b] = await alumni(2)
   const twice = async (me: Me, route: string, body?: object) => assert.deepEqual([...(await Promise.all([me(route, body), me(route, body)])), await me(route, body)], [null, null, null], route)
-  await twice(as('n1'), 'POST /api/profile', { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' })
+  await twice(as('n1'), 'POST /api/profile', { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1', agreed })
   const gone = await request(s!); await twice(s!, `POST /api/requests/${gone}/cancel`)
   const id = await request(s!)
   await twice(a!, `POST /api/requests/${id}/claim`); await twice(a!, `POST /api/requests/${id}/release`); await twice(a!, `POST /api/requests/${id}/claim`)

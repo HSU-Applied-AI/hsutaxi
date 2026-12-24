@@ -3,6 +3,8 @@ const env = (k: string, fallback = '') => process.env[k] ?? fallback
 
 export const config = {
   schoolDomain: env('SCHOOL_DOMAIN', 'hansung.ac.kr'),
+  /** 후원자가 학교 이름에 이렇게 적으면 우리 학교로 본다. */
+  schoolNames: env('SCHOOL_NAMES', '한성대,한성대학교').split(','),
   table: env('TABLE_NAME', 'motsun'),
   bucket: env('RECEIPT_BUCKET'),
   googleClientId: env('GOOGLE_CLIENT_ID'),

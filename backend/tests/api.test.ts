@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
 import { SignJWT, generateKeyPair } from 'jose'
-import { as, joinAs, op, poke, resetTable, window } from './setup.ts'
+import { agreed, as, joinAs, op, poke, resetTable, window } from './setup.ts'
 const { get } = await import('../src/db.ts')
 const { verifyGoogle } = await import('../src/auth.ts')
 
@@ -52,7 +52,7 @@ test('구글 신분증: 학교 소속 값이 있어야 재학생, 위조·만료
 })
 
 test('선배의 학번은 맡은 후배에게만 보이고, 연결이 끊기면 사라진다', async () => {
-  const p = { role: 'alumni', name: '홍길동', studentNo: '2171234', consent: 'v1' }
+  const p = { role: 'alumni', name: '홍길동', studentNo: '2171234', consent: 'v1', agreed }
   assert.equal(await as('a9')('POST /api/profile', p), 'BAD_INPUT') // 선배는 두 자리만
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni', false), z = await joinAs('s2', 'student')
   assert.equal((await a('GET /api/me')).profile.year, '18'); assert.equal((await s('GET /api/me')).profile.year, undefined)
@@ -66,7 +66,7 @@ test('선배의 학번은 맡은 후배에게만 보이고, 연결이 끊기면 
 })
 
 test('가입과 역할', async () => {
-  const p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' }
+  const p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1', agreed }
   assert.equal(await as('g', { school: false })('POST /api/profile', p), 'SCHOOL_ACCOUNT_REQUIRED')
   assert.equal(await as('g')('POST /api/requests', ask()), 'PROFILE_REQUIRED'); assert.equal(await as(null)('POST /api/requests', ask()), 'LOGIN_REQUIRED')
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')

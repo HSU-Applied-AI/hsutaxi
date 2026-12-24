@@ -5,7 +5,7 @@ import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 
 export type User = {
-  id: string; role: 'student' | 'alumni'; name: string; studentNo: string; dept?: string; email: string; school: boolean; consent: string
+  id: string; role: 'student' | 'alumni'; name: string; studentNo: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
   banned: boolean; createdAt: string; requestId?: string; rideId?: string; claims?: Set<string>; unsent: number; reports: number
 }
 export const userKey = (id: string) => ({ pk: `USER#${id}` })
@@ -17,15 +17,28 @@ export async function needUser(s: Session | null, role?: User['role']): Promise<
   return u
 }
 
+/** 동의는 종류마다 따로 받는다. 하나라도 빠지면 가입할 수 없다. */
+const MUST_AGREE = { student: ['terms', 'privacy', 'attend', 'share', 'age'], alumni: ['terms', 'privacy', 'share', 'age'] }
+
+/** 다른 학교 후원자가 적은 학교 이름. 후배에게 보이므로 연락처나 주소가 섞이지 않게 글자만 받는다. 비었거나 우리 학교면 undefined */
+function otherUniv(v: unknown): string | undefined {
+  if (v === undefined || v === null || v === '') return undefined
+  const name = text(v, 2, 20)
+  check(/^[가-힣A-Za-z ]+$/.test(name), 'BAD_INPUT')
+  return config.schoolNames.includes(name.replaceAll(' ', '')) ? undefined : name
+}
+
 export async function join(s: Session | null, b: Body) {
   check(s, 'LOGIN_REQUIRED')
   const role = oneOf(b.role, ['student', 'alumni'])
   check(role === 'alumni' || s.school, 'SCHOOL_ACCOUNT_REQUIRED')
-  // 선배는 입학 연도 두 자리(18학번이면 18)만 받는다. 맡은 후배에게 '18학번 선배 부기'로 보인다. 트랙제라 과는 묻지 않는다.
+  // 선배는 입학 연도 두 자리(18학번이면 18)만 받는다. 맡은 후배에게 '18학번 선배 부기'로 보인다. 트랙제라 과는 묻지 않는다. 다른 학교 사람도 후원할 수 있다.
   check(typeof b.studentNo === 'string' && (role === 'alumni' ? /^\d{2}$/ : /^\d{2,10}$/).test(b.studentNo), 'BAD_INPUT')
+  const agreed = MUST_AGREE[role], now = new Date().toISOString()
+  check(Array.isArray(b.agreed) && agreed.every((k) => (b.agreed as unknown[]).includes(k)), 'CONSENT_REQUIRED')
   const Item = {
     ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo: b.studentNo, dept: role === 'student' ? text(b.dept, 2, 30) : undefined, email: s.email, school: s.school,
-    consent: text(b.consent, 1, 30), banned: false, unsent: 0, reports: 0, createdAt: new Date().toISOString(), ttl: config.purgeAt,
+    univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
   }
   const old = await get<User>(Item.pk)
   if (old) return check(old.role === role && old.name === Item.name && old.studentNo === Item.studentNo, 'ALREADY_JOINED') // 두 번 누른 것
