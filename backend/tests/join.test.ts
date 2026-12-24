@@ -18,7 +18,7 @@ test('동의는 하나라도 빠지면 가입되지 않고, 무엇에 언제 동
 test('다른 학교 사람도 후원자로 가입해 돕고, 후배에게 학교 이름이 보인다', async () => {
   const a = as('a1', { school: false }), s = await joinAs('s1', 'student')
   assert.equal(await a('POST /api/profile', helper({ univ: ' 건국대학교 ' })), null); assert.equal((await a('GET /api/me')).profile.univ, '건국대학교')
-  const { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
+  const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
   assert.equal(await a(`POST /api/requests/${id}/claim`), null)
   let [r] = (await s('GET /api/me')).requests; assert.deepEqual([r.sponsorUniv, r.sponsorYear, r.sponsorSchool], ['건국대학교', '18', false])
   await a(`POST /api/requests/${id}/release`); [r] = (await s('GET /api/me')).requests; assert.equal(r.sponsorUniv, undefined)

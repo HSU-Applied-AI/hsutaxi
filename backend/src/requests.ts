@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { goneId } from './auth.ts'
-import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, REMATCH_HOURS, STARTS, config } from './config.ts'
+import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
@@ -13,7 +13,7 @@ import { userKey, type User } from './users.ts'
 /** open 기다림 → claimed 선배가 맡음 → receipt 영수증 올림 → sent 보냄 → done 입금 확인. 그만두면 cancelled */
 export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
-  studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; /** 택시 타는 곳 */ start: string; area: string; estimate: number; amount?: number
+  studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; way: 'home' | 'come'; /** 학교 쪽에서 타거나(home) 내리는(come) 곳 */ place: string; area: string; estimate: number; amount?: number
   photo?: string; bank?: string; account?: string; holder?: string; thanks?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
@@ -83,7 +83,7 @@ export async function create(u: User, b: Body) {
   const estimate = won(b.estimate, 1000, s.perPerson, 'OVER_LIMIT'), id = randomUUID(), createdAt = now()
   check(b.attending === true, 'BAD_INPUT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `REQ#${id}`, id, version: 1, status: 'open', studentId: u.id, start: oneOf(b.start, STARTS), area: text(b.area, 2, 20), estimate, createdAt, listKey: 'OPEN', listAt: createdAt, ttl: config.purgeAt }, ConditionExpression: 'attribute_not_exists(pk)' } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { pk: `REQ#${id}`, id, version: 1, status: 'open', studentId: u.id, way: oneOf(b.way, WAYS), place: oneOf(b.place, PLACES), area: text(b.area, 2, 20), estimate, createdAt, listKey: 'OPEN', listAt: createdAt, ttl: config.purgeAt }, ConditionExpression: 'attribute_not_exists(pk)' } }, 'CHANGED'],
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET requestId = :r', ConditionExpression: 'attribute_not_exists(requestId) AND attribute_not_exists(received) AND banned = :no', ExpressionAttributeValues: { ':r': id, ':no': false } } }, 'ALREADY_REQUESTED'],
   ])
   return { id }
@@ -107,7 +107,7 @@ export async function cancel(u: User, id: unknown) {
 
 export async function openList(u: User) {
   const rows = (await list<Request>('OPEN')).filter((r) => !r.refused?.has(goneId(u.id)))
-  return rows.map((r) => ({ id: r.id, start: r.start, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.createdAt }))
+  return rows.map((r) => ({ id: r.id, way: r.way, place: r.place, area: r.area, amount: cost(r), arrived: !!r.photo, createdAt: r.createdAt }))
 }
 
 export async function claim(u: User, id: unknown) {
@@ -250,7 +250,7 @@ export async function mine(u: User) {
   const rows = await myRows(u)
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
-    id: r.id, start: r.start, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
+    id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
     createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
     // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
     ...(u.banned || (r.studentId !== u.id && r.status !== 'receipt' && r.status !== 'sent') ? {} : { bank: r.bank, account: r.account, holder: r.holder }),

@@ -1,6 +1,7 @@
 import { api, clock, day, won, type OpenReq, type Req } from '../api'
-import { START_DONGS } from '../config'
+import { PLACE_DONGS } from '../config'
 import { AskButton, Empty, Field, Loading, MoneyInput, Notice, PhotoButton, ReportButton, digits, useApp, useGet, useRun } from '../ui'
+import { WAY, spot, type Way } from '../way'
 
 export function Alumni() {
   const { me, state: s } = useApp(), mine = me!.requests, p = me!.profile!
@@ -13,13 +14,13 @@ export function Alumni() {
       {!s.paused && !closed && <Offer />}
       <section>
         <h2>기다리는 후배 {data && <span className="count">{data.length}명</span>}</h2>
-        <p>맡으면 후배가 집에 도착해 영수증을 올린 뒤 계좌가 보여요. 그때 직접 보내면 됩니다.</p>
+        <p>맡으면 후배가 도착해 영수증을 올린 뒤 계좌가 보여요. 그때 직접 보내면 됩니다.</p>
         {s.paused && <Notice tone="warn">운영자가 잠시 멈춰 두었어요. 새로 맡을 수는 없지만, 이미 맡은 건은 그대로 진행해 주세요.</Notice>}
         {closed && <Notice>후원이 끝났어요. 고맙습니다.</Notice>}
         {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title="지금 기다리는 후배가 없어요">기다리지 않아도 돼요. 위에서 미리 올려 두면 새 요청과 저절로 이어져요.</Empty> : (
           <ul className="list">{data.map((r) => (
             <li key={r.id}>
-              <div><strong>{r.area}</strong><span className="hint">{r.start && <>{r.start}에서<br /></>}{r.arrived ? '집에 도착해서 영수증까지 올렸어요' : `${clock(r.createdAt)}에 올림`}</span></div>
+              <div><strong>{r.area}</strong><span className="hint">{WAY[r.way].name}<br />{spot(r)}<br />{r.arrived ? '도착해서 영수증까지 올렸어요' : `${clock(r.createdAt)}에 올림`}</span></div>
               <span className="won">{won(r.amount)}</span>
               <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed} title={`${r.area} 후배를 맡을까요?`} yes="맡을게요"
                 text={`${r.arrived ? '' : '최대 '}${won(r.amount)}을 후배 계좌로 직접 보내게 돼요. ${r.arrived ? '계좌가 바로 보여요.' : '실제 요금이 더 적으면 그만큼만 보내요.'} 후배에게는 ‘${p.year}학번 선배 부기’로 보여요.`}
@@ -57,7 +58,7 @@ function Offer() {
   )
 }
 
-const RETURN = ['탄 곳이나 시각이 안 보여요', '한성대 근처에서 탄 택시가 아니에요', '사진이 잘 안 보여요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '계좌로 보낼 수 없다고 나와요', '다른 이유가 있어요']
+const reasons = (w: Way) => [`${WAY[w].did} 곳이나 시각이 안 보여요`, `한성대 근처에서 ${WAY[w].did} 택시가 아니에요`, '사진이 잘 안 보여요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '계좌로 보낼 수 없다고 나와요', '다른 이유가 있어요']
 
 function Claimed({ r }: { r: Req }) {
   const { say, state: s } = useApp(), { busy, run } = useRun()
@@ -66,13 +67,13 @@ function Claimed({ r }: { r: Req }) {
   return (
     <li className="card">
       <div className="head"><strong>{r.area}</strong><span className="won">{won(r.amount ?? r.estimate)}</span></div>
-      {r.start && <p className="hint">{r.start}에서</p>}
-      {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 집에 가는 중이에요. 영수증을 올리면 계좌가 보여요.'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 저절로 풀려요.</p><div className="row">{release}</div></>}
+      <p className="hint">{WAY[r.way].name} · {spot(r)}</p>
+      {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : `후배가 ${WAY[r.way].end}에 도착해 영수증을 올리면 계좌가 보여요.`}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 저절로 풀려요.</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>
           <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
           <p>영수증을 확인하고 은행 앱에서 {won(r.amount!)}을 보낸 다음 ‘보냈어요’를 눌러 주세요.</p>
-          <ul className="checks"><li>{r.start ? `${r.start}에서 탔다고 했어요. ` : ''}영수증의 탄 곳이 한성대 근처({START_DONGS})인지 봐 주세요.</li><li>후배 통장에 내 이름이 찍힐 수 있어요. 알리고 싶지 않으면 은행 앱에서 ‘받는 분 통장 표시’를 바꿔 주세요.</li></ul>
+          <ul className="checks"><li>{r.place}에서 {WAY[r.way].rode} 했어요. 영수증의 {WAY[r.way].did} 곳이 한성대 근처({PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요.</li><li>후배 통장에 내 이름이 찍힐 수 있어요. 알리고 싶지 않으면 은행 앱에서 ‘받는 분 통장 표시’를 바꿔 주세요.</li></ul>
           <div className="row">
             <AskButton label="보냈어요" kind="main" disabled={busy} title="정말 보냈나요?" text={`${r.holder} 님에게 ${won(r.amount!)}을 보낸 뒤에 눌러 주세요. 누르면 되돌릴 수 없어요.`} yes="보냈어요" onYes={() => void run(() => api('POST', `/requests/${r.id}/sent`), '후배에게 알렸어요.')} />
             <button type="button" className="ghost" onClick={() => void copy()}>계좌 복사</button>
@@ -80,7 +81,7 @@ function Claimed({ r }: { r: Req }) {
           </div>
           <div className="row">
             <AskButton label="영수증 돌려보내기" kind="quiet" disabled={busy} title="왜 돌려보내나요?" text="후배가 이유를 보고 고쳐서 다시 올려요. 이미 돈을 보냈다면 누르지 마세요." yes="돌려보내기" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/return`, { reason: [f.reason, String(f.memo).trim()].filter(Boolean).join(' · ') }), '후배에게 알렸어요.')}>
-              <Field label="이유"><select name="reason">{RETURN.map((x) => <option key={x}>{x}</option>)}</select></Field>
+              <Field label="이유"><select name="reason">{reasons(r.way).map((x) => <option key={x}>{x}</option>)}</select></Field>
               <Field label="덧붙일 말 (안 적어도 돼요)"><input name="memo" maxLength={60} autoComplete="off" /></Field>
             </AskButton>
             {release}<ReportButton target="request" id={r.id} /></div>

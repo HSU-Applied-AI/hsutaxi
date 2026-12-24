@@ -1,4 +1,5 @@
 import { won, type Me, type Req } from './api'
+import { WAY } from './way'
 
 export type Note = { at: string; title: string; text: string; to: string }
 
@@ -17,7 +18,7 @@ export function notes(me: Me): Note[] {
       [r.reopenedAt, '선배와의 연결이 풀렸어요', '요청은 그대로 두고 다른 선배를 찾고 있어요.'],
     ]
     : [
-      [r.claimedAt, '후배와 이어졌어요', `${r.area} 후배가 집에 도착하면 영수증을 올려요.`],
+      [r.claimedAt, '후배와 이어졌어요', `${r.area} 후배가 ${WAY[r.way].end}에 도착하면 영수증을 올려요.`],
       [r.receiptAt, '보낼 차례예요', `${r.area} 후배가 영수증을 올렸어요. ${won(r.amount ?? r.estimate)}이에요.`],
       [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와주셔서 고맙습니다.'],
     ])
@@ -29,7 +30,7 @@ export function todo(me: Me): Omit<Note, 'at'> | undefined {
   const student = me?.profile?.role === 'student'
   for (const r of me?.requests ?? []) {
     if (student && r.status === 'sent') return { title: '통장을 확인해 주세요', text: `선배가 ${won(r.amount!)}을 보냈다고 했어요`, to: '/request' }
-    if (student && r.status === 'claimed') return { title: r.returned ? '영수증을 다시 올려 주세요' : '집에 도착하면 영수증을 올려 주세요', text: r.returned ?? `${sponsorName(r)}가 기다리고 있어요`, to: '/request' }
+    if (student && r.status === 'claimed') return { title: r.returned ? '영수증을 다시 올려 주세요' : `${WAY[r.way].end}에 도착하면 영수증을 올려 주세요`, text: r.returned ?? `${sponsorName(r)}가 기다리고 있어요`, to: '/request' }
     if (!student && r.status === 'receipt') return { title: '후배에게 보낼 차례예요', text: `${r.area} · ${won(r.amount!)}`, to: '/help' }
   }
 }

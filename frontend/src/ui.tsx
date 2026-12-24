@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, clock, type Me, type State } from './api'
-import { STARTS } from './config'
+import { PLACES } from './config'
+import { WAY, type Way } from './way'
 
 type App = { state: State; me: Me; tick: number; reload: () => Promise<void>; say: (text: string, bad?: boolean) => void }
 export const AppContext = createContext<App | null>(null)
@@ -65,7 +66,13 @@ export function MoneyInput({ name, value, max }: { name: string; value?: number;
 }
 
 /** 한성대 근처에서만 고른다. */
-export const StartSelect = () => <select name="start" required defaultValue=""><option value="" disabled>고르기</option>{STARTS.map((s) => <option key={s}>{s}</option>)}</select>
+export const PlaceSelect = () => <select name="place" required defaultValue=""><option value="" disabled>고르기</option>{PLACES.map((s) => <option key={s}>{s}</option>)}</select>
+/** 오는 길과 가는 길을 바꾼다. */
+export const WaySwitch = ({ way, onPick }: { way: Way; onPick: (w: Way) => void }) => (
+  <div className="seg" role="radiogroup" aria-label="어느 길인가요?">
+    {(['come', 'home'] as const).map((w) => <label key={w}><input type="radio" name="way" value={w} checked={way === w} onChange={() => onPick(w)} />{WAY[w].name}</label>)}
+  </div>
+)
 
 export function Notice({ tone = 'plain', title, children }: { tone?: 'plain' | 'warn'; title?: string; children: ReactNode }) {
   return <div className={`notice ${tone}`}>{title && <strong>{title}</strong>}<div>{children}</div></div>

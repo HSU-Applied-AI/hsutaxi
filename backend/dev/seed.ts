@@ -1,5 +1,5 @@
 import type { Session } from '../src/auth.ts'
-import { STARTS } from '../src/config.ts'
+import { PLACES } from '../src/config.ts'
 import * as requests from '../src/requests.ts'
 import * as rides from '../src/rides.ts'
 import { saveSettings } from '../src/settings.ts'
@@ -20,7 +20,7 @@ export async function seed(st: Storage, photos: Map<string, Buffer>) {
   const areas: [string, number][] = [['노원구 상계동', 17000], ['강서구 화곡동', 29000], ['의정부시 호원동', 26000], ['은평구 불광동', 16000], ['중랑구 면목동', 13000], ['고양시 화정동', 30000], ['관악구 신림동', 22000]]
   for (const [i, [area, estimate]] of areas.entries()) {
     const u = await add(s(`s${i}`), 'student', `학생${i}`)
-    const { id } = await requests.create(u, { start: STARTS[i % 4], area, estimate, attending: true })
+    const { id } = await requests.create(u, { way: i % 3 ? 'home' : 'come', place: PLACES[i % 4], area, estimate, attending: true })
     if (i < 5) continue
     await requests.claim(helper, id)
     photos.set(`receipts/${id}.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
@@ -28,7 +28,7 @@ export async function seed(st: Storage, photos: Map<string, Buffer>) {
     await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' })
   }
   const chat = 'https://open.kakao.com/o/example'
-  const r = await rides.create(await needUser(s('s0')), { area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: hours(1.5), who: 'any', chat, fare: 24000 })
+  const r = await rides.create(await needUser(s('s0')), { way: 'home', area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: hours(1.5), who: 'any', chat, fare: 24000 })
   await rides.join(await needUser(s('s1')), r.id); await rides.join(await needUser(s('s2')), r.id)
-  await rides.create(await needUser(s('s3')), { area: '은평·고양 방면', meet: '한성대입구역 2번 출구', departAt: hours(2), who: 'women', chat, fare: 31000 })
+  await rides.create(await needUser(s('s3')), { way: 'home', area: '은평·고양 방면', meet: '한성대입구역 2번 출구', departAt: hours(2), who: 'women', chat, fare: 31000 })
 }

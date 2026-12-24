@@ -1,5 +1,5 @@
 /** 시연 모드: 서버 없이 화면을 눌러 볼 수 있게 가상 인물과 데이터로 답한다. 새로고침하면 처음으로 돌아간다. */
-import { STARTS } from './config'
+import { PLACES } from './config'
 import { ApiError, type Me, type Report, type Ride, type Req, type Role, type State } from './api'
 
 type Row = Req & { student: string; sponsor?: string }
@@ -16,16 +16,17 @@ const settings = { openAt: at(-3), closeAt: at(12), proofCloseAt: at(60), paused
 const people: Record<string, Person> = { student: { role: 'student', name: '김낙산', dept: '컴퓨터공학부', banned: false, mail: true }, alumni: { role: 'alumni', name: '이성곽', year: '18', banned: false, mail: true } }
 let offers: Offer[] = []
 const photos = new Map<string, string>()
-const row = (area: string, estimate: number, h: number, more: Partial<Row> = {}): Row => ({ id: uid(), student: uid(), start: STARTS[n % 4], area, estimate, status: 'open', hasPhoto: false, createdAt: at(h), canRematch: false, ...more })
+const row = (area: string, estimate: number, h: number, more: Partial<Row> = {}): Row => ({ id: uid(), student: uid(), way: n % 6 < 4 ? 'home' : 'come', place: PLACES[n % 4]!, area, estimate, status: 'open', hasPhoto: false, createdAt: at(h), canRematch: false, ...more })
 let rows: Row[] = [
   row('노원구 상계동', 17000, -2.4), row('강서구 화곡동', 29000, -2.1), row('의정부시 호원동', 26000, -1.6), row('은평구 불광동', 16000, -1.1), row('중랑구 면목동', 13000, -0.4),
   row('고양시 화정동', 30000, -2.8, { status: 'done', amount: 28800, sponsor: 'x' }), row('관악구 신림동', 22000, -2.7, { status: 'done', amount: 20900, sponsor: 'x' }),
 ]
 const chat = 'https://open.kakao.com/o/example'
 let rooms: Room[] = [
-  { id: uid(), hostId: 'a', area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: at(1.5), who: 'any', chat, fare: 24000, members: ['a', 'b', 'c'] },
-  { id: uid(), hostId: 'd', area: '은평·고양 방면', meet: '한성대입구역 2번 출구', departAt: at(2), who: 'women', chat, fare: 31000, members: ['d'] },
-  { id: uid(), hostId: 'e', area: '강서·양천 방면', meet: '창신역 4번 출구', departAt: at(2.5), who: 'any', chat, members: ['e', 'f'] },
+  { id: uid(), hostId: 'a', way: 'home', area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: at(1.5), who: 'any', chat, fare: 24000, members: ['a', 'b', 'c'] },
+  { id: uid(), hostId: 'd', way: 'home', area: '은평·고양 방면', meet: '한성대입구역 2번 출구', departAt: at(2), who: 'women', chat, fare: 31000, members: ['d'] },
+  { id: uid(), hostId: 'e', way: 'home', area: '강서·양천 방면', meet: '창신역 4번 출구', departAt: at(2.5), who: 'any', chat, members: ['e', 'f'] },
+  { id: uid(), hostId: 'g', way: 'come', area: '노원·도봉 방면', meet: '노원역 3번 출구', departAt: at(1), who: 'any', chat, fare: 23000, members: ['g', 'h'] },
 ]
 let reports: Report[] = [{ id: uid(), target: 'request', targetId: rows[3]!.id, reason: '같은 사람이 다른 이름으로 또 올린 것 같아요.', createdAt: at(-0.5), area: '은평구 불광동', hasPhoto: false, against: 'student' }]
 
@@ -73,10 +74,10 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       need(b.max >= 1000 && b.max <= settings.perPerson, 'OVER_LIMIT'); need(unsent(who) < 3, 'TOO_MANY_CLAIMS')
       offers = [...offers.filter((x) => x.who !== who), { who, max: b.max, left: b.count }]; pair(); return null
     case 'POST /offer/:id': offers = offers.filter((x) => x.who !== who); return null
-    case 'GET /requests': return rows.filter((x) => x.status === 'open').map((x) => ({ id: x.id, start: x.start, area: x.area, amount: cost(x), arrived: x.hasPhoto, createdAt: x.createdAt }))
+    case 'GET /requests': return rows.filter((x) => x.status === 'open').map((x) => ({ id: x.id, way: x.way, place: x.place, area: x.area, amount: cost(x), arrived: x.hasPhoto, createdAt: x.createdAt }))
     case 'POST /requests':
       need(!settings.paused, 'PAUSED'); need(b.estimate >= 1000 && b.estimate <= settings.perPerson, 'OVER_LIMIT'); need(!rows.some((x) => x.student === who), 'ALREADY_REQUESTED')
-      need(STARTS.includes(b.start), 'BAD_INPUT'); rows.push(row(b.area, b.estimate, 0, { student: who, start: b.start })); pair(); return null
+      need(PLACES.includes(b.place), 'BAD_INPUT'); rows.push(row(b.area, b.estimate, 0, { student: who, way: b.way, place: b.place })); pair(); return null
     case 'POST /requests/:id/cancel': rows = rows.filter((x) => x !== r); return null
     case 'POST /requests/:id/claim':
       need(r?.status === 'open', 'ALREADY_TAKEN'); need(unsent(who) < 3, 'TOO_MANY_CLAIMS')
@@ -93,7 +94,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined }))
     case 'POST /rides':
       need(/^https:\/\/open\.kakao\.com\//.test(b.chat), 'BAD_CHAT'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); need(b.departAt > at(0) && b.departAt < settings.closeAt, 'BAD_TIME')
-      rooms.push({ id: uid(), hostId: who, area: b.area, meet: b.meet, departAt: b.departAt, who: b.who, chat: b.chat, fare: b.fare, members: [who] }); return null
+      rooms.push({ id: uid(), hostId: who, way: b.way, area: b.area, meet: b.meet, departAt: b.departAt, who: b.who, chat: b.chat, fare: b.fare, members: [who] }); return null
     case 'POST /rides/:id/join': need(room, 'RIDE_GONE'); need(room.members.length < 4, 'RIDE_FULL'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); room.members.push(who); return null
     case 'POST /rides/:id/leave':
       if (room) room.members = room.members.filter((m) => m !== who)

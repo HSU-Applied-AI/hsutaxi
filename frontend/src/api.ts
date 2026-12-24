@@ -1,17 +1,18 @@
 import { DEMO } from './config'
+import type { Way } from './way'
 
 export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
 export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number }
 export type Req = {
-  id: string; /** 택시 타는 곳 */ start?: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
+  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각, 연결이 풀려 다시 찾기 시작한 시각 */
   returned?: string; returnedAt?: string; reopenedAt?: string
 }
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
-export type OpenReq = { id: string; start?: string; area: string; amount: number; arrived: boolean; createdAt: string }
-export type Ride = { id: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
+export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
+export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; against: 'student' | 'sponsor' | 'host' }
 export type Admin = State & { used: number; reports: Report[] }
 

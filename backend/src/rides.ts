@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { RIDE_SEATS, STARTS, config } from './config.ts'
+import { PLACES, RIDE_SEATS, WAYS, config } from './config.ts'
 import { TableName, get, list as query, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, time, won, type Body } from './input.ts'
 import { needOpen, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
-export type Ride = { pk: string; id: string; hostId: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; chat: string; fare?: number; members: Set<string>; people: number }
+export type Ride = { pk: string; id: string; hostId: string; way: 'home' | 'come'; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; chat: string; fare?: number; members: Set<string>; people: number }
 const GONE = 30 * 60e3
 const gone = (r: Ride) => Date.parse(r.departAt) < Date.now() - GONE
 
@@ -24,7 +24,7 @@ export async function list(u: User) {
   const rows = await query<Ride>('RIDE', new Date(Date.now() - GONE).toISOString())
   return rows.map((r) => {
     const joined = r.members.has(u.id)
-    return { id: r.id, area: r.area, meet: r.meet, departAt: r.departAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: joined ? r.chat : undefined, fare: r.fare }
+    return { id: r.id, way: r.way, area: r.area, meet: r.meet, departAt: r.departAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: joined ? r.chat : undefined, fare: r.fare }
   })
 }
 
@@ -32,11 +32,12 @@ export async function create(u: User, b: Body) {
   const s = await settings(); needOpen(s)
   const departAt = time(b.departAt), id = randomUUID()
   check(Date.parse(departAt) > Date.now() && departAt <= s.closeAt, 'BAD_TIME')
-  const meet = text(b.meet, 2, 30)
-  check(STARTS.some((s) => meet === s || meet.startsWith(s + ' ')), 'BAD_INPUT')
+  const way = oneOf(b.way, WAYS), meet = text(b.meet, 2, 30)
+  // 집으로 가는 방은 학교 근처에서만 모인다. 학교로 오는 방은 각자 동네에서 모이므로 묶지 않는다.
+  check(way === 'come' || PLACES.some((p) => meet === p || meet.startsWith(p + ' ')), 'BAD_INPUT')
   check(typeof b.chat === 'string' && b.chat.length < 200 && /^https:\/\/open\.kakao\.com\/[\w/?=&-]+$/.test(b.chat), 'BAD_CHAT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, area: text(b.area, 2, 20), meet, departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, way, area: text(b.area, 2, 20), meet, departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
     await seat(u, id),
   ])
   return { id }
