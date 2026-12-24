@@ -5,12 +5,13 @@ import { WAY } from '../way'
 
 export function Alumni() {
   const { me, state: s } = useApp(), mine = me!.requests
+  const active = mine.filter((r) => r.status !== 'done'), finished = mine.filter((r) => r.status === 'done')
   const { data, error } = useGet<OpenReq[]>('/requests'), { busy, run } = useRun()
   const closed = s.now > s.proofCloseAt
   return (
     <>
       <h1>후배 돕기</h1>
-      {mine.length > 0 && <section><h2>내가 맡은 후배</h2><ul className="cards">{mine.map((r) => <Claimed key={r.id} r={r} />)}</ul></section>}
+      {active.length > 0 && <section><h2>내가 맡은 후배</h2><ul className="cards">{active.map((r) => <Claimed key={r.id} r={r} />)}</ul></section>}
       {!s.paused && !closed && <Offer />}
       <section>
         <h2>기다리는 후배 {data && <span className="count">{data.length}명</span>}</h2>
@@ -29,6 +30,14 @@ export function Alumni() {
           ))}</ul>
         )}
       </section>
+      {finished.length > 0 && (
+        <section>
+          <details>
+            <summary><strong>완료한 후원 {finished.length}건</strong></summary>
+            <ul className="cards">{finished.map((r) => <Claimed key={r.id} r={r} />)}</ul>
+          </details>
+        </section>
+      )}
     </>
   )
 }

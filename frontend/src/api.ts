@@ -19,7 +19,7 @@ export type Me = { email: string; school: boolean; admin: boolean; profile: { ro
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' }
-export type Admin = State & { used: number; reports: Report[] }
+export type Admin = State & { used: number; rev: number; reports: Report[] }
 
 const MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입해 주세요', BANNED: '이용이 제한된 계정이에요. 운영자에게 문의해 주세요.',

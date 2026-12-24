@@ -105,7 +105,7 @@ export function Join({ want }: { want?: Role }) {
           <label><input type="radio" name="role" checked={role === 'alumni'} onChange={() => pick('alumni')} /><span><strong>선배</strong>원할 때 후배 돕기</span></label>
         </fieldset>
         <p className="hint">가입한 뒤에는 바꿀 수 없어요</p>
-        {!school && <Notice title="재학생인가요?"><p>@{SCHOOL_DOMAIN} 계정으로 다시 로그인해 주세요</p>{change('ghost')}</Notice>}
+        {!school && !outside && <Notice title="재학생인가요?"><p>@{SCHOOL_DOMAIN} 계정으로 다시 로그인해 주세요</p>{change('ghost')}</Notice>}
         <Field label="이름"><input name="name" required minLength={2} maxLength={20} autoComplete="name" /></Field>
         {role === 'student' ? (
           <>

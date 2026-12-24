@@ -7,14 +7,14 @@ export function Admin() {
   const { data: d, error } = useGet<Data>('/admin'), { busy, run } = useRun()
   if (!d) return <Loading error={error} />
   const save = (f: Record<string, FormDataEntryValue>, paused: boolean) => api('PUT', '/admin/settings', {
-    openAt: fromKst(String(f.openAt)), closeAt: fromKst(String(f.closeAt)), proofCloseAt: fromKst(String(f.proofCloseAt)), perPerson: digits(f.perPerson), totalCap: digits(f.totalCap), paused,
+    openAt: fromKst(String(f.openAt)), closeAt: fromKst(String(f.closeAt)), proofCloseAt: fromKst(String(f.proofCloseAt)), perPerson: digits(f.perPerson), totalCap: digits(f.totalCap), paused, rev: d.rev,
   })
   const { openAt, closeAt, proofCloseAt, perPerson, totalCap, paused } = d
   return (
     <>
       <div className="head"><h1>운영</h1>
         <AskButton label={paused ? '다시 열기' : '모두 멈추기'} kind={paused ? 'main' : 'danger'} disabled={busy} title={paused ? '다시 열까요?' : '새 요청과 연결을 멈출까요?'} text={paused ? undefined : '연결된 건은 그대로 진행돼요'} yes={paused ? '열기' : '멈추기'}
-          onYes={() => void run(() => api('PUT', '/admin/settings', { openAt, closeAt, proofCloseAt, perPerson, totalCap, paused: !paused }), paused ? '다시 열었어요' : '멈췄어요')} />
+          onYes={() => void run(() => api('PUT', '/admin/settings', { paused: !paused, rev: d.rev }), paused ? '다시 열었어요' : '멈췄어요')} />
       </div>
       <dl className="stats">
         <div><dt>기다리는 후배</dt><dd>{d.waiting}명</dd></div>

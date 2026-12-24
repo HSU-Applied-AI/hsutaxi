@@ -62,7 +62,7 @@ function Mine({ r }: { r: Req }) {
           <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>{r.reopenedAt ? '다른 선배를 찾고 있어요' : '선배를 찾고 있어요'}</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요' : come ? '연결이 안 될 수도 있어요' : '연결이 안 될 수도 있어요. 막차가 있다면 먼저 타세요.'}</p>
-          {!r.hasPhoto && cancel}
+          {r.hasPhoto ? <p className="hint">영수증을 올린 뒤에는 취소할 수 없어요</p> : cancel}
         </section>
       )}
       {r.status === 'claimed' && (

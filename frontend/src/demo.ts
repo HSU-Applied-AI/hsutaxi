@@ -106,7 +106,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
     case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, against: b.target === 'ride' ? 'host' : who === 'student' ? 'sponsor' : 'student' }); return null
-    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), reports: [...reports] }
+    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports] }
     case 'PUT /admin/:id': Object.assign(settings, b); return null
     case 'POST /admin/:id/' + act: { const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
   }

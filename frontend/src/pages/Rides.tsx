@@ -12,7 +12,7 @@ const nextTime = (hm: string, now: string) => {
 
 export function Rides() {
   const { state: s } = useApp(), { data, error } = useGet<Ride[]>('/rides'), { busy, run } = useRun()
-  const [making, setMaking] = useState(false), [q, setQ] = useState(''), [picked, setPicked] = useState<Way>()
+  const [making, setMaking] = useState(false), [q, setQ] = useState(''), [picked, setPicked] = useState<Way>(), [time, setTime] = useState('')
   const open = !s.paused && s.now >= s.openAt && s.now <= s.closeAt, mine = data?.find((r) => r.joined), way = picked ?? mine?.way ?? 'home', come = way === 'come', here = data?.filter((r) => r.joined || r.way === way)
   const words = q.trim().split(/\s+/), shown = here?.filter((r) => r.joined || words.every((w) => `${r.area} ${r.meet}`.includes(w)))
   return (
@@ -30,7 +30,7 @@ export function Rides() {
             : <Field label="만날 곳"><PlaceSelect /></Field>}
           <div className={come ? undefined : 'pair'}>
             {!come && <Field label="자세한 위치"><input name="spot" maxLength={14} placeholder="예: 2번 출구" autoComplete="off" /></Field>}
-            <Field label="출발 시각"><input name="time" type="time" required /></Field>
+            <Field label="출발 시각" hint={time ? `예정: ${day(nextTime(time, s.now))}` : '지난 시각은 다음 날로 잡혀요'}><input name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} /></Field>
           </div>
           <Field label="예상 요금" hint="택시 앱에 나온 전체 요금을 적어 주세요"><MoneyInput name="fare" /></Field>
           <Field label="같이 탈 사람"><select name="who" defaultValue="any">{Object.entries(WHO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
