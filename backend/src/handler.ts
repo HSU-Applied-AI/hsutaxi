@@ -38,6 +38,7 @@ const routes: Record<string, Route> = {
   'POST /api/requests/:id/confirm': async (c) => requests.confirm(await student(c), c.id, c.b),
   'POST /api/requests/:id/claim': async (c) => requests.claim(await alumni(c), c.id),
   'POST /api/requests/:id/release': async (c) => requests.release(await alumni(c), c.id),
+  'POST /api/requests/:id/return': async (c) => requests.returnReceipt(await alumni(c), c.id, c.b),
   'POST /api/requests/:id/sent': async (c) => requests.markSent(await alumni(c), c.id),
   'GET /api/requests/:id/photo': async (c) => requests.photo(isAdmin(c.s) ? null : await needUser(c.s), isAdmin(c.s), c.id, c.st),
 

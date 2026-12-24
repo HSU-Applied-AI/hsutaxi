@@ -12,11 +12,15 @@ export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
   studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; area: string; estimate: number; amount?: number
   photo?: string; bank?: string; account?: string; holder?: string; thanks?: string
+  /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
+  returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
+/** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 const cost = (r: Request) => r.amount ?? r.estimate
@@ -41,13 +45,14 @@ function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Parameters
     UpdateExpression: `SET ${put.join(', ')}${drop.length ? ` REMOVE ${drop.join(', ')}` : ''}`,
   } }, code]
 }
-function money(m: Money, guard?: { room: number; cap: number }): Parameters<typeof tx>[0][number] {
+/** guard를 주면 그 한도 안일 때만 바꾼다. open이면 운영자가 멈추지 않았을 때만 */
+function money(m: Money, guard?: { room: number; cap: number; open: boolean }): Parameters<typeof tx>[0][number] {
   const e = Object.entries(m)
   return [{ Update: {
     TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'ADD ' + e.map(([k]) => `#${k} :${k}`).join(', '),
     ExpressionAttributeNames: Object.fromEntries([...e.map(([k]) => [`#${k}`, k]), ...(guard ? [['#used', 'used']] : [])]),
-    ExpressionAttributeValues: { ...Object.fromEntries(e.map(([k, v]) => [`:${k}`, v])), ...(guard ? { ':room': guard.room, ':cap': guard.cap, ':no': false } : {}) },
-    ...(guard ? { ConditionExpression: '#used <= :room AND totalCap = :cap AND paused = :no' } : {}),
+    ExpressionAttributeValues: { ...Object.fromEntries(e.map(([k, v]) => [`:${k}`, v])), ...(guard ? { ':room': guard.room, ':cap': guard.cap, ...(guard.open ? { ':no': false } : {}) } : {}) },
+    ...(guard ? { ConditionExpression: `#used <= :room AND totalCap = :cap${guard.open ? ' AND paused = :no' : ''}` } : {}),
   } }, 'TOTAL_FULL']
 }
 /** 선배 쪽 기록: 맡은 목록과 아직 안 보낸 건수 */
@@ -96,14 +101,14 @@ export async function claim(u: User, id: unknown) {
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
   await tx([
-    change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: r.photo ? at : undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
+    change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: r.photo ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
-    money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap }),
+    money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
   ])
 }
 
 export async function reopen(r: Request) {
-  await tx([change(r, { status: 'open', ...noSponsor, claimedAt: undefined, listKey: 'OPEN', listAt: r.createdAt }), sponsor(r.sponsorId!, r.id, 'drop'), money({ used: -cost(r), linked: -1 })])
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(r.sponsorId!, r.id, 'drop'), money({ used: -cost(r), linked: -1 })])
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
@@ -119,7 +124,7 @@ export async function dropAll(u: User) {
     else if (r?.sponsorId === u.id && unsent(r)) await reopen(r)
   }
 }
-const waitedEnough = (r: Request) => r.status === 'receipt' && Date.now() - Date.parse(r.receiptAt!) > REMATCH_HOURS * 3600e3
+const waitedEnough = (r: Request) => r.status === 'receipt' && Date.now() - Date.parse(r.waitFrom ?? r.receiptAt!) > REMATCH_HOURS * 3600e3
 export async function rematch(u: User, id: unknown) {
   const [s, r] = await Promise.all([settings(), load(id)])
   check(r.studentId === u.id, 'NOT_FOUND')
@@ -142,8 +147,18 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   const bank = text(b.bank, 2, 20), holder = text(b.holder, 2, 20)
   if (r.status === 'receipt' && r.amount === amount && r.bank === bank && r.account === account && r.holder === holder) return
   check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
+  const more = amount - cost(r) // 다시 올릴 때는 직전 금액과의 차이만 고친다
+  check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
   check(await st.exists(photoKey(r)), 'NO_PHOTO')
-  await tx([change(r, { status: 'receipt', amount, photo: photoKey(r), receiptAt: now(), bank, account, holder }), money({ used: amount - r.estimate })])
+  await tx([change(r, { status: 'receipt', amount, photo: photoKey(r), receiptAt: now(), bank, account, holder, returned: undefined, returnedAt: undefined }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+}
+/** 선배가 이유를 적어 영수증을 돌려보낸다. 연결은 그대로고, 학생이 고쳐서 다시 올린다. */
+export async function returnReceipt(u: User, id: unknown, b: Body) {
+  const [s, r] = await Promise.all([settings(), load(id)]), returned = text(b.reason, 1, 100)
+  check(r.sponsorId === u.id, 'NOT_FOUND')
+  if (r.status === 'claimed' && r.returned === returned) return
+  check(r.status === 'receipt', 'CHANGED'); check(now() <= s.proofCloseAt, 'CLOSED') // 마감 뒤에는 학생이 다시 올릴 수 없다
+  await tx([change(r, { status: 'claimed', returned, returnedAt: now(), receiptAt: undefined, waitFrom: r.waitFrom ?? r.receiptAt })])
 }
 export async function photo(u: User | null, admin: boolean, id: unknown, st: Storage) {
   const r = await load(id)
@@ -173,7 +188,8 @@ export async function mine(u: User) {
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
     id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
-    createdAt: r.createdAt, receiptAt: r.receiptAt, sentAt: r.sentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
-    ...(u.banned ? {} : { bank: r.bank, account: r.account, holder: r.holder }), // 막힌 사람에게는 남의 계좌를 보여 주지 않는다
+    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
+    // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
+    ...(u.banned || (r.studentId !== u.id && r.status !== 'receipt' && r.status !== 'sent') ? {} : { bank: r.bank, account: r.account, holder: r.holder }),
   }))
 }
