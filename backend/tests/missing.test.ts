@@ -95,3 +95,16 @@ test('보내기 전에 한 신고나 입금을 확인한 요청은 송금 뒤에
   await tell(); await s(`${url}/confirm`)
   await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'ban' }); assert.deepEqual([(await first(s)).status, await totals()], ['done', [18000, 1, 1]])
 })
+
+test('일반 신고로 끊긴 요청의 계좌는 3일 뒤에 사라지지 않고 다음 선배까지 간다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), id = await toSent(s, a), ttl = async () => (await get<any>(`PAY#${id}`))!.ttl as number, soon = await ttl()
+  await s('POST /api/reports', { target: 'request', id, reason: '돈이 안 들어왔어요' }); await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'hide' })
+  assert.ok((await ttl()) > soon)
+})
+
+test('계좌가 이미 지워진 뒤에 끊겨도 되살리지 않고 학생이 다시 적는다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), b = await joinAs('a2', 'alumni'), id = await toSent(s, a)
+  await poke(`PAY#${id}`, 'ttl', 1); await s('POST /api/reports', { target: 'request', id, reason: '돈이 안 들어왔어요' })
+  assert.equal(await op(`POST /api/admin/reports/${(await reports())[0].id}`, { action: 'hide' }), null); assert.equal((await get<any>(`PAY#${id}`))!.ttl, 1)
+  await b(`POST /api/requests/${id}/claim`); assert.deepEqual([(await first(b)).status, (await first(b)).account], ['claimed', undefined])
+})
