@@ -213,15 +213,24 @@ jobs:
           ]
           with open("infra/build/ci.tfvars", "w", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
+          backend_lines = [
+              f'bucket         = {json.dumps(os.environ["TF_STATE_BUCKET"])}',
+              'key            = "prod/terraform.tfstate"',
+              f'region         = {json.dumps(os.environ["AWS_REGION"])}',
+              f'dynamodb_table = {json.dumps(os.environ["TF_STATE_LOCK_TABLE"])}',
+              'encrypt        = true',
+          ]
+          with open("infra/build/backend.hcl", "w", encoding="utf-8") as f:
+              f.write("\n".join(backend_lines) + "\n")
           PY
 
           (cd infra/ansible && ansible-playbook playbooks/deploy.yml \
             -e tfvars_file=build/ci.tfvars \
+            -e tf_backend_config_file=build/backend.hcl \
             -e aws_auth_mode=oidc \
             -e tf_apply=false \
             -e deploy_frontend=false \
-            -e skip_backend_tests=true \
-            -e "tf_backend_flags=-backend-config=bucket=${TF_STATE_BUCKET} -backend-config=key=prod/terraform.tfstate -backend-config=region=${AWS_REGION} -backend-config=dynamodb_table=${TF_STATE_LOCK_TABLE} -backend-config=encrypt=true")
+            -e skip_backend_tests=true)
 
           {
             echo "### Terraform Plan 완료 (읽기 전용)"
@@ -314,17 +323,30 @@ jobs:
           ]
           with open("infra/build/ci.tfvars", "w", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
+          backend_lines = [
+              f'bucket         = {json.dumps(os.environ["TF_STATE_BUCKET"])}',
+              'key            = "prod/terraform.tfstate"',
+              f'region         = {json.dumps(os.environ["AWS_REGION"])}',
+              f'dynamodb_table = {json.dumps(os.environ["TF_STATE_LOCK_TABLE"])}',
+              'encrypt        = true',
+          ]
+          with open("infra/build/backend.hcl", "w", encoding="utf-8") as f:
+              f.write("\n".join(backend_lines) + "\n")
+          with open("infra/build/deploy_vars.json", "w", encoding="utf-8") as f:
+              json.dump({
+                  "operator_name": os.environ.get("OPERATOR_NAME", ""),
+                  "operator_contact": os.environ.get("OPERATOR_CONTACT", ""),
+              }, f, ensure_ascii=False)
           PY
 
           (cd infra/ansible && ansible-playbook playbooks/deploy.yml \
             -e tfvars_file=build/ci.tfvars \
+            -e tf_backend_config_file=build/backend.hcl \
             -e aws_auth_mode=oidc \
             -e tf_apply=true \
             -e deploy_frontend=${{ inputs.deploy_frontend }} \
             -e skip_backend_tests=${{ inputs.skip_backend_tests }} \
-            -e "operator_name=${OPERATOR_NAME}" \
-            -e "operator_contact=${OPERATOR_CONTACT}" \
-            -e "tf_backend_flags=-backend-config=bucket=${TF_STATE_BUCKET} -backend-config=key=prod/terraform.tfstate -backend-config=region=${AWS_REGION} -backend-config=dynamodb_table=${TF_STATE_LOCK_TABLE} -backend-config=encrypt=true")
+            -e @../build/deploy_vars.json)
 
           URL=$(terraform -chdir=infra output -raw url)
           ORIGINS=$(terraform -chdir=infra output -json google_oauth_authorized_origins)
