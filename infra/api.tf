@@ -104,6 +104,7 @@ resource "aws_apigatewayv2_stage" "live" {
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.apigw.arn
     format = jsonencode({
+      requestId         = "$context.requestId"
       time              = "$context.requestTime"
       method            = "$context.httpMethod"
       path              = "$context.path"
