@@ -48,7 +48,7 @@ function Offer() {
       <h2>미리 돕기</h2>
       <p>금액을 정해 두면 맞는 후배와 바로 연결돼요</p>
       <div className="row">
-        <AskButton label="켜기" kind="main" disabled={busy} title="얼마까지 도울까요?" text="맞는 후배가 있으면 바로 연결돼요. 돈은 후배가 영수증을 올린 뒤 직접 보내요." yes="켜기"
+        <AskButton label="미리 돕기 켜기" kind="main" disabled={busy} title="얼마까지 도울까요?" text="맞는 후배가 있으면 바로 연결돼요. 돈은 후배가 영수증을 올린 뒤 직접 보내요." yes="켜기"
           onYes={(f) => void run(() => api('POST', '/offer', { max: digits(f.max), count: Number(f.count) }), '미리 돕기를 켰어요. 고마워요.')}>
           <Field label="1명당 최대 금액"><MoneyInput name="max" max={s.perPerson} /></Field>
           <Field label="인원"><select name="count" defaultValue="1">{[1, 2, 3].map((n) => <option key={n} value={n}>{n}명</option>)}</select></Field>

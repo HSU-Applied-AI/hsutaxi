@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Role } from '../api'
 import { CONSENT_VERSION, DEMO, GOOGLE_CLIENT_ID, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
-import { inApp, openOutside } from '../outside'
+import { inApp, inTelegram, openOutside } from '../outside'
 import { Field, Notice, onSubmit, useApp, useRun } from '../ui'
 
 type Google = { accounts: { id: { initialize(o: { client_id: string; callback: (r: { credential: string }) => void }): void; renderButton(el: HTMLElement, o: object): void } } }
@@ -31,7 +31,7 @@ export function Login({ role }: { role?: Role }) {
       <img className="bugi big" src="/bugi.svg" alt="" />
       <h1>로그인</h1>
       <p>{role === 'alumni' ? '학교 계정이 없으면 개인 구글 계정도 돼요' : role === 'student' ? `@${SCHOOL_DOMAIN} 구글 계정으로 로그인해 주세요` : `재학생은 @${SCHOOL_DOMAIN}, 선배는 아무 구글 계정이나 돼요`}</p>
-      {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : <div ref={box} className="google" />}
+      {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : <><div ref={box} className="google" />{inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}</>}
     </div>
   )
 }
@@ -79,6 +79,17 @@ export function Join({ want }: { want?: Role }) {
   const [agreed, setAgreed] = useState<string[]>([])
   const items = consents(role), all = items.every((x) => agreed.includes(x.key))
   const pick = (r: Role) => { setRole(r); setAgreed([]) } // 역할마다 동의할 내용이 다르다
+  const change = (look: string) => <button type="button" className={look} disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'))}>다른 계정으로 로그인</button>
+  // 택시비를 요청하러 온 사람에게 선배 가입 칸을 바로 보여 주면 모르고 선배로 가입한다. 역할은 나중에 못 바꾼다.
+  if (want === 'student' && !school) return (
+    <div className="narrow login">
+      <img className="bugi big" src="/bugi.svg" alt="" />
+      <h1>학교 계정이 아니에요</h1>
+      <p>지금은 {me?.email}이에요. 재학생은 @{SCHOOL_DOMAIN} 계정으로 로그인해 주세요.</p>
+      {change('main wide')}
+      <a className="button ghost wide" href="#/help">선배로 가입하기</a>
+    </div>
+  )
   return (
     <div className="narrow">
       <h1>가입</h1>
@@ -90,7 +101,7 @@ export function Join({ want }: { want?: Role }) {
           <label><input type="radio" name="role" checked={role === 'alumni'} onChange={() => pick('alumni')} /><span><strong>선배</strong>원할 때 후배 돕기</span></label>
         </fieldset>
         <p className="hint">가입한 뒤에는 바꿀 수 없어요</p>
-        {!school && <Notice>재학생은 로그아웃한 뒤 @{SCHOOL_DOMAIN} 계정으로 로그인해 주세요</Notice>}
+        {!school && <Notice title="재학생인가요?"><p>@{SCHOOL_DOMAIN} 계정으로 다시 로그인해 주세요</p>{change('ghost')}</Notice>}
         <Field label="이름"><input name="name" required minLength={2} maxLength={20} autoComplete="name" /></Field>
         {role === 'student' ? (
           <>
@@ -100,8 +111,8 @@ export function Join({ want }: { want?: Role }) {
           </>
         ) : (
           <>
-            <Field label="학번"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={2} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} /><span>학번</span></span></Field>
-            <Notice title={`맡은 후배에게만 ‘${year || '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
+            <Field label="입학 연도" hint="2018년에 입학했으면 18"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={4} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').replace(/^(?:19|20)(\d\d)$/, '$1'))} /><span>학번</span></span></Field>
+            <Notice title={`맡은 후배에게만 ‘${/^\d\d$/.test(year) ? year : '○○'}학번 선배 부기’로 보여요`}>송금하면 후배 통장에 이름이 찍힐 수 있어요</Notice>
           </>
         )}
         <fieldset className="agree">
