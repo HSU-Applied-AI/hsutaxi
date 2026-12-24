@@ -1,0 +1,60 @@
+import { DEMO } from './config'
+
+export type Role = 'student' | 'alumni'
+export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
+export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number }
+export type Req = {
+  id: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; hasPhoto: boolean; thanks?: string
+  createdAt: string; canRematch: boolean; bank?: string; account?: string; holder?: string
+}
+export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept: string; banned: boolean } | null; requests: Req[] } | null
+export type OpenReq = { id: string; area: string; amount: number; arrived: boolean; createdAt: string }
+export type Ride = { id: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string }
+export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; against: 'student' | 'sponsor' | 'host' }
+export type Admin = State & { used: number; reports: Report[] }
+
+const MESSAGES: Record<string, string> = {
+  LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입을 마쳐 주세요.', BANNED: '이용이 제한된 계정입니다. 운영자에게 문의해 주세요.',
+  WRONG_ROLE: '이 계정으로는 할 수 없는 일이에요.', SCHOOL_ACCOUNT_REQUIRED: '재학생은 학교 구글 계정으로 로그인해야 합니다.', ALREADY_JOINED: '이미 가입한 계정이에요.',
+  BAD_INPUT: '빠졌거나 형식이 다른 칸이 있어요. 다시 확인해 주세요.', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요.',
+  OVER_LIMIT: '한 사람 한도 안에서 적어 주세요.', ALREADY_REQUESTED: '이미 올린 요청이 있어요.', ALREADY_TAKEN: '방금 다른 선배가 맡았어요. 다른 후배를 골라 주세요.',
+  TOTAL_FULL: '전체 후원 한도가 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
+  NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
+  RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.',
+  NOT_FOUND: '찾을 수 없어요.', BUSY: '지금 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.', NETWORK: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.',
+}
+export class ApiError extends Error {
+  code: string
+  constructor(code: string) { super(MESSAGES[code] ?? '문제가 생겼어요. 잠시 뒤 다시 해 주세요.'); this.code = code }
+}
+
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+  if (DEMO) return (await import('./demo')).demoApi(method, path, body) as Promise<T>
+  const r = await fetch('/api' + path, method === 'GET' ? undefined : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
+  const out = await r.json().catch(() => ({ error: 'SERVER' }))
+  if (!r.ok) throw new ApiError(out?.error ?? 'SERVER')
+  return out
+}
+
+/** 사진을 JPEG로 다시 그려 크기를 줄이고, 사진 속 위치 정보를 없앤다. */
+export async function toJpeg(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('열 수 없는 사진이에요. 화면을 캡처한 사진으로 올려 주세요.') })
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('사진을 바꾸지 못했어요.'))), 'image/jpeg', 0.85))
+}
+export async function uploadPhoto(id: string, photo: Blob) {
+  const t = await api<{ url: string; fields: Record<string, string> }>('POST', `/requests/${id}/upload`)
+  if (DEMO) return (await import('./demo')).keepPhoto(id, photo)
+  const f = new FormData()
+  for (const [k, v] of Object.entries(t.fields)) f.append(k, v)
+  f.append('file', photo)
+  const r = await fetch(t.url, { method: 'POST', body: f }).catch(() => { throw new ApiError('NETWORK') })
+  if (!r.ok) throw new ApiError('NO_PHOTO')
+}
+
+export const won = (n: number) => n.toLocaleString('ko-KR') + '원'
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })
+export const day = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })

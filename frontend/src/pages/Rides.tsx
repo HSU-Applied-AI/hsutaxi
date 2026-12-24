@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { api, clock, day, type Ride } from '../api'
+import { AskButton, Empty, Field, Loading, Notice, ReportButton, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
+
+const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
+/** 시각만 받아 가장 가까운 앞날로 바꾼다. 자정을 넘겨도 날짜를 고를 필요가 없다. */
+const nextTime = (hm: string, now: string) => {
+  const today = fromKst(`${toKst(now).slice(0, 10)}T${hm}`)
+  return today > now ? today : new Date(Date.parse(today) + 86400e3).toISOString()
+}
+
+export function Rides() {
+  const { state: s } = useApp(), { data, error } = useGet<Ride[]>('/rides'), { busy, run } = useRun()
+  const [making, setMaking] = useState(false)
+  const open = !s.paused && s.now >= s.openAt && s.now <= s.closeAt, mine = data?.find((r) => r.joined)
+  return (
+    <>
+      <h1>같이 타기</h1>
+      <p>방향이 같은 학생끼리 네 명까지 모여요. 한 번에 한 방에만 들어갈 수 있어요.</p>
+      {!open && <Notice>{s.paused ? '운영자가 잠시 멈춰 두었어요.' : s.now < s.openAt ? `${day(s.openAt)}부터 방을 만들 수 있어요.` : '새 방은 마감했어요.'}</Notice>}
+      {open && data && !mine && !making && <button className="main" onClick={() => setMaking(true)}>방 만들기</button>}
+      {making && !mine && (
+        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { area: f.area, meet: f.meet, departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim() }), '방을 만들었어요.').then((ok) => { if (ok) setMaking(false) }))}>
+          <h2>방 만들기</h2>
+          <Field label="가는 방향"><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
+          <div className="pair">
+            <Field label="만날 곳"><input name="meet" required minLength={2} maxLength={30} placeholder="예: 정문 앞" autoComplete="off" /></Field>
+            <Field label="출발 시각"><input name="time" type="time" required /></Field>
+          </div>
+          <Field label="누구와 탈까요?"><select name="who" defaultValue="any">{Object.entries(WHO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="오픈채팅 주소" hint="카카오톡에서 오픈채팅방을 만들고 주소를 붙여 넣어 주세요. 방에 들어온 사람에게만 보여요."><input name="chat" type="url" required maxLength={199} pattern="https://open\.kakao\.com/.+" title="https://open.kakao.com/ 으로 시작하는 주소" placeholder="https://open.kakao.com/o/…" autoComplete="off" /></Field>
+          <div className="row end"><button type="button" className="ghost" onClick={() => setMaking(false)}>닫기</button><button className="main" disabled={busy}>만들기</button></div>
+        </form>
+      )}
+      {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title="아직 방이 없어요">먼저 만들면 방향이 같은 학생이 들어올 수 있어요.</Empty> : (
+        <ul className="cards">{[...data].sort((a, b) => Number(b.joined) - Number(a.joined)).map((r) => {
+          const left = r.departAt <= s.now
+          return (
+            <li key={r.id} className={`card ${r.joined ? 'mine' : ''}`}>
+              <div className="head"><strong>{r.area}</strong><span className="won">{clock(r.departAt)}</span></div>
+              <p>{r.meet} · {WHO[r.who]}{r.joined && (r.host ? ' · 내가 만든 방' : ' · 내가 들어간 방')}</p>
+              <p className="seats" aria-label={`네 자리 중 ${r.people}명`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < r.people ? 'on' : ''} />)}<span>{r.people}/4명</span></p>
+              <div className="row">
+                {r.chat && <a className="button main" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}
+                {r.joined && <AskButton label={r.host ? '방 닫기' : '나가기'} disabled={busy} title={r.host ? '방을 닫을까요?' : '방에서 나갈까요?'} text={r.host ? '들어온 사람도 모두 나가게 돼요. 오픈채팅에 먼저 알려 주세요.' : undefined} yes={r.host ? '닫기' : '나가기'} onYes={() => void run(() => api('POST', `/rides/${r.id}/leave`), r.host ? '방을 닫았어요.' : '방에서 나왔어요.')} />}
+                {!r.joined && <button className="ghost" disabled={busy || !open || !!mine || left || r.people >= 4} onClick={() => void run(() => api('POST', `/rides/${r.id}/join`), '방에 들어왔어요.')}>{left ? '출발했어요' : r.people >= 4 ? '다 찼어요' : '들어가기'}</button>}
+                {!r.host && <ReportButton target="ride" id={r.id} />}
+              </div>
+            </li>
+          )
+        })}</ul>
+      )}
+      <p className="hint">성별은 확인하지 않아요. 불편한 일이 생기면 타지 말고 신고해 주세요. 위험하면 바로 112에 전화하세요.</p>
+    </>
+  )
+}
