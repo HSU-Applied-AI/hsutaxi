@@ -27,7 +27,7 @@ export function as(id: string | null, o: { school?: boolean; email?: string } = 
 }
 export const op = as('op', { school: false, email: 'op@example.com' })
 export const joinAs = async (id: string, role: 'student' | 'alumni', school = true) => {
-  const me = as(id, { school }); const r = await me('POST /api/profile', { role, name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' })
+  const me = as(id, { school }); const r = await me('POST /api/profile', { role, name: '홍길동', studentNo: role === 'alumni' ? '18' : '2171234', dept: role === 'alumni' ? '경영학부' : '컴퓨터공학부', consent: 'v1' })
   if (r !== null) throw new Error(r)
   return me
 }

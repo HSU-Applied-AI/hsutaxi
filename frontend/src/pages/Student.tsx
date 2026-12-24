@@ -56,7 +56,7 @@ function Mine({ r }: { r: Req }) {
           <section className="card">
             <h2>선배가 맡았어요. 조심히 들어가세요</h2>
             <p>집에 도착하면 아래에 영수증과 계좌를 올려 주세요. {day(s.proofCloseAt)}까지 올려야 해요.</p>
-            <SponsorNote school={r.sponsorSchool} />
+            <Sponsor r={r} />
           </section>
           <Receipt r={r} />
           <div className="row">{cancel}<ReportButton target="request" id={r.id} /></div>
@@ -66,7 +66,7 @@ function Mine({ r }: { r: Req }) {
         <section className="card">
           <h2>선배가 보낼 차례예요</h2>
           <p>선배가 영수증을 보고 {r.bank} {r.account}(으)로 {won(r.amount!)}을 보내요.</p>
-          <SponsorNote school={r.sponsorSchool} />
+          <Sponsor r={r} />
           <div className="row">
             <PhotoButton id={r.id} />
             {r.canRematch && <AskButton label="다른 선배 찾기" disabled={busy} title="다른 선배를 찾을까요?" text="지금 선배와의 연결을 끊고 다시 목록에 올려요. 혹시 이미 입금됐는지 통장을 먼저 확인해 주세요." yes="다시 올리기" onYes={() => void run(() => api('POST', `/requests/${r.id}/rematch`), '다시 목록에 올렸어요.')} />}
@@ -78,6 +78,7 @@ function Mine({ r }: { r: Req }) {
       {r.status === 'sent' && (
         <section className="card">
           <h2>통장을 확인해 주세요</h2>
+          <Sponsor r={r} />
           <p>선배가 {won(r.amount!)}을 보냈다고 했어요. 입금을 확인하면 계좌 정보를 바로 지워요.</p>
           <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), '확인했어요. 계좌 정보를 지웠어요.'))}>
             <Field label="선배에게 한마디 (안 적어도 돼요)" hint="이름이나 연락처는 적지 마세요."><textarea name="thanks" maxLength={100} rows={2} /></Field>
@@ -91,7 +92,7 @@ function Mine({ r }: { r: Req }) {
         <section className="card center">
           <img className="bugi" src="/bugi.svg" alt="" />
           <h2>잘 도착해서 다행이에요</h2>
-          <p>{won(r.amount!)}을 받았고, 계좌 정보는 지웠어요.</p>
+          <p>{sponsorName(r)}가 {won(r.amount!)}을 보내 줬어요. 계좌 정보는 지웠어요.</p>
           {r.thanks && <blockquote>{r.thanks}</blockquote>}
         </section>
       )}
@@ -99,7 +100,14 @@ function Mine({ r }: { r: Req }) {
   )
 }
 
-const SponsorNote = ({ school }: { school?: boolean }) => <p className="hint">{school ? '학교 계정으로 로그인한 선배예요.' : '개인 계정으로 로그인한 선배예요. 졸업 여부는 본인이 적은 내용이에요.'}</p>
+const sponsorName = (r: Req) => (r.sponsorYear && r.sponsorDept ? `${r.sponsorYear}학번 ${r.sponsorDept} 선배` : '선배')
+/** 맡은 선배를 학번과 학과로만 보여 준다. */
+const Sponsor = ({ r }: { r: Req }) => (
+  <div className="sponsor">
+    <span className="face"><img src="/bugi.svg" alt="" /></span>
+    <div><strong>{sponsorName(r)}</strong><p className="hint">{r.sponsorSchool ? '학교 계정으로 로그인했어요. 학번과 학과는 본인이 적은 내용이에요.' : '학번과 학과는 본인이 적은 내용이에요.'}</p></div>
+  </div>
+)
 
 function Receipt({ r }: { r: Req }) {
   const { say } = useApp(), { busy, run } = useRun()

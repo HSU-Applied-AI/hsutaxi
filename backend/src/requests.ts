@@ -10,12 +10,13 @@ import { userKey, type User } from './users.ts'
 /** open 기다림 → claimed 선배가 맡음 → receipt 영수증 올림 → sent 보냄 → done 입금 확인. 그만두면 cancelled */
 export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
-  studentId: string; sponsorId?: string; sponsorSchool?: boolean; area: string; estimate: number; amount?: number
+  studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorDept?: string; area: string; estimate: number; amount?: number
   photo?: string; bank?: string; account?: string; holder?: string; thanks?: string
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
+const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorDept: undefined }
 const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
@@ -69,7 +70,7 @@ export async function create(u: User, b: Body) {
 /** 요청을 내린다. 학생이 취소할 때와 운영자가 신고를 처리할 때 같이 쓴다. */
 export async function withdraw(r: Request) {
   await tx([
-    change(r, { status: 'cancelled', sponsorId: undefined, listKey: undefined, listAt: undefined, bank: undefined, account: undefined, holder: undefined }),
+    change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined, bank: undefined, account: undefined, holder: undefined }),
     [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: 'REMOVE requestId' } }, 'CHANGED'],
     ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), sponsor(r.sponsorId, r.id, 'drop')] : []),
   ])
@@ -90,14 +91,14 @@ export async function claim(u: User, id: unknown) {
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
   await tx([
-    change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, claimedAt: at, receiptAt: r.photo ? at : undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
+    change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorDept: u.dept, claimedAt: at, receiptAt: r.photo ? at : undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
     money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap }),
   ])
 }
 
 export async function reopen(r: Request) {
-  await tx([change(r, { status: 'open', sponsorId: undefined, sponsorSchool: undefined, claimedAt: undefined, listKey: 'OPEN', listAt: r.createdAt }), sponsor(r.sponsorId!, r.id, 'drop'), money({ used: -cost(r), linked: -1 })])
+  await tx([change(r, { status: 'open', ...noSponsor, claimedAt: undefined, listKey: 'OPEN', listAt: r.createdAt }), sponsor(r.sponsorId!, r.id, 'drop'), money({ used: -cost(r), linked: -1 })])
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
@@ -148,7 +149,7 @@ export async function mine(u: User) {
   const ids = [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]
   const rows = (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
-    id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, hasPhoto: !!r.photo, thanks: r.thanks,
+    id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorDept: r.sponsorDept, hasPhoto: !!r.photo, thanks: r.thanks,
     createdAt: r.createdAt, receiptAt: r.receiptAt, sentAt: r.sentAt, canRematch: r.studentId === u.id && canRematch(r), bank: r.bank, account: r.account, holder: r.holder,
   }))
 }

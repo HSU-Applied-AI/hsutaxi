@@ -22,7 +22,8 @@ export async function join(s: Session | null, b: Body) {
   check(s, 'LOGIN_REQUIRED')
   const role = oneOf(b.role, ['student', 'alumni'])
   check(role === 'alumni' || s.school, 'SCHOOL_ACCOUNT_REQUIRED')
-  check(typeof b.studentNo === 'string' && /^\d{2,10}$/.test(b.studentNo), 'BAD_INPUT')
+  // 선배는 입학 연도 두 자리(18학번이면 18)만 받는다. 맡은 후배에게 학과와 함께 보인다.
+  check(typeof b.studentNo === 'string' && (role === 'alumni' ? /^\d{2}$/ : /^\d{2,10}$/).test(b.studentNo), 'BAD_INPUT')
   const Item = {
     ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo: b.studentNo, dept: text(b.dept, 2, 30), email: s.email, school: s.school,
     consent: text(b.consent, 1, 30), banned: false, unsent: 0, reports: 0, createdAt: new Date().toISOString(), ttl: config.purgeAt,
