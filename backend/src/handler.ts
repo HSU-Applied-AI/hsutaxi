@@ -1,5 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda'
 import * as admin from './admin.ts'
+import { audit, type Seen } from './audit.ts'
 import { isAdmin, issue, readSession, verifyGoogle, type Session } from './auth.ts'
 import { Fail, check } from './errors.ts'
 import type { Body } from './input.ts'
@@ -8,22 +9,29 @@ import * as rides from './rides.ts'
 import { publicState, saveSettings } from './settings.ts'
 import { s3Storage, type Storage } from './storage.ts'
 import { join, needUser, setMail } from './users.ts'
-import { settle } from './db.ts'
+import { get, settle } from './db.ts'
+import type { Report } from './reports.ts'
 import { me } from './me.ts'
 import { leave } from './leave.ts'
 import * as offers from './offers.ts'
 
-type Ctx = { s: Session | null; b: Body; id: string; st: Storage; cookies: string[] }
+type Ctx = { s: Session | null; b: Body; id: string; st: Storage; cookies: string[]; from: string }
 type Route = (c: Ctx) => Promise<unknown>
 
 export const COOKIE = '__Host-session'
 export const cookie = (token: string, maxAge = 4 * 86400) => `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`
 const student = (c: Ctx) => needUser(c.s, 'student'), alumni = (c: Ctx) => needUser(c.s, 'alumni')
 const needAdmin = (c: Ctx) => check(isAdmin(c.s), 'NOT_FOUND')
+const note = (c: Ctx, e: Seen, hourly = false) => audit(c.s!, c.from, e, hourly)
+const SETTINGS = ['openAt', 'closeAt', 'proofCloseAt', 'paused', 'perPerson', 'totalCap']
 
 const routes: Record<string, Route> = {
   'GET /api/state': () => publicState(),
-  'POST /api/auth/google': async (c) => { c.cookies.push(cookie(await issue(await verifyGoogle(c.b.credential)))) },
+  'POST /api/auth/google': async (c) => {
+    const s = await verifyGoogle(c.b.credential)
+    if (isAdmin(s)) await audit(s, c.from, { what: 'login' })
+    c.cookies.push(cookie(await issue(s)))
+  },
   'POST /api/auth/logout': async (c) => { c.cookies.push(cookie('', 0)) },
   'GET /api/me': (c) => me(c.s),
   'POST /api/profile': (c) => join(c.s, c.b),
@@ -46,7 +54,11 @@ const routes: Record<string, Route> = {
   'POST /api/requests/:id/return': async (c) => requests.returnReceipt(await alumni(c), c.id, c.b),
   'POST /api/requests/:id/sent': async (c) => requests.markSent(await alumni(c), c.id),
   'POST /api/requests/:id/resent': async (c) => requests.resent(await alumni(c), c.id),
-  'GET /api/requests/:id/photo': async (c) => requests.photo(isAdmin(c.s) ? null : await needUser(c.s), isAdmin(c.s), c.id, c.st),
+  'GET /api/requests/:id/photo': async (c) => {
+    const op = isAdmin(c.s)
+    if (op) await note(c, { what: 'photo', target: [c.id], about: [(await requests.load(c.id)).studentId] })
+    return requests.photo(op ? null : await needUser(c.s), op, c.id, c.st)
+  },
 
   'GET /api/rides': async (c) => rides.list(await student(c)),
   'POST /api/rides': async (c) => rides.create(await student(c), c.b),
@@ -55,9 +67,9 @@ const routes: Record<string, Route> = {
   'POST /api/rides/:id/close': async (c) => rides.closeMine(await student(c), c.id),
   'POST /api/reports': async (c) => admin.report(await needUser(c.s), c.b),
 
-  'GET /api/admin': async (c) => { needAdmin(c); return admin.overview() },
-  'PUT /api/admin/settings': async (c) => { needAdmin(c); return saveSettings(c.b) },
-  'POST /api/admin/reports/:id': async (c) => { needAdmin(c); return admin.resolve(c.id, c.b) },
+  'GET /api/admin': async (c) => { needAdmin(c); return admin.overview((l) => note(c, { what: 'overview', target: l.map((r) => r.id), about: l.map((r) => r.againstId) }, true)) },
+  'PUT /api/admin/settings': async (c) => { needAdmin(c); await note(c, { what: 'settings', detail: JSON.stringify(Object.fromEntries(SETTINGS.map((k) => [k, c.b[k]]))).slice(0, 400) }); return saveSettings(c.b) },
+  'POST /api/admin/reports/:id': async (c) => { needAdmin(c); await note(c, { what: 'report', target: [c.id], about: [(await get<Report>(`REPORT#${c.id}`))?.againstId], detail: String(c.b.action).slice(0, 10) }); return admin.resolve(c.id, c.b) },
 }
 
 function match(method: string, path: string): { run: Route; id: string } {
@@ -72,6 +84,8 @@ function match(method: string, path: string): { run: Route; id: string } {
 
 export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<APIGatewayProxyStructuredResultV2> {
   const cookies: string[] = [], method = e.requestContext.http.method
+  // CloudFront를 거치면 뒤에서 두 번째가 실제 접속 주소다. 앞쪽은 보내는 사람이 꾸밀 수 있어 끝부분만 남긴다.
+  const from = (e.headers['x-forwarded-for'] ?? e.requestContext.http.sourceIp ?? '').slice(-100)
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': method === 'GET' && e.rawPath === '/api/state' ? 'public, max-age=10' : 'no-store' }
   try {
     const { run, id } = match(method, e.rawPath)
@@ -84,7 +98,9 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
       check(b && typeof b === 'object' && !Array.isArray(b), 'BAD_INPUT')
     }
     const token = e.cookies?.find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
-    const s = await readSession(token), out = await settle(() => run({ s, b, id, st, cookies }))
+    const s = await readSession(token), out = await settle(() => run({ s, b, id, st, cookies, from }))
+    // 화면이 저절로 읽는 GET은 쓰는 중으로 치지 않는다. 로그인이 끝나는 때는 늘리지 않는다.
+    if (s && isAdmin(s) && method !== 'GET' && !cookies.length) cookies.push(cookie(await issue({ ...s, at: undefined }), Math.max(0, s.until! - Math.floor(Date.now() / 1000))))
     return { statusCode: 200, headers, cookies, body: JSON.stringify(out ?? null) }
   } catch (err) {
     if (err instanceof Fail) return { statusCode: err.status, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: err.code }) }

@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto'
 import { SignJWT, createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
-import { config } from './config.ts'
+import { ADMIN_IDLE_MINUTES, config } from './config.ts'
 import { check } from './errors.ts'
 
-export type Session = { id: string; email: string; school: boolean }
+/** at: 이 쿠키를 만든 때(운영자는 마지막으로 버튼을 누른 때), until: 로그인이 끝나는 때. 초 단위 */
+export type Session = { id: string; email: string; school: boolean; at?: number; until?: number }
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 const secret = () => { check(config.sessionSecret.length >= 32, 'NOT_CONFIGURED'); return new TextEncoder().encode(config.sessionSecret) }
@@ -22,12 +23,14 @@ export async function verifyGoogle(credential: unknown, keys: JWTVerifyGetKey = 
 }
 
 export const issue = (s: Session) =>
-  new SignJWT({ email: s.email, school: s.school }).setProtectedHeader({ alg: 'HS256' }).setSubject(s.id).setIssuedAt().setExpirationTime('4d').sign(secret())
+  new SignJWT({ email: s.email, school: s.school }).setProtectedHeader({ alg: 'HS256' }).setSubject(s.id).setIssuedAt(s.at).setExpirationTime(s.until ?? '4d').sign(secret())
 
 export async function readSession(token: string | undefined): Promise<Session | null> {
   if (!token) return null
   const r = await jwtVerify(token, secret(), { algorithms: ['HS256'] }).catch(() => null)
-  return r?.payload.sub ? { id: r.payload.sub, email: String(r.payload.email), school: r.payload.school === true } : null
+  if (!r?.payload.sub) return null
+  const s: Session = { id: r.payload.sub, email: String(r.payload.email), school: r.payload.school === true, at: r.payload.iat, until: r.payload.exp }
+  return isAdmin(s) && Date.now() / 1000 - (s.at ?? 0) > ADMIN_IDLE_MINUTES * 60 ? null : s
 }
 export const isAdmin = (s: Session | null) => !!s && config.admins.includes(s.email)
 

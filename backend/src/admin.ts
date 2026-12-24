@@ -27,8 +27,9 @@ export async function report(u: User, b: Body) {
   ])
 }
 
-export async function overview() {
+export async function overview(seen: (reports: Report[]) => Promise<void>) {
   const [state, s, reports] = await Promise.all([publicState(), settings(), list<Report>('REPORT')])
+  await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.createdAt, area: t?.area, hasPhoto: !!t && 'photo' in t, against: r.against }

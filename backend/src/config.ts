@@ -30,6 +30,11 @@ export const MISSING_MINUTES = 30
 /** 선배가 보냈다고 한 뒤 학생이 확인하지 않아도 이 날수가 지나면 계좌를 지운다. */
 export const ACCOUNT_DAYS = 3
 
+/** 운영자는 마지막으로 버튼을 누른 뒤 이 시간이 지나면 로그아웃된다. */
+export const ADMIN_IDLE_MINUTES = 30
+/** 운영자가 누구 정보를 봤는지 남긴 기록을 두는 햇수. PURGE_AT과 상관없이 남는다. */
+export const LOG_YEARS = 2
+
 /** 처음 켤 때 한 번 저장되는 값. 뒤에는 운영자 화면에서 바꾼다. */
 export const defaultSettings = {
   openAt: '2026-12-27T03:00:00.000Z', // 12-27 12:00 KST
