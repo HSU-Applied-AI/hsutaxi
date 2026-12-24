@@ -21,7 +21,7 @@ export function notes(me: Me): Note[] {
     : [
       [r.claimedAt, '후배와 연결됐어요', `${r.area} · ${won(r.estimate)}`],
       [r.receiptAt, '후배가 영수증을 올렸어요', `${r.area} · ${won(r.amount ?? r.estimate)}`],
-      [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와줘서 고마워요'],
+      [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와주셔서 고마워요'],
     ])
   return all.flatMap(([at, title, text]) => (at ? [{ at, title, text, to }] : [])).sort((a, b) => b.at.localeCompare(a.at))
 }

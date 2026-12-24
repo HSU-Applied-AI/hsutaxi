@@ -98,10 +98,10 @@ function Mine({ r }: { r: Req }) {
         <section className="card">
           <h2>입금을 확인해 주세요</h2>
           <Sponsor r={r} />
-          <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요</p>
+          <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요. 입금을 확인하면 {r.hasAttend ? '계좌 정보와 참석 사진을' : '계좌 정보를'} 바로 지워요.</p>
           <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), `확인했어요. ${r.hasAttend ? '계좌 정보와 참석 사진은' : '계좌 정보는'} 지웠어요.`))}>
             <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요"><textarea name="thanks" maxLength={100} rows={2} /></Field>
-            <button className="main wide" disabled={busy}>입금됐어요</button>
+            <button className="main wide" disabled={busy}>입금 확인</button>
           </form>
           <p className="hint">안 들어왔다면 누르지 말고 신고해 주세요</p>
           <ReportButton target="request" id={r.id} />
@@ -136,7 +136,7 @@ function Pick({ label, hint, shot, onPick }: { label: string; hint: ReactNode; s
       <span className="label">{label}</span>
       <label className="pick">
         <input type="file" accept="image/*" aria-label={label} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
-        {shot ? <><img className="preview" src={shot.url} alt={`올릴 ${label} 미리보기`} />다른 사진 고르기</> : '사진 고르기'}
+        {shot ? <><img className="preview" src={shot.url} alt={`올릴 ${label} 미리보기`} />다른 사진 선택</> : '사진 선택'}
       </label>
       <span className="hint">{hint}</span>
     </div>
@@ -163,12 +163,12 @@ function Receipt({ r }: { r: Req }) {
       <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
       <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
       <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={kind === 'app'
-        ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소는 가려 주세요.</>
-        : <><strong>날짜와 금액</strong>이 보여야 해요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>} />
+        ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소와 카드번호는 가려 주세요.</>
+        : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>} />
       {need && <Pick label="총회 참석 사진" shot={attend} onPick={setAttend} hint={r.hasAttend ? '전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.' : '총회장이나 입장 확인표를 얼굴 없이 찍어 주세요. 입금을 확인하면 지워져요.'} />}
       <Field label="실제로 낸 택시비" hint={`${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
       <div className="pair">
-        <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>고르기</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
+        <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>선택</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
         <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
       </div>
       <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="[\d\s\-]{8,24}" title="숫자 8~16자리" defaultValue={r.account} autoComplete="off" /></Field>

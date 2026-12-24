@@ -24,7 +24,7 @@ export function Alumni() {
               <span className="won">{won(r.amount)}</span>
               <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed} title={`${r.area} 후배를 맡을까요?`} yes="맡기"
                 text={r.arrived ? `${won(r.amount)}을 후배 계좌로 직접 보내요. 계좌는 바로 보여요.` : `최대 ${won(r.amount)}을 후배 계좌로 직접 보내요. 실제 요금이 더 적으면 그만큼만 보내요.`}
-                onYes={() => void run(() => api('POST', `/requests/${r.id}/claim`), '후배를 맡았어요. 고마워요.')} />
+                onYes={() => void run(() => api('POST', `/requests/${r.id}/claim`), '후배와 연결됐어요')} />
             </li>
           ))}</ul>
         )}
@@ -49,7 +49,7 @@ function Offer() {
       <p>금액을 정해 두면 맞는 후배와 바로 연결돼요</p>
       <div className="row">
         <AskButton label="미리 돕기 켜기" kind="main" disabled={busy} title="얼마까지 도울까요?" text="맞는 후배가 있으면 바로 연결돼요. 돈은 후배가 영수증을 올린 뒤 직접 보내요." yes="켜기"
-          onYes={(f) => void run(() => api('POST', '/offer', { max: digits(f.max), count: Number(f.count) }), '미리 돕기를 켰어요. 고마워요.')}>
+          onYes={(f) => void run(() => api('POST', '/offer', { max: digits(f.max), count: Number(f.count) }), '미리 돕기를 켰어요')}>
           <Field label="1명당 최대 금액"><MoneyInput name="max" max={s.perPerson} /></Field>
           <Field label="인원"><select name="count" defaultValue="1">{[1, 2, 3].map((n) => <option key={n} value={n}>{n}명</option>)}</select></Field>
         </AskButton>
@@ -62,7 +62,7 @@ const reasons = (r: Req) => [...(r.kind === 'other' ? ['날짜나 금액이 안 
 
 function Claimed({ r }: { r: Req }) {
   const { say, state: s } = useApp(), { busy, run } = useRun()
-  const release = <AskButton label="그만 맡기" kind="quiet" disabled={busy} title="그만 맡을까요?" text="후배는 다른 선배를 다시 기다려요. 이미 보냈다면 누르지 마세요." yes="그만 맡기" onYes={() => void run(() => api('POST', `/requests/${r.id}/release`), '연결을 끊었어요')} />
+  const release = <AskButton label="연결 취소" kind="quiet" disabled={busy} title="연결을 취소할까요?" text="후배는 다른 선배를 다시 기다려요. 이미 보냈다면 누르지 마세요." yes="연결 취소" onYes={() => void run(() => api('POST', `/requests/${r.id}/release`), '연결을 끊었어요')} />
   const copy = () => navigator.clipboard.writeText(`${r.bank} ${r.account}`).then(() => say('계좌를 복사했어요'), () => say('복사하지 못했어요. 길게 눌러 복사해 주세요.', true))
   return (
     <li className="card">
@@ -72,10 +72,10 @@ function Claimed({ r }: { r: Req }) {
       {r.status === 'receipt' && (
         <>
           <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
-          <p>영수증을 확인하고 {won(r.amount!)}을 보낸 뒤 ‘보냈어요’를 눌러 주세요</p>
+          <p>영수증을 확인하고 {won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
-            <AskButton label="보냈어요" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="보냈어요" onYes={() => void run(() => api('POST', `/requests/${r.id}/sent`), '후배에게 알렸어요')} />
+            <AskButton label="송금 완료" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="송금 완료" onYes={() => void run(() => api('POST', `/requests/${r.id}/sent`), '후배에게 알렸어요')} />
             <button type="button" className="ghost" onClick={() => void copy()}>계좌 복사</button>
             <PhotoButton id={r.id} />
             {r.hasAttend && <PhotoButton id={r.id} what="attend" />}
