@@ -52,6 +52,13 @@ const routes: Record<string, Route> = {
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); return admin.resolve(c.id, c.b) },
 }
 
+/** 누가 먼저 바꿔서 실패했으면 새로 읽고 다시 한다. 그래야 정확한 이유를 알려 주고, 두 번 누른 것은 성공으로 끝난다. */
+async function settle<T>(run: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await run() } catch (e) { if (!(e instanceof Fail && e.raced) || i >= 4) throw e }
+  }
+}
+
 function match(method: string, path: string): { run: Route; id: string } {
   const p = path.split('/'), id = p[3] === 'reports' ? p[4] : p[3]
   const exact = routes[`${method} ${path}`]
@@ -76,7 +83,7 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
       check(b && typeof b === 'object' && !Array.isArray(b), 'BAD_INPUT')
     }
     const token = e.cookies?.find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
-    const out = await run({ s: await readSession(token), b, id, st, cookies })
+    const s = await readSession(token), out = await settle(() => run({ s, b, id, st, cookies }))
     return { statusCode: 200, headers, cookies, body: JSON.stringify(out ?? null) }
   } catch (err) {
     if (err instanceof Fail) return { statusCode: err.status, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: err.code }) }

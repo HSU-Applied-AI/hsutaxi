@@ -15,8 +15,8 @@ async function seat(u: User, rideId: string): Promise<Parameters<typeof tx>[0][n
   const old = u.rideId ? await get<Ride>(`RIDE#${u.rideId}`) : undefined
   check(!old || gone(old) || !old.members.has(u.id), 'ALREADY_RIDING')
   return [{ Update: {
-    TableName, Key: userKey(u.id), UpdateExpression: 'SET rideId = :n', ConditionExpression: u.rideId ? 'rideId = :o' : 'attribute_not_exists(rideId)',
-    ExpressionAttributeValues: { ':n': rideId, ...(u.rideId ? { ':o': u.rideId } : {}) },
+    TableName, Key: userKey(u.id), UpdateExpression: 'SET rideId = :n', ConditionExpression: `banned = :no AND ${u.rideId ? 'rideId = :o' : 'attribute_not_exists(rideId)'}`,
+    ExpressionAttributeValues: { ':n': rideId, ':no': false, ...(u.rideId ? { ':o': u.rideId } : {}) },
   } }, 'ALREADY_RIDING']
 }
 
@@ -41,9 +41,9 @@ export async function create(u: User, b: Body) {
 }
 
 export async function join(u: User, id: string) {
-  needOpen(await settings())
-  const r = await get<Ride>(`RIDE#${id}`)
-  check(r && Date.parse(r.departAt) > Date.now(), 'RIDE_GONE'); check(!r.members.has(u.id), 'ALREADY_RIDING')
+  const [s, r] = await Promise.all([settings(), get<Ride>(`RIDE#${id}`)])
+  if (r?.members.has(u.id)) return // 두 번 누른 것
+  needOpen(s); check(r && Date.parse(r.departAt) > Date.now(), 'RIDE_GONE'); check(r.people < RIDE_SEATS, 'RIDE_FULL')
   await tx([
     [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'ADD members :m, people :one', ConditionExpression: 'attribute_exists(pk) AND people < :max', ExpressionAttributeValues: { ':m': new Set([u.id]), ':one': 1, ':max': RIDE_SEATS } } }, 'RIDE_FULL'],
     await seat(u, id),

@@ -17,6 +17,8 @@ export type Request = {
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined }
+/** 선배가 맡았지만 아직 보내지 않은 상태 */
+const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
@@ -57,7 +59,7 @@ function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'paid'): Para
 }
 
 export async function create(u: User, b: Body) {
-  const s = await settings(); needOpen(s)
+  const s = await settings(); needOpen(s); check(!u.requestId, 'ALREADY_REQUESTED')
   const estimate = won(b.estimate, 1000, s.perPerson, 'OVER_LIMIT'), id = randomUUID(), createdAt = now()
   check(b.attending === true, 'BAD_INPUT')
   await tx([
@@ -77,7 +79,9 @@ export async function withdraw(r: Request) {
 }
 export async function cancel(u: User, id: unknown) {
   const r = await load(id)
-  check(r.studentId === u.id, 'NOT_FOUND'); check((r.status === 'open' || r.status === 'claimed') && !r.photo, 'CHANGED')
+  check(r.studentId === u.id, 'NOT_FOUND')
+  if (r.status === 'cancelled') return
+  check((r.status === 'open' || r.status === 'claimed') && !r.photo, 'CHANGED')
   await withdraw(r)
 }
 
@@ -88,7 +92,8 @@ export async function openList() {
 
 export async function claim(u: User, id: unknown) {
   const [s, r] = await Promise.all([settings(), load(id)])
-  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
+  if (r.sponsorId === u.id && unsent(r)) return
+  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
   await tx([
     change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, claimedAt: at, receiptAt: r.photo ? at : undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
@@ -102,13 +107,24 @@ export async function reopen(r: Request) {
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
-  check(r.sponsorId === u.id, 'NOT_FOUND'); check(r.status === 'claimed' || r.status === 'receipt', 'CHANGED')
+  if (r.status === 'open') return // 이미 그만 맡았다
+  check(r.sponsorId === u.id, 'NOT_FOUND'); check(unsent(r), 'CHANGED')
   await reopen(r)
 }
-const canRematch = (r: Request) => r.status === 'receipt' && Date.now() - Date.parse(r.receiptAt!) > REMATCH_HOURS * 3600e3
+/** 막힌 사람의 요청을 내리고, 맡고 있던 후배는 다른 선배를 찾게 한다. 이미 보냈다고 한 것은 그대로 둔다. */
+export async function dropAll(u: User) {
+  for (const id of [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]) {
+    const r = await get<Request>(`REQ#${id}`)
+    if (r?.studentId === u.id && (r.status === 'open' || unsent(r))) await withdraw(r)
+    else if (r?.sponsorId === u.id && unsent(r)) await reopen(r)
+  }
+}
+const waitedEnough = (r: Request) => r.status === 'receipt' && Date.now() - Date.parse(r.receiptAt!) > REMATCH_HOURS * 3600e3
 export async function rematch(u: User, id: unknown) {
-  const r = await load(id)
-  check(r.studentId === u.id, 'NOT_FOUND'); check(canRematch(r), 'CHANGED')
+  const [s, r] = await Promise.all([settings(), load(id)])
+  check(r.studentId === u.id, 'NOT_FOUND')
+  if (r.status === 'open' && r.photo) return
+  check(now() <= s.proofCloseAt, 'CLOSED'); check(waitedEnough(r), 'CHANGED') // 마감 뒤에는 새로 맡을 선배가 없다
   await reopen(r)
 }
 
@@ -120,10 +136,12 @@ export async function uploadTicket(u: User, id: unknown, st: Storage) {
 }
 export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) {
   const [s, r] = await Promise.all([settings(), load(id)])
-  check(r.studentId === u.id, 'NOT_FOUND'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
+  check(r.studentId === u.id, 'NOT_FOUND')
   const amount = Math.min(won(b.actual, 1000, 1_000_000), r.estimate), account = String(b.account ?? '').replace(/[\s-]/g, '')
   check(/^\d{8,16}$/.test(account), 'BAD_INPUT')
   const bank = text(b.bank, 2, 20), holder = text(b.holder, 2, 20)
+  if (r.status === 'receipt' && r.amount === amount && r.bank === bank && r.account === account && r.holder === holder) return
+  check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
   check(await st.exists(photoKey(r)), 'NO_PHOTO')
   await tx([change(r, { status: 'receipt', amount, photo: photoKey(r), receiptAt: now(), bank, account, holder }), money({ used: amount - r.estimate })])
 }
@@ -135,21 +153,27 @@ export async function photo(u: User | null, admin: boolean, id: unknown, st: Sto
 
 export async function markSent(u: User, id: unknown) {
   const r = await load(id)
-  check(r.sponsorId === u.id, 'NOT_FOUND'); check(r.status === 'receipt', 'CHANGED')
+  check(r.sponsorId === u.id, 'NOT_FOUND')
+  if (r.status === 'sent' || r.status === 'done') return
+  check(r.status === 'receipt', 'CHANGED')
   await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid')])
 }
 /** 입금을 확인하는 순간 계좌 정보를 지운다. */
 export async function confirm(u: User, id: unknown, b: Body) {
   const r = await load(id)
-  check(r.studentId === u.id, 'NOT_FOUND'); check(r.status === 'sent', 'CHANGED')
+  check(r.studentId === u.id, 'NOT_FOUND')
+  if (r.status === 'done') return
+  check(r.status === 'sent', 'CHANGED')
   await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) })])
 }
 
 export async function mine(u: User) {
   const ids = [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]
   const rows = (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
+  const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
     id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, hasPhoto: !!r.photo, thanks: r.thanks,
-    createdAt: r.createdAt, receiptAt: r.receiptAt, sentAt: r.sentAt, canRematch: r.studentId === u.id && canRematch(r), bank: r.bank, account: r.account, holder: r.holder,
+    createdAt: r.createdAt, receiptAt: r.receiptAt, sentAt: r.sentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
+    ...(u.banned ? {} : { bank: r.bank, account: r.account, holder: r.holder }), // 막힌 사람에게는 남의 계좌를 보여 주지 않는다
   }))
 }

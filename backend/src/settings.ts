@@ -1,16 +1,16 @@
-import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { PutCommand } from '@aws-sdk/lib-dynamodb'
 import { HARD, defaultSettings } from './config.ts'
-import { TableName, count, db, get } from './db.ts'
+import { TableName, count, db, get, tx } from './db.ts'
 import { check } from './errors.ts'
 import { time, won, type Body } from './input.ts'
 
-/** used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액 */
-export type Settings = typeof defaultSettings & { used: number; linked: number; done: number; doneSum: number }
+/** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액 */
+export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number }
 
 export async function settings(): Promise<Settings> {
   const s = await get<Settings>('SETTINGS')
   if (s) return s
-  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, used: 0, linked: 0, done: 0, doneSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
+  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, linked: 0, done: 0, doneSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
     .catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
   return (await get<Settings>('SETTINGS'))!
 }
@@ -25,13 +25,15 @@ export async function publicState() {
   return { now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting }
 }
 
+/** 보낸 칸만 바꾼다. 화면이 읽을 때 받은 rev를 같이 보내면, 그사이 다른 운영자가 바꿨을 때 덮어쓰지 않고 CHANGED로 알린다. */
 export async function saveSettings(b: Body) {
-  const openAt = time(b.openAt), closeAt = time(b.closeAt), proofCloseAt = time(b.proofCloseAt)
-  check(openAt < closeAt && closeAt <= proofCloseAt, 'BAD_TIME'); check(typeof b.paused === 'boolean', 'BAD_INPUT')
-  await settings()
-  await db.send(new UpdateCommand({
-    TableName, Key: { pk: 'SETTINGS' },
-    UpdateExpression: 'SET openAt = :o, closeAt = :c, proofCloseAt = :p, paused = :s, perPerson = :n, totalCap = :t',
-    ExpressionAttributeValues: { ':o': openAt, ':c': closeAt, ':p': proofCloseAt, ':s': b.paused, ':n': won(b.perPerson, 1000, HARD.perPerson), ':t': won(b.totalCap, 0, HARD.totalCap) },
-  }))
+  const s = await settings(), at = (k: 'openAt' | 'closeAt' | 'proofCloseAt') => (b[k] === undefined ? s[k] : time(b[k]))
+  check(b.rev === undefined || b.rev === s.rev, 'CHANGED')
+  const openAt = at('openAt'), closeAt = at('closeAt'), proofCloseAt = at('proofCloseAt'), paused = b.paused ?? s.paused
+  check(openAt < closeAt && closeAt <= proofCloseAt, 'BAD_TIME'); check(typeof paused === 'boolean', 'BAD_INPUT')
+  await tx([[{ Update: {
+    TableName, Key: { pk: 'SETTINGS' }, ConditionExpression: 'rev = :r',
+    UpdateExpression: 'SET openAt = :o, closeAt = :c, proofCloseAt = :p, paused = :s, perPerson = :n, totalCap = :t, rev = :next',
+    ExpressionAttributeValues: { ':o': openAt, ':c': closeAt, ':p': proofCloseAt, ':s': paused, ':n': won(b.perPerson ?? s.perPerson, 1000, HARD.perPerson), ':t': won(b.totalCap ?? s.totalCap, 0, HARD.totalCap), ':r': s.rev, ':next': s.rev + 1 },
+  } }, 'CHANGED']])
 }

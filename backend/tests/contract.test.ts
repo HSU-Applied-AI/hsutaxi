@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { as, joinAs, op, resetTable, window } from './setup.ts'
+
+/**
+ * 화면과 맺은 약속. 화면이 바뀌어도 여기 적힌 이름은 그대로 온다.
+ * 새 칸을 더하는 것은 괜찮고, 있던 칸을 빼거나 이름을 바꾸면 이 테스트가 깨진다. 그때는 화면 담당과 먼저 맞춘다.
+ */
+const has = (o: object, keys: string) => { for (const k of keys.split(' ')) assert.ok(k in o, `${k} 칸이 없다: ${Object.keys(o)}`) }
+
+test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
+  await resetTable(); await op('PUT /api/admin/settings', window)
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  has(await as(null)('GET /api/state'), 'now openAt closeAt proofCloseAt paused perPerson totalCap waiting linked done doneSum')
+  assert.equal(await as(null)('GET /api/me'), null); assert.equal((await as('new')('GET /api/me')).profile, null)
+  const { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  has((await a('GET /api/requests'))[0], 'id area amount arrived createdAt')
+  await a(`POST /api/requests/${id}/claim`); has(await s(`POST /api/requests/${id}/upload`), 'url fields')
+  await s(`POST /api/requests/${id}/receipt`, { actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' })
+  const me = await a('GET /api/me'); has(me, 'email school admin profile requests'); has(me.profile, 'role name year banned'); has((await s('GET /api/me')).profile, 'role name dept banned')
+  has(me.requests[0], 'id area estimate amount status sponsorSchool sponsorYear hasPhoto createdAt canRematch bank account holder')
+  has(await a(`GET /api/requests/${id}/photo`), 'url')
+  has(await s('POST /api/rides', { area: '노원구', meet: '정문 앞', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc' }), 'id')
+  has((await s('GET /api/rides'))[0], 'id area meet departAt who people host joined chat')
+  await s('POST /api/reports', { target: 'request', id, reason: '확인해 주세요' })
+  const admin = await op('GET /api/admin'); has(admin, 'used reports rev openAt closeAt proofCloseAt paused perPerson totalCap'); has(admin.reports[0], 'id target targetId reason createdAt area hasPhoto against')
+})
