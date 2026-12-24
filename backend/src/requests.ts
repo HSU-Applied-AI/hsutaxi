@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { goneId } from './auth.ts'
-import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
+import { MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, get, list, quietly, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
@@ -42,7 +42,7 @@ export const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
 /** 선배 쪽 기록에서 이 요청을 뺀다. 보낸 뒤 탈퇴한 선배는 지울 기록이 없다. */
-const unlink = (r: Request) => (r.sponsorId!.startsWith('GONE#') ? [] : [sponsor(r.sponsorId!, r.id, r.status === 'sent' ? 'dropSent' : 'drop')])
+const unlink = (r: Request, quit = false) => (r.sponsorId!.startsWith('GONE#') ? [] : [sponsor(r.sponsorId!, r.id, quit ? 'quit' : r.status === 'sent' ? 'dropSent' : 'drop')])
 
 export async function load(id: unknown): Promise<Request> {
   const r = typeof id === 'string' ? await get<Request>(`REQ#${id}`) : undefined
@@ -74,11 +74,12 @@ function money(m: Money, guard?: { room: number; cap: number; open: boolean }): 
   } }, 'TOTAL_FULL']
 }
 /** 선배 쪽 기록: 맡은 목록과 아직 안 보낸 건수 */
-function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'dropSent' | 'paid'): Step {
+function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'quit' | 'dropSent' | 'paid'): Step {
   const Key = userKey(id), set = new Set([reqId])
-  if (how === 'take') return [{ Update: { TableName, Key, UpdateExpression: 'ADD claims :s, unsent :n', ConditionExpression: 'unsent < :max AND banned = :no', ExpressionAttributeValues: { ':s': set, ':n': 1, ':max': MAX_UNSENT_CLAIMS, ':no': false } } }, 'TOO_MANY_CLAIMS']
+  if (how === 'take') return [{ Update: { TableName, Key, UpdateExpression: 'ADD claims :s, unsent :n', ConditionExpression: 'unsent < :max AND banned = :no AND (attribute_not_exists(quits) OR quits < :quits)', ExpressionAttributeValues: { ':s': set, ':n': 1, ':max': MAX_UNSENT_CLAIMS, ':quits': MAX_QUITS, ':no': false } } }, 'TOO_MANY_CLAIMS']
   if (how === 'paid') return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n', ExpressionAttributeValues: { ':n': -1 } } }, 'CHANGED']
   if (how === 'dropSent') return [{ Update: { TableName, Key, UpdateExpression: 'DELETE claims :s', ExpressionAttributeValues: { ':s': set } } }, 'CHANGED']
+  if (how === 'quit') return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n, quits :one DELETE claims :s', ExpressionAttributeValues: { ':s': set, ':n': -1, ':one': 1 } } }, 'CHANGED']
   return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n DELETE claims :s', ExpressionAttributeValues: { ':s': set, ':n': -1 } } }, 'CHANGED']
 }
 
@@ -125,7 +126,7 @@ export async function claim(u: User, id: unknown) {
 /** 선배와 요청을 잇는다. 직접 맡을 때와 미리 돕기가 같은 조건을 지킨다. more에는 함께 바뀌어야 하는 것을 넣는다. */
 export async function link(r: Request, u: User, s: Settings, more: Step[] = []) {
   check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
-  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
+  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now(), ready = !!r.photo && !!(await livePay(r.id)) // 계좌가 이미 지워졌으면 학생이 다시 적어야 한다
   await tx([
     change(r, { status: ready ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: ready ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
@@ -136,17 +137,17 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = []) 
   await notify(r.studentId, more.length ? u.id : undefined) // 직접 맡은 선배는 이미 안다
 }
 
-/** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
-export async function reopen(r: Request, refuse = false, tell = true) {
+/** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. quit이면 영수증을 보고 스스로 끊은 횟수에 넣는다. */
+export async function reopen(r: Request, refuse = false, tell = true, quit = false) {
   const id = goneId(r.sponsorId!) // 식별값을 그대로 쌓아 두지 않는다
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r), money({ used: -cost(r), linked: -1 }), ...(r.status === 'sent' ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: -cost(r), linked: -1 }), ...(r.status === 'sent' ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
   if (r.status === 'open') return // 이미 그만 맡았다
   check(r.sponsorId === u.id, 'NOT_FOUND'); check(unsent(r), 'CHANGED')
-  await reopen(r)
+  await reopen(r, !!r.photo, true, !!r.photo) // 영수증을 이미 봤으면 다시 맡지 못한다
 }
 /** 막힌 사람의 요청을 내리고, 맡고 있던 후배는 다른 선배를 찾게 한다. 보냈다고 했고 학생도 아무 말 없는 것은 그대로 둔다. */
 export async function dropAll(u: User) {

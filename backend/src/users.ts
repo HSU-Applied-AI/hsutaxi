@@ -11,10 +11,10 @@ export type User = {
   homeGot?: boolean; comeGot?: boolean
   /** 취소한 요청들. 탈퇴할 때 이름표를 떼려고 적어 둔다. */
   past?: Set<string>
-  claims?: Set<string>; unsent: number; reports: number
+  claims?: Set<string>; /** 영수증을 본 뒤 보내지 않고 끊은 횟수 */ quits?: number; unsent: number; reports: number
 }
-/** 탈퇴한 사람이 남기는 전부: 길마다 이미 받았는지, 막힌 사람인지 */
-export type Gone = { homeGot?: boolean; comeGot?: boolean; banned?: boolean }
+/** 탈퇴한 사람이 남기는 전부: 길마다 이미 받았는지, 막힌 사람인지, 영수증을 보고 끊은 횟수 */
+export type Gone = { homeGot?: boolean; comeGot?: boolean; banned?: boolean; quits?: number }
 /** 택시비는 길마다 한 번씩 받는다. req는 그 길의 요청 번호, got은 이미 받았다는 표시를 적는 칸 */
 export const SLOT = { home: { req: 'homeReq', got: 'homeGot' }, come: { req: 'comeReq', got: 'comeGot' } } as const
 export const reqIds = (u: User) => WAYS.flatMap((w) => u[SLOT[w].req] ?? [])
@@ -52,7 +52,7 @@ export async function join(s: Session | null, b: Body) {
   check(Array.isArray(b.agreed) && agreed.every((k) => (b.agreed as unknown[]).includes(k)), 'CONSENT_REQUIRED')
   const Item = {
     ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo, dept: role === 'student' ? text(b.dept, 2, 30) : undefined, email: s.email, school: s.school,
-    univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, mail: true, homeGot: gone?.homeGot, comeGot: gone?.comeGot, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
+    univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, mail: true, homeGot: gone?.homeGot, comeGot: gone?.comeGot, quits: gone?.quits, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
   }
   const old = await get<User>(Item.pk)
   if (old) return check(old.role === role && old.name === Item.name && old.studentNo === Item.studentNo, 'ALREADY_JOINED') // 두 번 누른 것

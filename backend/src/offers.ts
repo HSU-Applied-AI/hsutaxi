@@ -1,5 +1,5 @@
 import { goneId } from './auth.ts'
-import { MAX_UNSENT_CLAIMS, config } from './config.ts'
+import { MAX_QUITS, MAX_UNSENT_CLAIMS, config } from './config.ts'
 import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { won, type Body } from './input.ts'
@@ -23,7 +23,7 @@ export async function save(u: User, b: Body) {
   // 두 번 눌러 두 배로 돕게 되는 일을 막는다. 첫 번째 것이 이미 이어져 사라졌어도 같은 클릭이면 다시 올리지 않는다.
   const recent = new Date(Date.now() - SAME_CLICK).toISOString()
   if (u.offerTag === tag && u.offeredAt! > recent) return
-  check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS')
+  check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS')
   await tx([
     [{ Put: { TableName, Item: { ...key(u.id), max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET offeredAt = :at, offerTag = :tag', ConditionExpression: 'banned = :no AND (attribute_not_exists(offeredAt) OR offeredAt <= :recent OR offerTag <> :tag)', ExpressionAttributeValues: { ':at': createdAt, ':tag': tag, ':recent': recent, ':no': false } } }, 'CHANGED'],
@@ -70,5 +70,5 @@ export const matchOffer = (sponsorId: string) => quietly('match', async () => {
   const o = await get<Offer>(key(sponsorId).pk)
   if (!o) return
   const fit = (await list<Request>('OPEN')).filter((r) => cost(r) <= o.max)
-  await each(fit, (r) => pair(r.id, sponsorId), ['OFFER_GONE', 'TOO_MANY_CLAIMS'], false)
+  await each(fit, (r) => pair(r.id, sponsorId), ['OFFER_GONE', 'TOO_MANY_CLAIMS', 'TOO_MANY_QUITS'], false)
 })

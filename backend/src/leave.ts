@@ -10,8 +10,8 @@ import { SLOT, userKey, type Gone, type User } from './users.ts'
 
 /** 막힌 사람이나 이미 받은 사람이 탈퇴했다 다시 와도 알아볼 수 있게 남긴다. */
 export const markGone = (id: string, m: Gone): Step => {
-  const on = Object.entries(m).filter(([, v]) => v).map(([k]) => k)
-  return [{ Update: { TableName, Key: { pk: goneId(id) }, UpdateExpression: `SET #ttl = :ttl${on.map((k) => `, ${k} = :y`).join('')}`, ExpressionAttributeNames: { '#ttl': 'ttl' }, ExpressionAttributeValues: { ':ttl': config.purgeAt, ...(on.length ? { ':y': true } : {}) } } }, 'CHANGED']
+  const on = Object.entries(m).filter(([, v]) => v)
+  return [{ Update: { TableName, Key: { pk: goneId(id) }, UpdateExpression: `SET #ttl = :ttl${on.map(([k]) => `, ${k} = :${k}`).join('')}`, ExpressionAttributeNames: { '#ttl': 'ttl' }, ExpressionAttributeValues: { ':ttl': config.purgeAt, ...Object.fromEntries(on.map(([k, v]) => [`:${k}`, v])) } } }, 'CHANGED']
 }
 
 /**
@@ -38,10 +38,10 @@ export async function leave(s: Session | null, st: Storage) {
   const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined, attend: undefined } : { sponsorId: goneId(u.id) }))
   for (let i = 90; i < cut.length; i += 90) await tx(cut.slice(i, i + 90))
   const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
-  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned }, keys = ['homeReq', 'comeReq', 'rideId'] as const
+  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId'] as const
   const still = (k: (typeof keys)[number]) => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
   await tx([
-    [{ Delete: { TableName, Key: userKey(u.id), ConditionExpression: `unsent = :zero AND banned = :b AND ${keys.map(still).join(' AND ')}`, ExpressionAttributeValues: { ':zero': 0, ':b': u.banned, ...Object.fromEntries(keys.filter((k) => u[k]).map((k) => [`:${k}`, u[k]])) } } }, 'STILL_LINKED'],
+    [{ Delete: { TableName, Key: userKey(u.id), ConditionExpression: `${u.quits ? 'quits = :quits' : 'attribute_not_exists(quits)'} AND unsent = :zero AND banned = :b AND ${keys.map(still).join(' AND ')}`, ExpressionAttributeValues: { ':zero': 0, ':b': u.banned, ...(u.quits ? { ':quits': u.quits } : {}), ...Object.fromEntries(keys.filter((k) => u[k]).map((k) => [`:${k}`, u[k]])) } } }, 'STILL_LINKED'],
     [{ Delete: { TableName, Key: { pk: `OFFER#${u.id}` } } }, 'CHANGED'],
     ...(Object.values(gone).some(Boolean) ? [markGone(u.id, gone)] : []),
     ...cut.slice(0, 90),
