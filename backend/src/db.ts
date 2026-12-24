@@ -35,16 +35,33 @@ export async function tx(steps: Step[]) {
   }
 }
 
+/** 누가 먼저 바꿔서 실패했으면 새로 읽고 다시 한다. 그래야 정확한 이유를 알려 주고, 두 번 누른 것은 성공으로 끝난다. */
+export async function settle<T>(run: () => Promise<T>): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await run() } catch (e) { if (!(e instanceof Fail && e.raced) || i >= 4) throw e }
+  }
+}
+
+/** 곁들여 하는 일. 실패해도 원래 하려던 일은 성공으로 끝낸다. */
+export async function quietly(what: string, run: () => Promise<unknown>) {
+  try { await run() } catch (e) { if (!(e instanceof Fail)) console.error(JSON.stringify({ aside: what, error: (e as Error).name })) }
+}
+
 export async function get<T>(pk: string): Promise<T | undefined> {
   return (await db.send(new GetCommand({ TableName, Key: { pk }, ConsistentRead: true }))).Item as T | undefined
 }
 
-/** 목록 색인: OPEN(기다리는 요청) · RIDE(합승 방) · REPORT(안 본 신고) */
-export async function list<T>(listKey: string, from = ' ', limit = 100): Promise<T[]> {
-  const r = await db.send(new QueryCommand({
-    TableName, IndexName: 'list', KeyConditionExpression: 'listKey = :k AND listAt >= :f', ExpressionAttributeValues: { ':k': listKey, ':f': from }, Limit: limit,
-  }))
-  return (r.Items ?? []) as T[]
+/** 목록 색인: OPEN(기다리는 요청) · RIDE(합승 방) · REPORT(안 본 신고) · OFFER(미리 돕기) */
+export async function list<T>(listKey: string, from = ' ', max = 500): Promise<T[]> {
+  const out: T[] = []
+  let start: Record<string, any> | undefined
+  do {
+    const r = await db.send(new QueryCommand({
+      TableName, IndexName: 'list', KeyConditionExpression: 'listKey = :k AND listAt >= :f', ExpressionAttributeValues: { ':k': listKey, ':f': from }, Limit: max - out.length, ExclusiveStartKey: start,
+    }))
+    out.push(...((r.Items ?? []) as T[])); start = r.LastEvaluatedKey
+  } while (start && out.length < max)
+  return out
 }
 export async function count(listKey: string): Promise<number> {
   let n = 0, start: Record<string, any> | undefined

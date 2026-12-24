@@ -7,8 +7,10 @@ import * as requests from './requests.ts'
 import * as rides from './rides.ts'
 import { publicState, saveSettings } from './settings.ts'
 import { s3Storage, type Storage } from './storage.ts'
-import { join, needUser, type User } from './users.ts'
-import { get } from './db.ts'
+import { join, needUser } from './users.ts'
+import { settle } from './db.ts'
+import { me } from './me.ts'
+import * as offers from './offers.ts'
 
 type Ctx = { s: Session | null; b: Body; id: string; st: Storage; cookies: string[] }
 type Route = (c: Ctx) => Promise<unknown>
@@ -22,15 +24,13 @@ const routes: Record<string, Route> = {
   'GET /api/state': () => publicState(),
   'POST /api/auth/google': async (c) => { c.cookies.push(cookie(await issue(await verifyGoogle(c.b.credential)))) },
   'POST /api/auth/logout': async (c) => { c.cookies.push(cookie('', 0)) },
-  'GET /api/me': async ({ s }) => {
-    if (!s) return null
-    const u = await get<User>(`USER#${s.id}`)
-    return { email: s.email, school: s.school, admin: isAdmin(s), profile: u ? { role: u.role, name: u.name, dept: u.dept, year: u.role === 'alumni' ? u.studentNo : undefined, univ: u.univ, banned: u.banned } : null, requests: u ? await requests.mine(u) : [] }
-  },
+  'GET /api/me': (c) => me(c.s),
   'POST /api/profile': (c) => join(c.s, c.b),
 
   'GET /api/requests': async (c) => { return requests.openList(await alumni(c)) },
-  'POST /api/requests': async (c) => requests.create(await student(c), c.b),
+  'POST /api/requests': async (c) => { const made = await requests.create(await student(c), c.b); await offers.matchRequest(made.id); return made },
+  'POST /api/offer': async (c) => offers.save(await alumni(c), c.b),
+  'POST /api/offer/cancel': async (c) => offers.cancel(await alumni(c)),
   'POST /api/requests/:id/cancel': async (c) => requests.cancel(await student(c), c.id),
   'POST /api/requests/:id/upload': async (c) => requests.uploadTicket(await student(c), c.id, c.st),
   'POST /api/requests/:id/receipt': async (c) => requests.submitReceipt(await student(c), c.id, c.b, c.st),
@@ -54,13 +54,6 @@ const routes: Record<string, Route> = {
   'GET /api/admin': async (c) => { needAdmin(c); return admin.overview() },
   'PUT /api/admin/settings': async (c) => { needAdmin(c); return saveSettings(c.b) },
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); return admin.resolve(c.id, c.b) },
-}
-
-/** 누가 먼저 바꿔서 실패했으면 새로 읽고 다시 한다. 그래야 정확한 이유를 알려 주고, 두 번 누른 것은 성공으로 끝난다. */
-async function settle<T>(run: () => Promise<T>): Promise<T> {
-  for (let i = 1; ; i++) {
-    try { return await run() } catch (e) { if (!(e instanceof Fail && e.raced) || i >= 4) throw e }
-  }
 }
 
 function match(method: string, path: string): { run: Route; id: string } {

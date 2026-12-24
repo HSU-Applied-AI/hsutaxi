@@ -6,7 +6,7 @@ import { oneOf, text, type Body } from './input.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; studentNo: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
-  banned: boolean; createdAt: string; requestId?: string; rideId?: string; claims?: Set<string>; unsent: number; reports: number
+  banned: boolean; createdAt: string; requestId?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string; claims?: Set<string>; unsent: number; reports: number
 }
 export const userKey = (id: string) => ({ pk: `USER#${id}` })
 

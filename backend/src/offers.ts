@@ -1,0 +1,73 @@
+import { MAX_UNSENT_CLAIMS, config } from './config.ts'
+import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
+import { Fail, check } from './errors.ts'
+import { won, type Body } from './input.ts'
+import { cost, link, load, type Request } from './requests.ts'
+import { settings } from './settings.ts'
+import { userKey, type User } from './users.ts'
+
+/** 선배가 미리 올려 둔 도움. 한 선배에 하나. 한 사람에게 max원까지, 앞으로 left명 */
+type Offer = { pk: string; sponsorId: string; max: number; left: number; createdAt: string }
+const key = (id: string) => ({ pk: `OFFER#${id}` })
+const SAME_CLICK = 10e3
+
+export async function mine(u: User) {
+  const o = u.role === 'alumni' ? await get<Offer>(key(u.id).pk) : undefined
+  return o ? { max: o.max, left: o.left } : null
+}
+
+export async function save(u: User, b: Body) {
+  const s = await settings()
+  const max = won(b.max, 1000, s.perPerson, 'OVER_LIMIT'), left = won(b.count, 1, MAX_UNSENT_CLAIMS), createdAt = new Date().toISOString(), tag = `${max}/${left}`
+  // 두 번 눌러 두 배로 돕게 되는 일을 막는다. 첫 번째 것이 이미 이어져 사라졌어도 같은 클릭이면 다시 올리지 않는다.
+  const recent = new Date(Date.now() - SAME_CLICK).toISOString()
+  if (u.offerTag === tag && u.offeredAt! > recent) return
+  check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS')
+  await tx([
+    [{ Put: { TableName, Item: { ...key(u.id), sponsorId: u.id, max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET offeredAt = :at, offerTag = :tag', ConditionExpression: 'banned = :no AND (attribute_not_exists(offeredAt) OR offeredAt <= :recent OR offerTag <> :tag)', ExpressionAttributeValues: { ':at': createdAt, ':tag': tag, ':recent': recent, ':no': false } } }, 'CHANGED'],
+  ])
+  await matchOffer(u.id)
+}
+
+/** 이미 이어진 요청은 그대로 둔다. */
+export async function cancel(u: User) {
+  await tx([
+    [{ Delete: { TableName, Key: key(u.id) } }, 'CHANGED'],
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'REMOVE offeredAt, offerTag', ConditionExpression: 'attribute_exists(pk)' } }, 'CHANGED'],
+  ])
+}
+
+/** 요청 하나와 도움 하나를 잇는다. 남은 사람 수를 줄이는 일까지 한 트랜잭션이라 약속한 사람 수를 넘지 않는다. */
+async function pair(reqId: string, sponsorId: string) {
+  const [s, r, u, o] = await Promise.all([settings(), load(reqId), get<User>(userKey(sponsorId).pk), get<Offer>(key(sponsorId).pk)])
+  check(o && u && !u.banned, 'OFFER_GONE'); check(cost(r) <= o.max && !r.avoid?.has(sponsorId), 'NO_FIT')
+  const same = { ConditionExpression: '#left = :left AND createdAt = :at', ExpressionAttributeNames: { '#left': 'left' } }, was = { ':left': o.left, ':at': o.createdAt }
+  const use: Step = o.left > 1
+    ? [{ Update: { TableName, Key: key(sponsorId), ...same, UpdateExpression: 'SET #left = :next', ExpressionAttributeValues: { ...was, ':next': o.left - 1 } } }, 'OFFER_GONE']
+    : [{ Delete: { TableName, Key: key(sponsorId), ...same, ExpressionAttributeValues: was } }, 'OFFER_GONE']
+  await link(r, u, s, [use])
+}
+/** 이어졌으면 true. stop에 든 이유면 더 찾지 않는다. */
+async function each<T>(rows: T[], one: (row: T) => Promise<void>, stop: string[], once: boolean) {
+  for (const row of rows) {
+    try { await settle(() => one(row)); if (once) return } catch (e) {
+      if (!(e instanceof Fail)) throw e
+      if (['PAUSED', 'CLOSED', 'TOTAL_FULL', ...stop].includes(e.code)) return
+    }
+  }
+}
+/** 기다리는 요청 하나를, 금액이 맞는 도움 중 가장 먼저 올린 것과 잇는다. */
+export const matchRequest = (id: string) => quietly('match', async () => {
+  const r = await get<Request>(`REQ#${id}`)
+  if (r?.status !== 'open') return
+  const fit = (await list<Offer>('OFFER')).filter((o) => o.max >= cost(r))
+  await each(fit, (o) => pair(id, o.sponsorId), ['ALREADY_TAKEN', 'NOT_FOUND'], true)
+})
+/** 도움 하나를, 금액이 맞는 요청 중 가장 오래 기다린 것부터 잇는다. */
+export const matchOffer = (sponsorId: string) => quietly('match', async () => {
+  const o = await get<Offer>(key(sponsorId).pk)
+  if (!o) return
+  const fit = (await list<Request>('OPEN')).filter((r) => cost(r) <= o.max)
+  await each(fit, (r) => pair(r.id, sponsorId), ['OFFER_GONE', 'TOO_MANY_CLAIMS'], false)
+})

@@ -4,7 +4,7 @@ import { TableName, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { text, won, type Body } from './input.ts'
 import { settleReport, writeReport } from './reports.ts'
-import { needOpen, settings } from './settings.ts'
+import { needOpen, settings, type Settings } from './settings.ts'
 import type { Storage } from './storage.ts'
 import { userKey, type User } from './users.ts'
 
@@ -19,6 +19,8 @@ export type Request = {
   missingAt?: string; resentAt?: string; reportId?: string; missedBefore?: boolean
   /** 학생이나 운영자가 연결을 끊은 선배. 같은 요청을 다시 맡지 못한다. */
   refused?: Set<string>
+  /** 한 번 이어졌던 선배. 미리 돕기로는 다시 잇지 않는다. */
+  avoid?: Set<string>
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
@@ -30,7 +32,7 @@ const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefin
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
 export const breakable = (r: Request) => unsent(r) || (r.status === 'sent' && !!r.missingAt)
-const cost = (r: Request) => r.amount ?? r.estimate
+export const cost = (r: Request) => r.amount ?? r.estimate
 const now = () => new Date().toISOString()
 
 export async function load(id: unknown): Promise<Request> {
@@ -106,6 +108,10 @@ export async function openList(u: User) {
 export async function claim(u: User, id: unknown) {
   const [s, r] = await Promise.all([settings(), load(id)])
   if (r.sponsorId === u.id && unsent(r)) return
+  await link(r, u, s)
+}
+/** 선배와 요청을 잇는다. 직접 맡을 때와 미리 돕기가 같은 조건을 지킨다. more에는 함께 바뀌어야 하는 것을 넣는다. */
+export async function link(r: Request, u: User, s: Settings, more: Step[] = []) {
   check(!r.refused?.has(u.id), 'ALREADY_TAKEN')
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now()
@@ -113,13 +119,14 @@ export async function claim(u: User, id: unknown) {
     change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: r.photo ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
     money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
+    ...more,
   ])
 }
 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
 export async function reopen(r: Request, refuse = false) {
   const id = r.sponsorId!
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(id, r.id, r.status === 'sent' ? 'dropSent' : 'drop'), money({ used: -cost(r), linked: -1 })])
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(id, r.id, r.status === 'sent' ? 'dropSent' : 'drop'), money({ used: -cost(r), linked: -1 })])
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
@@ -134,6 +141,11 @@ export async function dropAll(u: User) {
     if (r?.studentId === u.id && (r.status === 'open' || unsent(r))) await withdraw(r)
     else if (r?.sponsorId === u.id && breakable(r)) await reopen(r, true)
   }
+}
+/** 영수증 마감이 지났는데 아직 안 올린 연결을 푼다. */
+export async function expire(u: User) {
+  const rows = (await myRows(u)).filter((r) => r.status === 'claimed')
+  if (rows.length && now() > (await settings()).proofCloseAt) for (const r of rows) await reopen(r)
 }
 const since = (at: string) => Date.now() - Date.parse(at)
 /** 안 들어왔다고 해서 바꾸는 것은 한 번뿐이다. 받고도 안 받았다고 하는 일을 막으려고 두 번째부터는 운영자가 푼다. */
@@ -217,9 +229,12 @@ export async function confirm(u: User, id: unknown, b: Body) {
   await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
 }
 
-export async function mine(u: User) {
+async function myRows(u: User) {
   const ids = [...(u.requestId ? [u.requestId] : []), ...(u.claims ?? [])]
-  const rows = (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
+  return (await Promise.all(ids.map((i) => get<Request>(`REQ#${i}`)))).filter((r): r is Request => !!r && (r.studentId === u.id || r.sponsorId === u.id))
+}
+export async function mine(u: User) {
+  const rows = await myRows(u)
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
     id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
