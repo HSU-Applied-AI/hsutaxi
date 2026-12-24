@@ -75,14 +75,14 @@ const routes: Record<string, Route> = {
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); await note(c, { what: 'report', target: [c.id], about: [(await get<Report>(`REPORT#${c.id}`))?.againstId], detail: String(c.b.action).slice(0, 10) }); return admin.resolve(c.id, c.b) },
 }
 
-function match(method: string, path: string): { run: Route; id: string } {
+function match(method: string, path: string): { run: Route; id: string; name: string } {
   const p = path.split('/'), id = p[3] === 'reports' ? p[4] : p[3]
   const exact = routes[`${method} ${path}`]
-  if (exact) return { run: exact, id: '' }
+  if (exact) return { run: exact, id: '', name: `${method} ${path}` }
   check(id && /^[0-9a-f-]{36}$/.test(id), 'NOT_FOUND')
-  const run = routes[`${method} ${path.replace(id, ':id')}`]
+  const name = `${method} ${path.replace(id, ':id')}`, run = routes[name]
   check(run, 'NOT_FOUND')
-  return { run, id }
+  return { run, id, name }
 }
 
 export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<APIGatewayProxyStructuredResultV2> {
@@ -90,8 +90,9 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
   // CloudFront를 거치면 뒤에서 두 번째가 실제 접속 주소다. 앞쪽은 보내는 사람이 꾸밀 수 있어 끝부분만 남긴다.
   const from = (e.headers['x-forwarded-for'] ?? e.requestContext.http.sourceIp ?? '').slice(-100)
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': method === 'GET' && e.rawPath === '/api/state' ? 'public, max-age=10' : 'no-store' }
+  let route = `${method} ?` // 없는 주소에는 무엇이 적혀 있을지 몰라 기록하지 않는다
   try {
-    const { run, id } = match(method, e.rawPath)
+    const { run, id, name } = match(method, e.rawPath); route = name
     let b: Body = {}
     if (method !== 'GET') {
       check(e.headers['content-type']?.startsWith('application/json'), 'BAD_INPUT') // 다른 사이트의 폼 전송을 막는다
@@ -106,8 +107,11 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
     if (s && isAdmin(s) && method !== 'GET' && !cookies.length) cookies.push(cookie(await issue({ ...s, at: undefined }), Math.max(0, s.until! - Math.floor(Date.now() / 1000))))
     return { statusCode: 200, headers, cookies, body: JSON.stringify(out ?? null) }
   } catch (err) {
-    if (err instanceof Fail) return { statusCode: err.status, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: err.code }) }
-    console.error(JSON.stringify({ route: `${method} ${e.rawPath.replace(/[0-9a-f-]{36}/g, ':id')}`, error: (err as Error).name, at: (err as Error).stack?.split('\n')[1]?.trim() })) // 입력값은 남기지 않는다
+    if (err instanceof Fail) {
+      if (err.status !== 401) console.warn(JSON.stringify({ route, status: err.status, code: err.code })) // 가입이 안 된다는 말이 오면 여기서 이유를 찾는다
+      return { statusCode: err.status, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: err.code }) }
+    }
+    console.error(JSON.stringify({ route, error: (err as Error).name, at: (err as Error).stack?.split('\n')[1]?.trim() })) // 입력값은 남기지 않는다
     return { statusCode: 500, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: 'SERVER' }) }
   }
 }

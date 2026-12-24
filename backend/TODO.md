@@ -10,7 +10,6 @@
   - 되면 303으로 `/#` + `state`로 보낸다. `state`는 `/request`, `/rides`, `/help`, `/login`, `/alerts` 중 하나만 받고, 아니면 `/login`으로 본다. 안 되면 303으로 `/?login=fail#/login`으로 보낸다.
   - 구글 콘솔의 승인된 리디렉션 URI에 `https://(실제 주소)/api/auth/google/callback`을 넣어야 한다.
 - **입금 확인 뒤 영수증 닫기**: `photo()`가 `done`이 된 뒤에도 맡은 선배에게 영수증을 보여 준다. 가입 동의에는 "입금을 확인할 때까지"라고 적어 두었으니, `done`이면 선배에게 `NOT_FOUND`를 준다. 학생 본인과 신고를 보는 운영자는 그대로 둔다.
-- **막힌 요청 기록 남기기**: `handler.ts`가 `Fail`(4xx)을 기록하지 않아서, 가입이 안 된다는 말이 들어와도 `BAD_INPUT`인지 `CONSENT_REQUIRED`인지 `NOT_YET`인지 알 수 없다. `console.warn`으로 `{ route, status, code }`만 남긴다. 500 때처럼 경로의 번호는 `:id`로 바꾸고, 메일·이름·계좌·입력값은 남기지 않는다. 로그인하지 않은 사람의 401은 많이 쌓이니 빼도 된다.
 
 ## 화면
 
