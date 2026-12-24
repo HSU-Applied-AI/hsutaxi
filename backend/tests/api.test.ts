@@ -136,7 +136,7 @@ test('취소와 다른 선배 찾기', async () => {
 
 test('합승: 네 명까지(동시에 눌러도), 한 방만, 대화방 주소는 들어온 사람만', async () => {
   const S = await Promise.all(Array.from({ length: 8 }, (_, i) => joinAs(`s${i}`, 'student')))
-  const ride = { area: '노원구', meet: '정문 앞', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc' }
+  const ride = { area: '노원구', meet: '정문 앞', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }
   for (const chat of ['https://open.kakao.com.evil.com/o/a', 'javascript:alert(1)', 'http://open.kakao.com/o/a']) assert.equal(await S[0]!('POST /api/rides', { ...ride, chat }), 'BAD_CHAT')
   assert.equal(await S[0]!('POST /api/rides', { ...ride, departAt: '2020-01-01' }), 'BAD_TIME')
   const { id } = await S[0]!('POST /api/rides', ride)
@@ -146,7 +146,7 @@ test('합승: 네 명까지(동시에 눌러도), 한 방만, 대화방 주소�
   const inIdx = got.indexOf(null) + 1, outIdx = got.indexOf('RIDE_FULL') + 1
   assert.equal(await S[inIdx]!('POST /api/rides', ride), 'ALREADY_RIDING'); assert.equal((await S[inIdx]!('GET /api/rides'))[0].chat, ride.chat)
   await S[inIdx]!(`POST /api/rides/${id}/leave`); assert.equal(await S[outIdx]!(`POST /api/rides/${id}/join`), null)
-  await S[0]!(`POST /api/rides/${id}/leave`); assert.equal((await S[outIdx]!('GET /api/rides')).length, 0)
+  assert.equal(await S[outIdx]!(`POST /api/rides/${id}/close`), 'NOT_FOUND'); await S[0]!(`POST /api/rides/${id}/close`); assert.equal((await S[outIdx]!('GET /api/rides')).length, 0)
   assert.ok((await S[outIdx]!('POST /api/rides', ride)).id) // 닫힌 방에 묶이지 않는다
 })
 

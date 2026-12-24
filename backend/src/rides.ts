@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { RIDE_SEATS, config } from './config.ts'
 import { TableName, get, list as query, tx } from './db.ts'
 import { check } from './errors.ts'
-import { oneOf, text, time, type Body } from './input.ts'
+import { oneOf, text, time, won, type Body } from './input.ts'
 import { needOpen, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
-export type Ride = { pk: string; id: string; hostId: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; chat: string; members: Set<string>; people: number }
+export type Ride = { pk: string; id: string; hostId: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; chat: string; fare?: number; members: Set<string>; people: number }
 const GONE = 30 * 60e3
 const gone = (r: Ride) => Date.parse(r.departAt) < Date.now() - GONE
 
@@ -24,7 +24,7 @@ export async function list(u: User) {
   const rows = await query<Ride>('RIDE', new Date(Date.now() - GONE).toISOString())
   return rows.map((r) => {
     const joined = r.members.has(u.id)
-    return { id: r.id, area: r.area, meet: r.meet, departAt: r.departAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: joined ? r.chat : undefined }
+    return { id: r.id, area: r.area, meet: r.meet, departAt: r.departAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: joined ? r.chat : undefined, fare: r.fare }
   })
 }
 
@@ -34,7 +34,7 @@ export async function create(u: User, b: Body) {
   check(Date.parse(departAt) > Date.now() && departAt <= s.closeAt, 'BAD_TIME')
   check(typeof b.chat === 'string' && b.chat.length < 200 && /^https:\/\/open\.kakao\.com\/[\w/?=&-]+$/.test(b.chat), 'BAD_CHAT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, area: text(b.area, 2, 20), meet: text(b.meet, 2, 30), departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, area: text(b.area, 2, 20), meet: text(b.meet, 2, 30), departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
     await seat(u, id),
   ])
   return { id }
@@ -51,13 +51,27 @@ export async function join(u: User, id: string) {
 }
 
 export const close = (r: Ride) => tx([[{ Delete: { TableName, Key: { pk: r.pk } } }, 'CHANGED']])
-/** 방장이 나가면 방을 닫는다. */
+/** 방장만 닫을 수 있다. 이미 닫힌 방이면 그대로 둔다. */
+export async function closeMine(u: User, id: string) {
+  const r = await get<Ride>(`RIDE#${id}`)
+  if (!r) return
+  check(r.hostId === u.id, 'NOT_FOUND')
+  await tx([[{ Delete: { TableName, Key: { pk: r.pk }, ConditionExpression: 'hostId = :u', ExpressionAttributeValues: { ':u': u.id } } }, 'CHANGED']])
+}
+/** 막힌 사람을 방에서 뺀다. 방장이었으면 닫는다. 오픈채팅이 그 사람 것이라 남은 사람에게 넘기면 안 된다. */
+export async function evict(u: User) {
+  const r = u.rideId ? await get<Ride>(`RIDE#${u.rideId}`) : undefined
+  if (r) await (r.hostId === u.id ? close(r) : leave(u, r.id))
+}
+/** 방장이 나가면 남은 사람 중 하나가 방장이 된다. 혼자였으면 닫는다. */
 export async function leave(u: User, id: string) {
   const r = await get<Ride>(`RIDE#${id}`)
   if (!r || !r.members.has(u.id)) return
-  if (r.hostId === u.id) return close(r)
+  const next = r.hostId === u.id ? [...r.members].find((m) => m !== u.id) : r.hostId
   await tx([
-    [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'ADD people :n DELETE members :m', ConditionExpression: 'contains(members, :u)', ExpressionAttributeValues: { ':n': -1, ':m': new Set([u.id]), ':u': u.id } } }, 'CHANGED'],
+    next
+      ? [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET hostId = :next ADD people :n DELETE members :m', ConditionExpression: 'hostId = :host AND contains(members, :u) AND contains(members, :next)', ExpressionAttributeValues: { ':n': -1, ':m': new Set([u.id]), ':u': u.id, ':host': r.hostId, ':next': next } } }, 'CHANGED']
+      : [{ Delete: { TableName, Key: { pk: r.pk }, ConditionExpression: 'people = :one AND contains(members, :u)', ExpressionAttributeValues: { ':one': 1, ':u': u.id } } }, 'CHANGED'],
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'REMOVE rideId', ConditionExpression: 'rideId = :r', ExpressionAttributeValues: { ':r': id } } }, 'CHANGED'],
   ])
 }

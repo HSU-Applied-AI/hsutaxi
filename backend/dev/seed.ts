@@ -27,7 +27,7 @@ export async function seed(st: Storage, photos: Map<string, Buffer>) {
     await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' })
   }
   const chat = 'https://open.kakao.com/o/example'
-  const r = await rides.create(await needUser(s('s0')), { area: '노원·도봉 방면', meet: '정문 버스정류장 앞', departAt: hours(1.5), who: 'any', chat })
+  const r = await rides.create(await needUser(s('s0')), { area: '노원·도봉 방면', meet: '정문 버스정류장 앞', departAt: hours(1.5), who: 'any', chat, fare: 24000 })
   await rides.join(await needUser(s('s1')), r.id); await rides.join(await needUser(s('s2')), r.id)
-  await rides.create(await needUser(s('s3')), { area: '은평·고양 방면', meet: '낙산관 앞', departAt: hours(2), who: 'women', chat })
+  await rides.create(await needUser(s('s3')), { area: '은평·고양 방면', meet: '낙산관 앞', departAt: hours(2), who: 'women', chat, fare: 31000 })
 }

@@ -45,6 +45,7 @@ const routes: Record<string, Route> = {
   'POST /api/rides': async (c) => rides.create(await student(c), c.b),
   'POST /api/rides/:id/join': async (c) => rides.join(await student(c), c.id),
   'POST /api/rides/:id/leave': async (c) => rides.leave(await student(c), c.id),
+  'POST /api/rides/:id/close': async (c) => rides.closeMine(await student(c), c.id),
   'POST /api/reports': async (c) => admin.report(await needUser(c.s), c.b),
 
   'GET /api/admin': async (c) => { needAdmin(c); return admin.overview() },

@@ -4,7 +4,7 @@ import { TableName, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 import { dropAll, reopen, withdraw, type Request } from './requests.ts'
-import { close, leave, type Ride } from './rides.ts'
+import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
@@ -44,7 +44,7 @@ export async function resolve(id: string, b: Body) {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     await tx([[{ Update: { TableName, Key: userKey(r.againstId), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'NOT_FOUND']])
     const u = (await get<User>(userKey(r.againstId).pk))!
-    await dropAll(u); if (u.rideId) await leave(u, u.rideId)
+    await dropAll(u); await evict(u)
   }
   const t = action === 'skip' ? undefined : await find(r)
   if (t && 'hostId' in t) await close(t)
