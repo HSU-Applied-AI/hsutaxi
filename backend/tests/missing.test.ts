@@ -41,7 +41,7 @@ test('선배가 다시 확인하면 학생이 볼 시간을 한 번만 더 준�
 
 test('뒤늦게 들어왔으면 그대로 확인하고 끝난다. 신고도 저절로 내려간다', async () => {
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), id = await toSent(s, a), url = `POST /api/requests/${id}`
-  await s(`${url}/missing`); assert.equal(await s(`${url}/confirm`), null); assert.equal((await reports()).length, 0); assert.deepEqual(await totals(), [18000, 1, 1]); assert.equal((await row(id)).account, undefined)
+  await s(`${url}/missing`); assert.equal(await s(`${url}/confirm`), null); assert.equal((await reports()).length, 0); assert.deepEqual(await totals(), [18000, 1, 1]); assert.equal(await get(`PAY#${id}`), undefined)
   assert.equal(await s(`${url}/missing`), 'CHANGED'); assert.equal(await s(`${url}/rematch`), 'CHANGED')
 })
 

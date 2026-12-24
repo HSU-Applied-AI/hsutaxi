@@ -6,6 +6,7 @@ import { Fail, check } from './errors.ts'
 import { text, won, type Body } from './input.ts'
 import { cleanJpeg } from './jpeg.ts'
 import { notify } from './mail.ts'
+import { dropPay, keepPay, livePay, putPay } from './pay.ts'
 import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings, type Settings } from './settings.ts'
 import type { Storage } from './storage.ts'
@@ -15,7 +16,7 @@ import { userKey, type User } from './users.ts'
 export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
   studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; area: string; estimate: number; amount?: number
-  photo?: string; bank?: string; account?: string; holder?: string; thanks?: string
+  photo?: string; thanks?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
   /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지 */
@@ -93,7 +94,8 @@ export async function create(u: User, b: Body) {
 /** 요청을 내린다. 학생이 취소할 때와 운영자가 신고를 처리할 때 같이 쓴다. */
 export async function withdraw(r: Request) {
   await tx([
-    change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined, bank: undefined, account: undefined, holder: undefined }),
+    change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined }),
+    dropPay(r.id),
     [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${r.missedBefore ? 'SET received = :y ' : ''}REMOVE requestId ADD past :r`, ConditionExpression: 'requestId = :id', ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(r.missedBefore ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
     ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), ...unlink(r)] : []),
   ])
@@ -120,9 +122,9 @@ export async function claim(u: User, id: unknown) {
 export async function link(r: Request, u: User, s: Settings, more: Step[] = []) {
   check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
-  const at = now()
+  const at = now(), ready = !!r.photo && !!(await livePay(r.id)) // 계좌가 이미 지워졌으면 학생이 다시 적어야 한다
   await tx([
-    change(r, { status: r.photo ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: r.photo ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
+    change(r, { status: ready ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: ready ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
     money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
     ...more,
@@ -181,7 +183,10 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   const amount = Math.min(won(b.actual, 1000, 1_000_000), r.estimate), account = String(b.account ?? '').replace(/[\s-]/g, '')
   check(/^\d{8,16}$/.test(account), 'BAD_INPUT')
   const bank = text(b.bank, 2, 20), holder = text(b.holder, 2, 20)
-  if (r.status === 'receipt' && r.amount === amount && r.bank === bank && r.account === account && r.holder === holder) return
+  if (r.status === 'receipt' && r.amount === amount) {
+    const p = await livePay(r.id)
+    if (p?.bank === bank && p.account === account && p.holder === holder) return
+  }
   check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
   const more = amount - cost(r) // 다시 올릴 때는 직전 금액과의 차이만 고친다
   check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
@@ -190,7 +195,7 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   const clean = sent && cleanJpeg(sent), photo = sent ? `receipts/${r.id}-${randomUUID()}.jpg` : r.photo! // 돌려받은 뒤 사진은 그대로 두고 금액이나 계좌만 고칠 수 있다
   if (sent) { check(clean, 'NO_PHOTO'); await st.write(photo, clean) }
   try {
-    await tx([change(r, { status: 'receipt', amount, photo, receiptAt: now(), bank, account, holder, returned: undefined, returnedAt: undefined }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+    await tx([change(r, { status: 'receipt', amount, photo, receiptAt: now(), returned: undefined, returnedAt: undefined }), putPay(r.id, { bank, account, holder }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
   } catch (e) {
     if (sent && e instanceof Fail) await quietly('photo', () => st.remove(photo)) // 저장됐는지 모르는 실패면 사진을 남겨 둔다
     throw e
@@ -218,7 +223,7 @@ export async function markSent(u: User, id: unknown) {
   check(r.sponsorId === u.id, 'NOT_FOUND')
   if (r.status === 'sent' || r.status === 'done') return
   check(r.status === 'receipt', 'CHANGED')
-  await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid')])
+  await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid'), ...(await keepPay(r.id, true))])
   await notify(r.studentId)
 }
 /** 학생: 보냈다는데 안 들어왔다. 우리는 은행 기록을 볼 수 없으므로 선배에게 다시 확인을 청하고 운영자에게도 알린다. */
@@ -230,6 +235,7 @@ export async function notReceived(u: User, id: unknown) {
   const reportId = randomUUID()
   await tx([
     change(r, { missingAt: now(), reportId }),
+    ...(await keepPay(r.id, false)), // 다시 보내야 할 수 있으니 해결될 때까지 둔다
     writeReport({ target: 'request', targetId: r.id, reporterId: u.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
   ])
   await notify(r.sponsorId)
@@ -249,7 +255,7 @@ export async function confirm(u: User, id: unknown, b: Body) {
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
+  await tx([change(r, { status: 'done', doneAt: now(), thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
   await notify(r.sponsorId)
 }
 
@@ -260,10 +266,11 @@ export async function myRows(u: User) {
 export async function mine(u: User) {
   const rows = await myRows(u)
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({
+  // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
+  const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
+  return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
     id: r.id, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, hasPhoto: !!r.photo, thanks: r.thanks,
     createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r),
-    // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
-    ...(u.banned || (r.studentId !== u.id && r.status !== 'receipt' && r.status !== 'sent') ? {} : { bank: r.bank, account: r.account, holder: r.holder }),
-  }))
+    ...(see(r) ? await livePay(r.id) : {}),
+  })))
 }

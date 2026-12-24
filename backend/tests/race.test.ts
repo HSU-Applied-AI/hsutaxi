@@ -35,7 +35,7 @@ async function audit(S: number, A: number) {
     assert.deepEqual([...(u.claims ?? [])].sort(), mine.map((r) => r.id).sort()); assert.equal(u.unsent, mine.filter((r) => ['claimed', 'receipt'].includes(r.status)).length); assert.ok(u.unsent <= 3)
     if (u.requestId) assert.equal(rows.find((r) => r.id === u.requestId).studentId, u.id)
   }
-  for (const r of rows) { assert.equal(!!r.listKey, r.status === 'open'); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); if (['done', 'cancelled'].includes(r.status)) assert.equal(r.account, undefined) }
+  for (const r of rows) { assert.equal(!!r.listKey, r.status === 'open'); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); const pay = await get(`PAY#${r.id}`); if (['done', 'cancelled'].includes(r.status)) assert.equal(pay, undefined); if (['receipt', 'sent'].includes(r.status)) assert.ok(pay) }
 }
 
 test('맡는 순간 운영자가 멈추면 한도가 찼다고 하지 않고 멈췄다고 알린다', async () => {

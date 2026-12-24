@@ -27,6 +27,9 @@ export const REMATCH_HOURS = 12
 /** ‘안 들어왔어요’를 누른 뒤 이 시간이 지나도 해결되지 않으면 다른 선배를 찾을 수 있다. */
 export const MISSING_MINUTES = 30
 
+/** 선배가 보냈다고 한 뒤 학생이 확인하지 않아도 이 날수가 지나면 계좌를 지운다. */
+export const ACCOUNT_DAYS = 3
+
 /** 처음 켤 때 한 번 저장되는 값. 뒤에는 운영자 화면에서 바꾼다. */
 export const defaultSettings = {
   openAt: '2026-12-27T03:00:00.000Z', // 12-27 12:00 KST
