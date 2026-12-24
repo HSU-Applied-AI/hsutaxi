@@ -9,9 +9,10 @@ import { Alumni } from './pages/Alumni'
 import { Home } from './pages/Home'
 import { Join, Login } from './pages/Join'
 import { Privacy, Terms } from './pages/Legal'
+import { My } from './pages/My'
 import { Rides } from './pages/Rides'
 import { Student } from './pages/Student'
-import { AppContext, Empty, Notice, useApp, useRun } from './ui'
+import { AppContext, Empty, Icon, Notice, useApp } from './ui'
 
 const DemoBar = DEMO ? lazy(() => import('./DemoBar')) : null
 const path = () => location.hash.replace(/^#/, '') || '/'
@@ -47,30 +48,33 @@ function App() {
   return (
     <AppContext value={{ ...data, tick, reload, say }}>
       {DemoBar && <Suspense><DemoBar /></Suspense>}
-      <Header at={at} />
+      <Header />
       {error && <div className="offline" role="alert">{error}</div>}
-      <main className={at === '/' ? '' : 'page'} key={data.me?.email ?? 'guest'}><Page at={at} /></main>
-      <Footer />
+      <main className="page" key={at + (data.me?.email ?? '')}><Page at={at} /></main>
+      <Tabs at={at} />
       <div className={`toast ${toast?.bad ? 'bad' : ''}`} role="status" hidden={!toast}>{toast?.text}</div>
     </AppContext>
   )
 }
 
-function Header({ at }: { at: string }) {
-  const { me } = useApp(), { busy, run } = useRun(), role = me?.profile?.role
-  const tabs: [string, string][] = [
-    ['/', '처음'],
-    ...(role === 'alumni' ? [] : [['/request', role ? '내 요청' : '택시비 요청'], ['/rides', '같이 타기']] as [string, string][]),
-    ...(role === 'student' ? [] : [['/help', '후배 돕기']] as [string, string][]),
-    ...(me?.admin ? [['/admin', '운영']] as [string, string][] : []),
-  ]
+function Header() {
   return (
     <header>
-      <a className="brand" href="#/"><img src="/icon.svg" alt="" width="28" height="28" />{NAME}</a>
-      <nav aria-label="메뉴">{tabs.map(([to, name]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}>{name}</a>)}</nav>
-      {me ? <button className="account" disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'), '로그아웃했어요.')}>로그아웃</button> : <a className="account" href="#/login">로그인</a>}
+      <a className="brand" href="#/"><img src="/icon.svg" alt="" width="30" height="30" />{NAME}</a>
+      <a className="round" href="#/me" aria-label="내 정보"><Icon name="person" /></a>
     </header>
   )
+}
+
+function Tabs({ at }: { at: string }) {
+  const { me } = useApp(), role = me?.profile?.role
+  const tabs: [string, string, string][] = [
+    ['/', '홈', 'home'],
+    ...(role === 'alumni' ? [] : [['/request', role ? '내 요청' : '요청', 'car'], ['/rides', '같이 타기', 'people']] as [string, string, string][]),
+    ...(role === 'student' ? [] : [['/help', '후배 돕기', 'heart']] as [string, string, string][]),
+    ...(me?.admin ? [['/admin', '운영', 'tune']] as [string, string, string][] : []),
+  ]
+  return <nav aria-label="메뉴">{tabs.map(([to, name, icon]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><Icon name={icon} />{name}</a>)}</nav>
 }
 
 /** 로그인 → 가입 → 역할 순서로 확인하고 맞는 화면을 연다. */
@@ -91,21 +95,12 @@ function Page({ at }: { at: string }) {
     case '/request': return <Gate role="student"><Student /></Gate>
     case '/rides': return <Gate role="student"><Rides /></Gate>
     case '/help': return <Gate role="alumni"><Alumni /></Gate>
+    case '/me': return <My />
     case '/admin': return me?.admin ? <Admin /> : <Empty title="없는 화면이에요"><a href="#/">처음으로</a></Empty>
     case '/terms': return <Terms />
     case '/privacy': return <Privacy />
     default: return <Empty title="없는 화면이에요"><a href="#/">처음으로</a></Empty>
   }
-}
-
-function Footer() {
-  return (
-    <footer>
-      <p>학교나 총학생회가 운영하는 서비스가 아닙니다. 돈은 선배가 후배 계좌로 직접 보내고, {NAME}은 받거나 맡아 두지 않습니다.</p>
-      <p>운영 {OPERATOR.name} · 문의 {OPERATOR.contact}</p>
-      <p><a href="#/terms">이용약관</a><a href="#/privacy">개인정보처리방침</a></p>
-    </footer>
-  )
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

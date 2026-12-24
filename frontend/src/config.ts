@@ -1,5 +1,5 @@
 /** 이름·행사·학교가 바뀌면 여기만 고친다(브라우저 탭 이름은 index.html). */
-export const NAME = '한성멋선'
+export const NAME = '부기택시'
 export const EVENT = { title: '한성대 학생총회', when: '12월 28일(월) 오후 5시', where: '낙산관 체육관' } // 총학생회 공지 원문으로 확인할 것
 export const SCHOOL_DOMAIN = 'hansung.ac.kr'
 export const CONSENT_VERSION = '2026-12-24'

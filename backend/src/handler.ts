@@ -25,7 +25,7 @@ const routes: Record<string, Route> = {
   'GET /api/me': async ({ s }) => {
     if (!s) return null
     const u = await get<User>(`USER#${s.id}`)
-    return { email: s.email, school: s.school, admin: isAdmin(s), profile: u ? { role: u.role, name: u.name, dept: u.dept, banned: u.banned } : null, requests: u ? await requests.mine(u) : [] }
+    return { email: s.email, school: s.school, admin: isAdmin(s), profile: u ? { role: u.role, name: u.name, dept: u.dept, year: u.role === 'alumni' ? u.studentNo : undefined, banned: u.banned } : null, requests: u ? await requests.mine(u) : [] }
   },
   'POST /api/profile': (c) => join(c.s, c.b),
 

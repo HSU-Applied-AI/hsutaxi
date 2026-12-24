@@ -51,6 +51,20 @@ test('구글 신분증: 학교 소속 값이 있어야 재학생, 위조·만료
   for (const c of [card({}, bad.privateKey), card({}, privateKey, 'other-app'), card({}, privateKey, 'test-client', '-1h'), card({ email_verified: false })]) await assert.rejects(v(await c), /LOGIN_REQUIRED/)
 })
 
+test('선배의 학번은 맡은 후배에게만 보이고, 연결이 끊기면 사라진다', async () => {
+  const p = { role: 'alumni', name: '홍길동', studentNo: '2171234', consent: 'v1' }
+  assert.equal(await as('a9')('POST /api/profile', p), 'BAD_INPUT') // 선배는 두 자리만
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni', false), z = await joinAs('s2', 'student')
+  assert.equal((await a('GET /api/me')).profile.year, '18'); assert.equal((await s('GET /api/me')).profile.year, undefined)
+  const { id } = await s('POST /api/requests', ask())
+  await a(`POST /api/requests/${id}/claim`)
+  const seen = await first(s)
+  assert.equal(seen.sponsorYear, '18')
+  assert.ok(!JSON.stringify(seen).includes('홍길동')); assert.equal((await z('GET /api/me')).requests.length, 0)
+  await a(`POST /api/requests/${id}/release`)
+  const after = await first(s); assert.deepEqual([after.sponsorYear, after.sponsorSchool], [undefined, undefined])
+})
+
 test('가입과 역할', async () => {
   const p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' }
   assert.equal(await as('g', { school: false })('POST /api/profile', p), 'SCHOOL_ACCOUNT_REQUIRED')
