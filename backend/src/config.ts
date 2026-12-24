@@ -21,8 +21,10 @@ export const config = {
 /** 운영자도 넘길 수 없는 한도. 전체 한도는 기부금품 등록 기준(1천만 원)보다 낮게 둔다. */
 export const HARD = { perPerson: 50_000, totalCap: 9_900_000 }
 export const RIDE_SEATS = 4
-/** 택시 타는 곳. 이 목록 밖에서 탄 택시는 돕지 않는다. 화면(frontend/src/config.ts)과 똑같아야 한다. */
-export const STARTS = ['한성대 정문', '한성대 후문', '한성대입구역', '창신역', '학교와 두 역 사이 길'] as const
+/** home: 학교에서 집으로 가는 길, come: 학교로 오는 길 */
+export const WAYS = ['home', 'come'] as const
+/** 학교 쪽에서 타거나 내리는 곳. 이 목록 밖이면 돕지 않는다. 화면(frontend/src/config.ts)과 똑같아야 한다. */
+export const PLACES = ['한성대 정문', '한성대 후문', '한성대입구역', '창신역', '학교와 두 역 사이 길'] as const
 export const MAX_UNSENT_CLAIMS = 3
 /** 영수증을 올린 뒤 이 시간이 지나도 선배가 안 보내면 다른 선배를 찾을 수 있다. */
 export const REMATCH_HOURS = 12

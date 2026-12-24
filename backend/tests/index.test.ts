@@ -6,7 +6,7 @@ const { list } = await import('../src/db.ts')
 test('목록 색인에는 학생·신고자 식별값과 오픈채팅 주소가 복사되지 않고, 들어간 사람은 주소를 본다', async () => {
   await resetTable(); await op('PUT /api/admin/settings', window)
   const s = await joinAs('student-one', 'student'), z = await joinAs('s2', 'student'), a = await joinAs('alumni-one', 'alumni'), chat = 'https://open.kakao.com/o/abc'
-  const { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true }); await a('POST /api/reports', { target: 'request', id, reason: '이상해요' })
+  const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true }); await a('POST /api/reports', { target: 'request', id, reason: '이상해요' })
   const departAt = new Date(Date.now() + 3600e3).toISOString(); await s('POST /api/rides', { area: '노원구', meet: '한성대 정문', departAt, who: 'any', chat, fare: 24000 })
   const [r] = await list<any>('OPEN'), [p] = await list<any>('REPORT'), [d] = await list<any>('RIDE')
   assert.equal(r.studentId, undefined); assert.equal(p.reporterId, undefined); assert.equal(d.chat, undefined)

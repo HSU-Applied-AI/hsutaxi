@@ -4,7 +4,7 @@ import { joinAs, op, resetTable, window } from './setup.ts'
 const { get } = await import('../src/db.ts')
 
 beforeEach(async () => { await resetTable(); await op('PUT /api/admin/settings', window) })
-const ride = (o = {}) => ({ area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000, ...o })
+const ride = (o = {}) => ({ way: 'home', area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000, ...o })
 const students = (n: number) => Promise.all(Array.from({ length: n }, (_, i) => joinAs(`s${i}`, 'student')))
 
 test('예상 요금은 1천 원부터 100만 원까지', async () => {

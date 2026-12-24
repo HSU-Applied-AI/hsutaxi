@@ -8,7 +8,7 @@ beforeEach(async () => { await resetTable(); await op('PUT /api/admin/settings',
 const paper = { actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' }, sec = () => Math.floor(Date.now() / 1000)
 const ttl = async (id: string) => (await get<any>(`PAY#${id}`))?.ttl as number | undefined
 async function receipt() {
-  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true }), url = `POST /api/requests/${id}`
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true }), url = `POST /api/requests/${id}`
   await a(`${url}/claim`); await s(`${url}/upload`); assert.equal(await s(`${url}/receipt`, paper), null); return { s, a, id: id as string, url }
 }
 type Me = Awaited<ReturnType<typeof joinAs>>
