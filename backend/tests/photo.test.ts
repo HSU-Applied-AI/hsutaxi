@@ -10,7 +10,7 @@ const paper = (o = {}) => ({ actual: 18000, bank: '국민은행', account: '123-
 const part = (m: number, body: string) => { const b = Buffer.from(body), h = Buffer.from([0xff, m, 0, 0]); h.writeUInt16BE(b.length + 2, 2); return Buffer.concat([h, b]) }
 const withPart = (p: Buffer) => Buffer.concat([SAMPLE.subarray(0, 2), p, SAMPLE.subarray(2)])
 async function claimed() {
-  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); return { s, a, id: id as string, url: `POST /api/requests/${id}`, up: `receipts/new/${id}.jpg` }
 }
 const stored = async (id: string) => (await get<any>(`REQ#${id}`))!.photo as string

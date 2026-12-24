@@ -12,7 +12,7 @@ const raw = async (token: string, route: string, body = {}) => { const [method, 
 const boss = { id: 'op', email: 'op@example.com', school: false }
 
 test('운영자가 본 것과 한 일이 남고, 정보 주인은 되돌릴 수 없는 값으로 남는다', async () => {
-  const s = await joinAs('student-one', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  const s = await joinAs('student-one', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); await s(`POST /api/requests/${id}/receipt`, { actual: 18000, bank: '국민은행', account: '12345678', holder: '홍길동' })
   await a('POST /api/reports', { target: 'request', id, reason: '이상해요' }); const [r] = (await op('GET /api/admin')).reports
   for (let i = 0; i < 3; i++) await op('GET /api/admin') // 저절로 새로 읽은 것

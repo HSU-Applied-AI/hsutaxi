@@ -11,7 +11,7 @@ const first = async (me: Me) => (await me('GET /api/me')).requests[0]
 const totals = async () => { const s = await op('GET /api/admin'); return [s.used, s.linked, s.done] }
 const row = async (id: string) => (await get<any>(`REQ#${id}`))!
 async function toReceipt(s: Me, a: Me) {
-  const { id } = await s('POST /api/requests', { area: '노원구', estimate: 20000, attending: true })
+  const { id } = await s('POST /api/requests', { start: '창신역', area: '노원구', estimate: 20000, attending: true })
   await a(`POST /api/requests/${id}/claim`); await s(`POST /api/requests/${id}/upload`); assert.equal(await s(`POST /api/requests/${id}/receipt`, paper()), null)
   return id as string
 }

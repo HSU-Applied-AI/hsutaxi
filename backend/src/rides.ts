@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { RIDE_SEATS, config } from './config.ts'
+import { RIDE_SEATS, STARTS, config } from './config.ts'
 import { TableName, get, list as query, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, time, won, type Body } from './input.ts'
@@ -33,9 +33,11 @@ export async function create(u: User, b: Body) {
   const s = await settings(); needOpen(s)
   const departAt = time(b.departAt), id = randomUUID()
   check(Date.parse(departAt) > Date.now() && departAt <= s.closeAt, 'BAD_TIME')
+  const meet = text(b.meet, 2, 30)
+  check(STARTS.some((s) => meet === s || meet.startsWith(s + ' ')), 'BAD_INPUT')
   check(typeof b.chat === 'string' && b.chat.length < 200 && /^https:\/\/open\.kakao\.com\/[\w/?=&-]+$/.test(b.chat), 'BAD_CHAT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, area: text(b.area, 2, 20), meet: text(b.meet, 2, 30), departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, area: text(b.area, 2, 20), meet, departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
     await seat(u, id),
   ])
   return { id }

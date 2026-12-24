@@ -1,4 +1,5 @@
 import { api, clock, day, won, type OpenReq, type Req } from '../api'
+import { START_DONGS } from '../config'
 import { AskButton, Empty, Field, Loading, MoneyInput, Notice, PhotoButton, ReportButton, digits, useApp, useGet, useRun } from '../ui'
 
 export function Alumni() {
@@ -18,7 +19,7 @@ export function Alumni() {
         {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title="지금 기다리는 후배가 없어요">기다리지 않아도 돼요. 위에서 미리 올려 두면 새 요청과 저절로 이어져요.</Empty> : (
           <ul className="list">{data.map((r) => (
             <li key={r.id}>
-              <div><strong>{r.area}</strong><span className="hint">{r.arrived ? '집에 도착해서 영수증까지 올렸어요' : `${clock(r.createdAt)}에 올림`}</span></div>
+              <div><strong>{r.area}</strong><span className="hint">{r.start && <>{r.start}에서<br /></>}{r.arrived ? '집에 도착해서 영수증까지 올렸어요' : `${clock(r.createdAt)}에 올림`}</span></div>
               <span className="won">{won(r.amount)}</span>
               <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed} title={`${r.area} 후배를 맡을까요?`} yes="맡을게요"
                 text={`${r.arrived ? '' : '최대 '}${won(r.amount)}을 후배 계좌로 직접 보내게 돼요. ${r.arrived ? '계좌가 바로 보여요.' : '실제 요금이 더 적으면 그만큼만 보내요.'} 후배에게는 ‘${p.year}학번 선배 부기’로 보여요.`}
@@ -56,7 +57,7 @@ function Offer() {
   )
 }
 
-const RETURN = ['사진이 잘 안 보여요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '계좌로 보낼 수 없다고 나와요', '다른 이유가 있어요']
+const RETURN = ['탄 곳이나 시각이 안 보여요', '한성대 근처에서 탄 택시가 아니에요', '사진이 잘 안 보여요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '계좌로 보낼 수 없다고 나와요', '다른 이유가 있어요']
 
 function Claimed({ r }: { r: Req }) {
   const { say, state: s } = useApp(), { busy, run } = useRun()
@@ -65,11 +66,13 @@ function Claimed({ r }: { r: Req }) {
   return (
     <li className="card">
       <div className="head"><strong>{r.area}</strong><span className="won">{won(r.amount ?? r.estimate)}</span></div>
+      {r.start && <p className="hint">{r.start}에서</p>}
       {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 집에 가는 중이에요. 영수증을 올리면 계좌가 보여요.'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 저절로 풀려요.</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>
           <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
           <p>영수증을 확인하고 은행 앱에서 {won(r.amount!)}을 보낸 다음 ‘보냈어요’를 눌러 주세요.</p>
+          <ul className="checks"><li>{r.start ? `${r.start}에서 탔다고 했어요. ` : ''}영수증의 탄 곳이 한성대 근처({START_DONGS})인지 봐 주세요.</li><li>후배 통장에 내 이름이 찍힐 수 있어요. 알리고 싶지 않으면 은행 앱에서 ‘받는 분 통장 표시’를 바꿔 주세요.</li></ul>
           <div className="row">
             <AskButton label="보냈어요" kind="main" disabled={busy} title="정말 보냈나요?" text={`${r.holder} 님에게 ${won(r.amount!)}을 보낸 뒤에 눌러 주세요. 누르면 되돌릴 수 없어요.`} yes="보냈어요" onYes={() => void run(() => api('POST', `/requests/${r.id}/sent`), '후배에게 알렸어요.')} />
             <button type="button" className="ghost" onClick={() => void copy()}>계좌 복사</button>

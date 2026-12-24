@@ -55,7 +55,7 @@ export async function get<T>(pk: string): Promise<T | undefined> {
  * 목록 색인에 복사되는 칸. list로 읽은 기록에는 이것과 pk·listKey·listAt만 있다고 보고 쓴다. DynamoDB 한도는 20개다.
  * 시험용 표는 이대로 만든다. 배포 쪽(infra/data.tf)이 전부 복사해도 돌아가지만, 똑같이 줄여야 개인정보가 덜 퍼진다.
  */
-export const LISTED = ['id', 'area', 'createdAt', 'estimate', 'amount', 'photo', 'refused', 'max', 'target', 'targetId', 'reason', 'against', 'againstId', 'meet', 'who', 'hostId', 'members', 'people', 'fare']
+export const LISTED = ['id', 'start', 'area', 'createdAt', 'estimate', 'amount', 'photo', 'refused', 'max', 'target', 'targetId', 'reason', 'against', 'againstId', 'meet', 'who', 'hostId', 'members', 'people', 'fare']
 /** 목록 색인: OPEN(기다리는 요청) · RIDE(합승 방) · REPORT(안 본 신고) · OFFER(미리 돕기) · LOG(운영자 기록) */
 export async function list<T>(listKey: string, from = ' ', max = 500): Promise<T[]> {
   const out: T[] = []
