@@ -1,0 +1,31 @@
+import { SignJWT, createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
+import { config } from './config.ts'
+import { check } from './errors.ts'
+
+export type Session = { id: string; email: string; school: boolean }
+
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
+const secret = () => { check(config.sessionSecret.length >= 32, 'NOT_CONFIGURED'); return new TextEncoder().encode(config.sessionSecret) }
+
+/**
+ * 구글이 서명한 신분증을 확인한다. 학교 계정인지는 메일 주소 글자가 아니라 hd(학교 Workspace 소속) 값으로 본다.
+ * 개인 구글 계정도 학교 메일을 연락처로 등록할 수 있기 때문이다.
+ */
+export async function verifyGoogle(credential: unknown, keys: JWTVerifyGetKey = googleKeys): Promise<Session> {
+  check(typeof credential === 'string' && credential.length < 5000, 'BAD_INPUT'); check(config.googleClientId, 'NOT_CONFIGURED')
+  const { payload: p } = await jwtVerify(credential, keys, { issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: config.googleClientId })
+    .catch(() => ({ payload: null }))
+  check(p?.sub && typeof p.email === 'string' && p.email_verified === true, 'LOGIN_REQUIRED')
+  const email = p.email.toLowerCase()
+  return { id: p.sub, email, school: p.hd === config.schoolDomain && email.endsWith('@' + config.schoolDomain) }
+}
+
+export const issue = (s: Session) =>
+  new SignJWT({ email: s.email, school: s.school }).setProtectedHeader({ alg: 'HS256' }).setSubject(s.id).setIssuedAt().setExpirationTime('4d').sign(secret())
+
+export async function readSession(token: string | undefined): Promise<Session | null> {
+  if (!token) return null
+  const r = await jwtVerify(token, secret(), { algorithms: ['HS256'] }).catch(() => null)
+  return r?.payload.sub ? { id: r.payload.sub, email: String(r.payload.email), school: r.payload.school === true } : null
+}
+export const isAdmin = (s: Session | null) => !!s && config.admins.includes(s.email)
