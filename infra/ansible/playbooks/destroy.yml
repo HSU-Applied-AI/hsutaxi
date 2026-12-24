@@ -1,0 +1,64 @@
+---
+- name: 한성멋선 행사 종료 후 데이터 파기 및 AWS 리소스 전체 삭제
+  hosts: localhost
+  gather_facts: true
+  vars_files:
+    - ../group_vars/all.yml
+  pre_tasks:
+    - name: 로컬 운영 변수 파일 확인 (group_vars/prod.yml)
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../group_vars/prod.yml"
+      register: prod_vars_file
+
+    - name: 로컬 운영 변수 로드
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../group_vars/prod.yml"
+      when: prod_vars_file.stat.exists
+
+    - name: 파괴적 삭제 명시 확인 가드
+      ansible.builtin.assert:
+        that:
+          - confirm_destroy == 'YES'
+        fail_msg: >-
+          안전장치: 전체 AWS 리소스와 영수증·기록을 삭제하려면
+          '-e confirm_destroy=YES' 를 명시해 실행하세요.
+  roles:
+    - preflight
+  tasks:
+    - name: Terraform 출력 조회
+      ansible.builtin.command:
+        cmd: terraform output -json
+        chdir: "{{ infra_dir }}"
+      register: destroy_tf_out
+      changed_when: false
+
+    - name: 버킷 이름 추출
+      ansible.builtin.set_fact:
+        tf_outputs: "{{ destroy_tf_out.stdout | from_json }}"
+
+    - name: 비공개 영수증 및 정적 웹 S3 버킷 비우기
+      ansible.builtin.command:
+        cmd: "aws --profile {{ tf_cfg.aws_profile }} --region {{ tf_cfg.region }} s3 rm s3://{{ item }} --recursive"
+      loop:
+        - "{{ tf_outputs.receipts_bucket.value }}"
+        - "{{ tf_outputs.web_bucket.value }}"
+      changed_when: true
+
+    - name: DynamoDB 삭제 보호 해제
+      ansible.builtin.command:
+        cmd: >-
+          terraform apply -input=false -auto-approve
+          -var-file={{ tfvars_file }}
+          -var=deletion_protection=false
+          -target=aws_dynamodb_table.main
+        chdir: "{{ infra_dir }}"
+      changed_when: true
+
+    - name: Terraform 전체 리소스 삭제
+      ansible.builtin.command:
+        cmd: >-
+          terraform destroy -input=false -auto-approve
+          -var-file={{ tfvars_file }}
+          -var=deletion_protection=false
+        chdir: "{{ infra_dir }}"
+      changed_when: true
