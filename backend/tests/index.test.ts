@@ -19,6 +19,6 @@ test('목록 색인에는 학생·신고자 식별값과 오픈채팅 주소가 
 test('인프라의 listed 색인 칸이 LISTED와 같다', async () => {
   const { readFile } = await import('node:fs/promises')
   const tf = await readFile(new URL('../../infra/data.tf', import.meta.url), 'utf8')
-  const keys = tf.match(/non_key_attributes\s*=\s*\[([^\]]*)\]/)![1].match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1))
+  const keys = tf.match(/non_key_attributes\s*=\s*\[([^\]]*)\]/)![1]!.match(/"([^"]+)"/g)!.map((s) => s.slice(1, -1))
   assert.deepEqual(keys.sort(), [...LISTED].sort())
 })
