@@ -49,7 +49,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       return { email: `${who}@example.com`, school: who !== 'alumni', admin: who === 'admin', profile: p ?? null, requests: rows.filter((x) => x.student === who || x.sponsor === who).map((x) => ({ ...x })) } satisfies Me
     }
     case 'POST /auth/:id': case 'POST /auth/:id/': who = 'guest'; return null
-    case 'POST /profile': people[who] = { role: b.role, name: b.name, dept: b.dept, banned: false }; return null
+    case 'POST /profile': need((b.role === 'student' ? ['terms', 'privacy', 'sensitive', 'share'] : ['terms', 'privacy', 'sensitive']).every((c) => b.agreed?.includes(c)), 'CONSENT_REQUIRED'); people[who] = { role: b.role, name: b.name, dept: b.dept, banned: false }; return null
     case 'GET /requests': return rows.filter((x) => x.status === 'open').map((x) => ({ id: x.id, area: x.area, amount: cost(x), arrived: x.hasPhoto, createdAt: x.createdAt }))
     case 'POST /requests':
       need(!settings.paused, 'PAUSED'); need(b.estimate >= 1000 && b.estimate <= settings.perPerson, 'OVER_LIMIT'); need(!rows.some((x) => x.student === who), 'ALREADY_REQUESTED')

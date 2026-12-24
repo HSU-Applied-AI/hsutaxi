@@ -8,7 +8,7 @@ export function Home() {
   const line = s.paused ? '운영자가 잠시 멈춰 두었어요. 이미 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}에 열려요`
     : s.now <= s.closeAt ? `${day(s.closeAt)}까지 요청할 수 있어요`
-    : s.now <= s.proofCloseAt ? `새 요청은 마감했어요. 영수증은 ${day(s.proofCloseAt)}까지 올릴 수 있어요.` : '이번 총회 후원은 끝났어요. 고맙습니다.'
+    : s.now <= s.proofCloseAt ? `새 요청은 마감했어요. 영수증은 ${day(s.proofCloseAt)}까지 올릴 수 있어요.` : '이번 총회 택시비 돕기는 끝났어요. 고맙습니다.'
   return (
     <>
       <section className="hero">
@@ -43,7 +43,7 @@ export function Home() {
         <h2>이렇게 진행돼요</h2>
         <ol className="rows steps">
           <li><span><strong>동네와 예상 금액을 올려요</strong><small>선배에게는 동네와 금액만 보여요</small></span></li>
-          <li><span><strong>돕고 싶은 선배가 맡아요</strong><small>선배 이름은 후배에게 보이지 않아요</small></span></li>
+          <li><span><strong>돕고 싶은 선배가 맡아요</strong><small>서비스 화면에는 선배 이름이 나오지 않아요</small></span></li>
           <li><span><strong>집에 도착해 영수증을 올려요</strong><small>받을 계좌도 이때 적어요</small></span></li>
           <li><span><strong>선배가 계좌로 바로 보내요</strong><small>입금을 확인하면 계좌 정보는 지워져요</small></span></li>
         </ol>
@@ -54,6 +54,7 @@ export function Home() {
         <ul className="card plain">
           <li>선배와 연결되지 않을 수도 있어요. 연결되기 전에는 택시비를 받을 수 있다고 믿고 타지 마세요.</li>
           <li>졸업 여부는 선배 본인이 적은 내용이에요. {NAME}가 확인하지 않아요.</li>
+          <li>운영자는 돈을 받지 않고, 모금 계좌도 없어요. 운영자라며 돈을 보내 달라는 연락은 사칭이에요.</li>
           <li>비밀번호나 인증번호를 묻는 사람은 선배가 아니에요. 바로 신고해 주세요.</li>
         </ul>
       </section>

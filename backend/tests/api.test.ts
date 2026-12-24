@@ -34,7 +34,7 @@ test('처음부터 끝까지, 확인하면 계좌가 지워진다', async () => 
   assert.deepEqual([st.waiting, st.linked, st.done, st.doneSum], [0, 1, 1, 18000])
 })
 
-test('후원 목록에는 누구인지 알 수 있는 정보가 없다', async () => {
+test('도움 요청 목록에는 누구인지 알 수 있는 정보가 없다', async () => {
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
   await s('POST /api/requests', ask())
   assert.deepEqual(Object.keys((await a('GET /api/requests'))[0]).sort(), ['amount', 'area', 'arrived', 'createdAt', 'id'])
@@ -52,12 +52,19 @@ test('구글 신분증: 학교 소속 값이 있어야 재학생, 위조·만료
 })
 
 test('가입과 역할', async () => {
-  const p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' }
+  const p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1', agreed: ['terms', 'privacy', 'sensitive', 'share'] }
   assert.equal(await as('g', { school: false })('POST /api/profile', p), 'SCHOOL_ACCOUNT_REQUIRED')
   assert.equal(await as('g')('POST /api/requests', ask()), 'PROFILE_REQUIRED'); assert.equal(await as(null)('POST /api/requests', ask()), 'LOGIN_REQUIRED')
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
   assert.equal(await a('POST /api/profile', p), 'ALREADY_JOINED')
   assert.equal(await a('POST /api/requests', ask()), 'WRONG_ROLE'); assert.equal(await s('GET /api/requests'), 'WRONG_ROLE'); assert.equal(await a('GET /api/rides'), 'WRONG_ROLE')
+})
+
+test('동의는 항목마다 따로 받고, 하나라도 빠지면 가입할 수 없다', async () => {
+  const all = ['terms', 'privacy', 'sensitive', 'share'], p = { role: 'student', name: '홍길동', studentNo: '2171234', dept: '컴퓨터공학부', consent: 'v1' }
+  for (const agreed of [undefined, true, 'terms privacy sensitive share', [], ...all.map((x) => all.filter((c) => c !== x))]) assert.equal(await as('s1')('POST /api/profile', { ...p, agreed }), 'CONSENT_REQUIRED')
+  assert.equal(await as('s1')('POST /api/profile', { ...p, agreed: all }), null); assert.deepEqual((await get<any>('USER#s1')).agreed, all)
+  assert.equal(await as('a1')('POST /api/profile', { ...p, role: 'alumni', agreed: all.slice(0, 3) }), null) // 선배는 넘기는 정보가 없다
 })
 
 test('한도와 이상한 값', async () => {

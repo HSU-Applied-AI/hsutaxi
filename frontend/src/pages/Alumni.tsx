@@ -11,9 +11,10 @@ export function Alumni() {
       {mine.length > 0 && <section><h2>내가 맡은 후배</h2><ul className="cards">{mine.map((r) => <Claimed key={r.id} r={r} />)}</ul></section>}
       <section>
         <h2>기다리는 후배 {data && <span className="count">{data.length}명</span>}</h2>
-        <p>맡으면 후배가 집에 도착해 영수증을 올린 뒤 계좌가 보여요. 그때 직접 보내면 됩니다.</p>
+        <p>맡으면 후배가 집에 도착해 영수증을 올린 뒤 계좌가 보여요. 그때 직접 보내면 됩니다. 원하지 않으면 맡지 않아도 돼요.</p>
+        <Notice title="돈은 후배 계좌로만 보내 주세요">운영자는 돈을 받지 않고, 모금 계좌도 없어요. 다른 계좌로 보내 달라는 연락은 사칭이에요. 송금하면 후배 통장에 내 이름이 찍힐 수 있으니, 알리고 싶지 않으면 은행 앱에서 ‘받는 분 통장 표시’를 바꿔 주세요.</Notice>
         {s.paused && <Notice tone="warn">운영자가 잠시 멈춰 두었어요. 새로 맡을 수는 없지만, 이미 맡은 건은 그대로 진행해 주세요.</Notice>}
-        {closed && <Notice>후원이 끝났어요. 고맙습니다.</Notice>}
+        {closed && <Notice>후배 돕기가 끝났어요. 고맙습니다.</Notice>}
         {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title="지금 기다리는 후배가 없어요">새 요청이 올라오면 여기에 나와요. 30초마다 새로 불러와요.</Empty> : (
           <ul className="list">{data.map((r) => (
             <li key={r.id}>

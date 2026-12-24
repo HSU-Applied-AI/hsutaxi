@@ -16,9 +16,9 @@ export type Admin = State & { used: number; reports: Report[] }
 const MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입을 마쳐 주세요.', BANNED: '이용이 제한된 계정입니다. 운영자에게 문의해 주세요.',
   WRONG_ROLE: '이 계정으로는 할 수 없는 일이에요.', SCHOOL_ACCOUNT_REQUIRED: '재학생은 학교 구글 계정으로 로그인해야 합니다.', ALREADY_JOINED: '이미 가입한 계정이에요.',
-  BAD_INPUT: '빠졌거나 형식이 다른 칸이 있어요. 다시 확인해 주세요.', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요.',
+  BAD_INPUT: '빠졌거나 형식이 다른 칸이 있어요. 다시 확인해 주세요.', CONSENT_REQUIRED: '필요한 동의를 모두 확인해 주세요.', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요.',
   OVER_LIMIT: '한 사람 한도 안에서 적어 주세요.', ALREADY_REQUESTED: '이미 올린 요청이 있어요.', ALREADY_TAKEN: '방금 다른 선배가 맡았어요. 다른 후배를 골라 주세요.',
-  TOTAL_FULL: '전체 후원 한도가 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
+  TOTAL_FULL: '이번 행사에서 연결할 수 있는 금액이 다 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
   NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
   RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.',
   NOT_FOUND: '찾을 수 없어요.', BUSY: '지금 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.', NETWORK: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.',

@@ -211,3 +211,6 @@ th, td { padding: 11px 14px; border-bottom: 1px solid var(--line); text-align: l
   @keyframes up { from { translate: 0 100%; } }
   @keyframes dim { from { opacity: 0; } }
 }
+
+.check strong, .check small { display: block; }
+.url { user-select: all; -webkit-user-select: all; word-break: break-all; }
