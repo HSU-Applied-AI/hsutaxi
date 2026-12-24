@@ -38,7 +38,7 @@ export function Login({ role }: { role?: Role }) {
 export function Join({ want }: { want?: Role }) {
   const { me } = useApp(), { busy, run } = useRun()
   const school = !!me?.school
-  const [year, setYear] = useState(''), [dept, setDept] = useState('')
+  const [year, setYear] = useState('')
   const [role, setRole] = useState<Role>(school && want !== 'alumni' ? 'student' : 'alumni')
   return (
     <div className="narrow">
@@ -55,16 +55,13 @@ export function Join({ want }: { want?: Role }) {
         {role === 'student' ? (
           <>
             <Field label="학번"><input key="no" name="studentNo" required inputMode="numeric" pattern="\d{2,10}" maxLength={10} autoComplete="off" title="숫자 2~10자리" /></Field>
-            <Field label="학과나 트랙"><input key="track" name="dept" required minLength={2} maxLength={30} autoComplete="off" /></Field>
-            <p className="hint">이름·학번·학과는 운영에 문제가 생겼을 때만 운영자가 확인해요. 상대에게는 보이지 않아요.</p>
+            <Field label="학부나 트랙"><input key="track" name="dept" required minLength={2} maxLength={30} autoComplete="off" /></Field>
+            <p className="hint">이름·학번·트랙은 운영에 문제가 생겼을 때만 운영자가 확인해요. 상대에게는 보이지 않아요.</p>
           </>
         ) : (
           <>
-            <div className="pair year">
-              <Field label="몇 학번인가요?"><span className="money"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={2} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} /><span>학번</span></span></Field>
-              <Field label="어느 과인가요?"><input name="dept" required minLength={2} maxLength={30} autoComplete="off" placeholder="예: 경영학부" value={dept} onChange={(e) => setDept(e.target.value)} /></Field>
-            </div>
-            <Notice title={`후배에게는 ‘${year || '○○'}학번 ${dept.trim() || '○○학과'} 선배’로 보여요`}>맡은 후배에게만 보이고, 이름은 보이지 않아요.</Notice>
+            <Field label="몇 학번인가요?"><span className="money year"><input name="studentNo" required inputMode="numeric" pattern="\d{2}" maxLength={2} autoComplete="off" title="입학 연도 두 자리" placeholder="예: 18" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))} /><span>학번</span></span></Field>
+            <Notice title={`후배에게는 ‘${year || '○○'}학번 선배 부기’로 보여요`}>맡은 후배에게만 보이고, 이름은 보이지 않아요.</Notice>
           </>
         )}
         <label className="check"><input type="checkbox" required /><span><a href="#/terms" target="_blank">이용약관</a>과 <a href="#/privacy" target="_blank">개인정보 수집·이용</a>에 동의합니다.</span></label>

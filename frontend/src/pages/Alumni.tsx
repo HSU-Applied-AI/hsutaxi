@@ -20,7 +20,7 @@ export function Alumni() {
               <div><strong>{r.area}</strong><span className="hint">{r.arrived ? '집에 도착해서 영수증까지 올렸어요' : `${clock(r.createdAt)}에 올림`}</span></div>
               <span className="won">{won(r.amount)}</span>
               <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed} title={`${r.area} 후배를 맡을까요?`} yes="맡을게요"
-                text={`${r.arrived ? '' : '최대 '}${won(r.amount)}을 후배 계좌로 직접 보내게 돼요. ${r.arrived ? '계좌가 바로 보여요.' : '실제 요금이 더 적으면 그만큼만 보내요.'} 후배에게는 ‘${p.year}학번 ${p.dept} 선배’로 보여요.`}
+                text={`${r.arrived ? '' : '최대 '}${won(r.amount)}을 후배 계좌로 직접 보내게 돼요. ${r.arrived ? '계좌가 바로 보여요.' : '실제 요금이 더 적으면 그만큼만 보내요.'} 후배에게는 ‘${p.year}학번 선배 부기’로 보여요.`}
                 onYes={() => void run(() => api('POST', `/requests/${r.id}/claim`), '후배를 맡았어요. 고맙습니다.')} />
             </li>
           ))}</ul>

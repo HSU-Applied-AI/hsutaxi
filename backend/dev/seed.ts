@@ -13,7 +13,7 @@ const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
 /** 화면을 볼 때 쓰는 가상 데이터. 실제 사람이나 거래가 아니다. */
 export async function seed(st: Storage, photos: Map<string, Buffer>) {
   await saveSettings({ openAt: hours(-3), closeAt: hours(12), proofCloseAt: hours(60), paused: false, perPerson: 30000, totalCap: 5000000 })
-  const add = async (who: Session, role: string, name: string) => { await join(who, { role, name, studentNo: role === 'alumni' ? '18' : '2171000', dept: role === 'alumni' ? '경영학부' : '컴퓨터공학부', consent: 'dev' }); return needUser(who) }
+  const add = async (who: Session, role: string, name: string) => { await join(who, { role, name, studentNo: role === 'alumni' ? '18' : '2171000', dept: role === 'alumni' ? undefined : '컴퓨터공학부', consent: 'dev' }); return needUser(who) }
   await add(people.student!, 'student', '김낙산'); await add(people.alumni!, 'alumni', '이성곽')
   const helper = await add(s('helper'), 'alumni', '박선배')
   const areas: [string, number][] = [['노원구 상계동', 17000], ['강서구 화곡동', 29000], ['의정부시 호원동', 26000], ['은평구 불광동', 16000], ['중랑구 면목동', 13000], ['고양시 화정동', 30000], ['관악구 신림동', 22000]]

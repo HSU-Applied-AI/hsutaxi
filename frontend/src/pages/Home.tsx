@@ -43,7 +43,7 @@ export function Home() {
         <h2>이렇게 진행돼요</h2>
         <ol className="rows steps">
           <li><span><strong>동네와 예상 금액을 올려요</strong><small>선배에게는 동네와 금액만 보여요</small></span></li>
-          <li><span><strong>돕고 싶은 선배가 맡아요</strong><small>후배에게는 선배의 학번과 학과만 보여요</small></span></li>
+          <li><span><strong>돕고 싶은 선배가 맡아요</strong><small>후배에게는 ‘18학번 선배 부기’처럼 보여요</small></span></li>
           <li><span><strong>집에 도착해 영수증을 올려요</strong><small>받을 계좌도 이때 적어요</small></span></li>
           <li><span><strong>선배가 계좌로 바로 보내요</strong><small>입금을 확인하면 계좌 정보는 지워져요</small></span></li>
         </ol>

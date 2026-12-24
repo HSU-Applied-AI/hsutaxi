@@ -3,7 +3,7 @@ import { ApiError, type Me, type Report, type Ride, type Req, type Role, type St
 
 type Row = Req & { student: string; sponsor?: string }
 type Room = Omit<Ride, 'people' | 'host' | 'joined'> & { hostId: string; members: string[] }
-type Person = { role: Role; name: string; dept: string; year?: string; banned: boolean }
+type Person = { role: Role; name: string; dept?: string; year?: string; banned: boolean }
 export type Persona = 'student' | 'alumni' | 'admin' | 'new' | 'guest'
 
 const at = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
@@ -11,7 +11,7 @@ let n = 0
 const uid = () => `demo-${++n}`
 let who: Persona = 'guest'
 const settings = { openAt: at(-3), closeAt: at(12), proofCloseAt: at(60), paused: false, perPerson: 30000, totalCap: 5000000 }
-const people: Record<string, Person> = { student: { role: 'student', name: '김낙산', dept: '컴퓨터공학부', banned: false }, alumni: { role: 'alumni', name: '이성곽', dept: '경영학부', year: '18', banned: false } }
+const people: Record<string, Person> = { student: { role: 'student', name: '김낙산', dept: '컴퓨터공학부', banned: false }, alumni: { role: 'alumni', name: '이성곽', year: '18', banned: false } }
 const photos = new Map<string, string>()
 const row = (area: string, estimate: number, h: number, more: Partial<Row> = {}): Row => ({ id: uid(), student: uid(), area, estimate, status: 'open', hasPhoto: false, createdAt: at(h), canRematch: false, ...more })
 let rows: Row[] = [
@@ -57,8 +57,8 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /requests/:id/cancel': rows = rows.filter((x) => x !== r); return null
     case 'POST /requests/:id/claim':
       need(r?.status === 'open', 'ALREADY_TAKEN'); need(rows.filter((x) => x.sponsor === who && (x.status === 'claimed' || x.status === 'receipt')).length < 3, 'TOO_MANY_CLAIMS')
-      Object.assign(r, { status: r.hasPhoto ? 'receipt' : 'claimed', sponsor: who, sponsorSchool: false, sponsorYear: people[who]?.year, sponsorDept: people[who]?.dept }); return null
-    case 'POST /requests/:id/release': case 'POST /requests/:id/rematch': need(r, 'CHANGED'); Object.assign(r, { status: 'open', sponsor: undefined, sponsorYear: undefined, sponsorDept: undefined }); return null
+      Object.assign(r, { status: r.hasPhoto ? 'receipt' : 'claimed', sponsor: who, sponsorSchool: false, sponsorYear: people[who]?.year }); return null
+    case 'POST /requests/:id/release': case 'POST /requests/:id/rematch': need(r, 'CHANGED'); Object.assign(r, { status: 'open', sponsor: undefined, sponsorYear: undefined }); return null
     case 'POST /requests/:id/upload': return { url: '', fields: {} }
     case 'POST /requests/:id/receipt':
       need(r?.status === 'claimed', 'CHANGED'); need(/^\d{8,16}$/.test(String(b.account).replace(/[\s-]/g, '')), 'BAD_INPUT')
@@ -75,7 +75,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, against: b.target === 'ride' ? 'host' : who === 'student' ? 'sponsor' : 'student' }); return null
     case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), reports: [...reports] }
     case 'PUT /admin/:id': Object.assign(settings, b); return null
-    case 'POST /admin/:id/' + act: { const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach((x) => Object.assign(x, { status: 'open', sponsor: undefined, sponsorYear: undefined, sponsorDept: undefined })); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
+    case 'POST /admin/:id/' + act: { const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach((x) => Object.assign(x, { status: 'open', sponsor: undefined, sponsorYear: undefined })); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
   }
   throw new ApiError('NOT_FOUND')
 }

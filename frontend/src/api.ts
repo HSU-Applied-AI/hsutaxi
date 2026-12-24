@@ -4,10 +4,10 @@ export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
 export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number }
 export type Req = {
-  id: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorDept?: string; hasPhoto: boolean; thanks?: string
+  id: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; hasPhoto: boolean; thanks?: string
   createdAt: string; canRematch: boolean; bank?: string; account?: string; holder?: string
 }
-export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept: string; year?: string; banned: boolean } | null; requests: Req[] } | null
+export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; banned: boolean } | null; requests: Req[] } | null
 export type OpenReq = { id: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; against: 'student' | 'sponsor' | 'host' }

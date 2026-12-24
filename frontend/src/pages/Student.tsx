@@ -100,12 +100,12 @@ function Mine({ r }: { r: Req }) {
   )
 }
 
-const sponsorName = (r: Req) => (r.sponsorYear && r.sponsorDept ? `${r.sponsorYear}학번 ${r.sponsorDept} 선배` : '선배')
-/** 맡은 선배를 학번과 학과로만 보여 준다. */
+const sponsorName = (r: Req) => (r.sponsorYear ? `${r.sponsorYear}학번 선배 부기` : '선배 부기')
+/** 맡은 선배는 ‘18학번 선배 부기’로만 보여 준다. */
 const Sponsor = ({ r }: { r: Req }) => (
   <div className="sponsor">
     <span className="face"><img src="/bugi.svg" alt="" /></span>
-    <div><strong>{sponsorName(r)}</strong><p className="hint">{r.sponsorSchool ? '학교 계정으로 로그인했어요. 학번과 학과는 본인이 적은 내용이에요.' : '학번과 학과는 본인이 적은 내용이에요.'}</p></div>
+    <div><strong>{sponsorName(r)}</strong><p className="hint">{r.sponsorSchool ? '학교 계정으로 로그인했어요. 학번은 본인이 적은 내용이에요.' : '학번은 본인이 적은 내용이에요.'}</p></div>
   </div>
 )
 
