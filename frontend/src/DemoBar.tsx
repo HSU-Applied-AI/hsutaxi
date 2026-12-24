@@ -9,8 +9,11 @@ export default function DemoBar() {
   const pick = (p: Persona, to: string) => { become(p); location.hash = to; void reload() }
   return (
     <div className="demo">
-      <span>시연용 가상 데이터</span>
-      <div role="group" aria-label="볼 역할">{PEOPLE.map(([p, name, to]) => <button key={p} aria-pressed={persona() === p} onClick={() => pick(p, to)}>{name}</button>)}</div>
+      <div className="demo-head">
+        <strong>시연 모드</strong>
+        <span>가상 데이터로 화면 미리보기</span>
+      </div>
+      <div className="demo-tabs" role="group" aria-label="볼 역할">{PEOPLE.map(([p, name, to]) => <button key={p} aria-pressed={persona() === p} onClick={() => pick(p, to)}>{name}</button>)}</div>
     </div>
   )
 }

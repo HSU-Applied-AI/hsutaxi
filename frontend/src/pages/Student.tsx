@@ -53,13 +53,13 @@ function Mine({ r }: { r: Req }) {
         <div className="head"><h2>{come ? r.place : r.area}</h2><span className="won">{won(r.amount ?? r.estimate)}</span></div>
         <ol className="track" aria-label="진행 상황">
           {STEPS.map((name, i) => <li key={name} className={i < now ? 'past' : ''} aria-current={i === now ? 'step' : undefined}>{name}</li>)}
-          <li className="car" style={{ left: `${10 + now * 20}%` }} aria-hidden="true"><svg viewBox="-4 -12 178 98"><g transform="translate(170) scale(-1 1)"><Taxi /></g></svg></li>
+          <li className="car" style={{ left: `${10 + now * 20}%` }} aria-hidden="true"><svg viewBox="-4 -12 178 98"><g transform="translate(170) scale(-1 1)"><Taxi mirrored /></g></svg></li>
         </ol>
       </section>
 
       {r.status === 'open' && (
         <section className="card center">
-          <img className="bugi" src="/bugi-side.svg" alt="" />
+          <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>{r.reopenedAt ? '다른 선배를 찾고 있어요' : '선배를 찾고 있어요'}</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요' : come ? '연결이 안 될 수도 있어요' : '연결이 안 될 수도 있어요. 막차가 있다면 먼저 타세요.'}</p>
           {!r.hasPhoto && cancel}
@@ -109,7 +109,7 @@ function Mine({ r }: { r: Req }) {
       )}
       {r.status === 'done' && (
         <section className="card center">
-          <img className="bugi" src="/bugi.svg" alt="" />
+          <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>택시비를 받았어요</h2>
           <p>{sponsorName(r)}가 {won(r.amount!)}을 보냈어요</p>
           {r.thanks && <blockquote>{r.thanks}</blockquote>}
@@ -121,7 +121,7 @@ function Mine({ r }: { r: Req }) {
 
 const Sponsor = ({ r }: { r: Req }) => (
   <div className="sponsor">
-    <span className="face"><img src="/bugi.svg" alt="" /></span>
+    <span className="face"><img src="/hansung-logo.png" alt="" /></span>
     <div><strong>{sponsorName(r)}</strong><p className="hint">{r.sponsorSchool ? '학교 계정으로 로그인 · 학번은 본인이 입력' : '학번은 본인이 입력'}</p></div>
   </div>
 )

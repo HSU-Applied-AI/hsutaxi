@@ -8,14 +8,15 @@ export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}에 열려요`
-    : s.now <= s.closeAt ? `요청 마감 ${day(s.closeAt)}`
-    : s.now <= s.proofCloseAt ? `요청은 마감됐어요. 영수증은 ${day(s.proofCloseAt)}까지 받아요.` : '이번 후원은 끝났어요'
+    : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
+    : s.now > s.closeAt ? `요청은 마감됐어요. 영수증은 ${day(s.proofCloseAt)}까지 받아요.`
+    : ''
   return (
     <>
       <section className="hero">
         <div>
-          <p className="when">{EVENT.when} · {EVENT.where}</p>
           <h1>총회 택시비,<br />도와줄 선배를 찾아요</h1>
+          <p className="when">{EVENT.when} · {EVENT.where}</p>
         </div>
         <Scene />
       </section>
@@ -30,11 +31,14 @@ export function Home() {
       <section className="card now" aria-label="지금 상황">
         <dl className="sign">
           <div><dt>기다리는 후배</dt><dd>{s.waiting}<small>명</small></dd></div>
-          <div><dt>연결된 후배</dt><dd>{s.linked}<small>명</small></dd></div>
-          <div><dt>받은 택시비</dt><dd>{s.doneSum.toLocaleString('ko-KR')}<small>원</small></dd></div>
+          <div className="accent"><dt>도와주실 선배</dt><dd>{s.offers ?? 0}<small>명</small></dd></div>
+          <div><dt>도움받은 학생</dt><dd>{s.done}<small>명</small></dd></div>
         </dl>
-        <p className="hint">{line}</p>
-        {!!s.offers && <p className="hint">미리 돕기를 켠 선배 {s.offers}명</p>}
+        <div className="sum-bar">
+          <span>지금까지 도와주신 금액</span>
+          <strong>{s.doneSum.toLocaleString('ko-KR')}<small>원</small></strong>
+        </div>
+        {line && <p className="hint">{line}</p>}
       </section>
 
       {role !== 'alumni' && (

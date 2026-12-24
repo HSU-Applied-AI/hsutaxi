@@ -64,7 +64,7 @@ function Header({ at }: { at: string }) {
   const { me } = useApp(), fresh = at !== '/alerts' && unread(me)
   return (
     <header>
-      <a className="brand" href="#/"><img src="/icon.svg" alt="" width="30" height="30" />{NAME}</a>
+      <a className="brand" href="#/"><img src="/hansung-logo.png" alt="" width="34" height="30" />{NAME}</a>
       {me?.profile && <a className="round" href="#/alerts" aria-label={fresh ? '새 알림이 있어요' : '알림'}><Icon name="bell" />{fresh && <i className="dot" />}</a>}
       <a className="round" href="#/me" aria-label="내 정보"><Icon name="person" /></a>
     </header>
@@ -79,7 +79,7 @@ function Tabs({ at }: { at: string }) {
     ...(role === 'student' ? [] : [['/help', '후배 돕기', 'heart']] as [string, string, string][]),
     ...(me?.admin ? [['/admin', '운영', 'tune']] as [string, string, string][] : []),
   ]
-  return <nav aria-label="메뉴">{tabs.map(([to, name, icon]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><Icon name={icon} />{to === due && <i className="dot" />}<span>{name}{to === due && <b className="sr"> 할 일 있음</b>}</span></a>)}</nav>
+  return <nav aria-label="메뉴">{tabs.map(([to, name, icon]) => <a key={to} href={'#' + to} aria-current={at === to ? 'page' : undefined}><span className="tab-ic"><Icon name={icon} />{to === due && <i className="dot" />}</span><span>{name}{to === due && <b className="sr"> 할 일 있음</b>}</span></a>)}</nav>
 }
 
 /** 로그인 → 가입 → 역할 순서로 확인하고 맞는 화면을 연다. */

@@ -28,7 +28,7 @@ export function Login({ role }: { role?: Role }) {
   }, [say, app])
   return (
     <div className="narrow login">
-      <img className="bugi big" src="/bugi.svg" alt="" />
+      <img className="bugi big" src="/hansung-logo.png" alt="" />
       <h1>로그인</h1>
       <p>{role === 'alumni' ? '학교 계정이 없으면 개인 구글 계정도 돼요' : role === 'student' ? `@${SCHOOL_DOMAIN} 구글 계정으로 로그인해 주세요` : `재학생은 @${SCHOOL_DOMAIN}, 선배는 아무 구글 계정이나 돼요`}</p>
       {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : <><div ref={box} className="google" />{inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}</>}
@@ -83,7 +83,7 @@ export function Join({ want }: { want?: Role }) {
   // 택시비를 요청하러 온 사람에게 선배 가입 칸을 바로 보여 주면 모르고 선배로 가입한다. 역할은 나중에 못 바꾼다.
   if (want === 'student' && !school) return (
     <div className="narrow login">
-      <img className="bugi big" src="/bugi.svg" alt="" />
+      <img className="bugi big" src="/hansung-logo.png" alt="" />
       <h1>학교 계정이 아니에요</h1>
       <p>지금은 {me?.email}이에요. 재학생은 @{SCHOOL_DOMAIN} 계정으로 로그인해 주세요.</p>
       {change('main wide')}

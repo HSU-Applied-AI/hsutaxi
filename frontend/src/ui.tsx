@@ -83,7 +83,7 @@ export function Notice({ tone = 'plain', title, children }: { tone?: 'plain' | '
   return <div className={`notice ${tone}`}>{title && <strong>{title}</strong>}<div>{children}</div></div>
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="empty"><img src="/bugi-back.svg" alt="" /><strong>{title}</strong>{children && <p>{children}</p>}</div>
+  return <div className="empty"><img src="/hansung-logo.png" alt="" /><strong>{title}</strong>{children && <p>{children}</p>}</div>
 }
 export function Loading({ error }: { error?: string }) {
   return error ? <Notice tone="warn">{error}</Notice> : <p className="loading" role="status">불러오는 중…</p>
