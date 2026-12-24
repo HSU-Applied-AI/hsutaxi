@@ -10,6 +10,10 @@ export const config = {
   googleClientId: env('GOOGLE_CLIENT_ID'),
   sessionSecret: env('SESSION_SECRET'),
   admins: env('ADMIN_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+  serviceName: env('SERVICE_NAME', '부기택시'),
+  /** 알림 메일. 둘 다 있어야 보낸다. */
+  mailFrom: env('MAIL_FROM'),
+  siteUrl: env('SITE_URL'),
   /** 이 시각이 지나면 DynamoDB가 사람·요청·합승·신고 기록을 스스로 지운다. */
   purgeAt: Math.floor(Date.parse(env('PURGE_AT', '2027-01-08T00:00:00+09:00')) / 1000),
 }

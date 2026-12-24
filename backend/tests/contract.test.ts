@@ -17,7 +17,7 @@ test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
   has((await a('GET /api/requests'))[0], 'id area amount arrived createdAt')
   await a(`POST /api/requests/${id}/claim`); has(await s(`POST /api/requests/${id}/upload`), 'url fields')
   await s(`POST /api/requests/${id}/receipt`, { actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' })
-  const me = await a('GET /api/me'); has(me, 'email school admin profile requests offer'); has(me.profile, 'role name year banned'); has((await s('GET /api/me')).profile, 'role name dept banned')
+  const me = await a('GET /api/me'); has(me, 'email school admin profile requests offer'); has(me.profile, 'role name year banned mail'); has((await s('GET /api/me')).profile, 'role name dept banned')
   has(me.requests[0], 'id area estimate amount status sponsorSchool sponsorYear hasPhoto createdAt canRematch bank account holder')
   has(await a(`GET /api/requests/${id}/photo`), 'url')
   has(await s('POST /api/rides', { area: '노원구', meet: '정문 앞', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }), 'id')

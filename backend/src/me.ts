@@ -12,5 +12,5 @@ export async function me(s: Session | null) {
   await quietly('expire', () => requests.expire(u))
   if (!u.banned) await (u.role === 'student' ? u.requestId && matchRequest(u.requestId) : matchOffer(u.id))
   const now = (await get<User>(`USER#${s.id}`)) ?? u, [rows, offer] = await Promise.all([requests.mine(now), myOffer(now)])
-  return { ...base, profile: { role: u.role, name: u.name, dept: u.dept, year: u.role === 'alumni' ? u.studentNo : undefined, univ: u.univ, banned: u.banned }, requests: rows, offer }
+  return { ...base, profile: { role: u.role, name: u.name, dept: u.dept, year: u.role === 'alumni' ? u.studentNo : undefined, univ: u.univ, banned: u.banned, mail: u.mail }, requests: rows, offer }
 }

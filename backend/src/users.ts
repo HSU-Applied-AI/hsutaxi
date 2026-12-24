@@ -6,7 +6,7 @@ import { oneOf, text, type Body } from './input.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; studentNo: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
-  banned: boolean; createdAt: string; requestId?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string; claims?: Set<string>; unsent: number; reports: number
+  mail: boolean; banned: boolean; createdAt: string; requestId?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string; claims?: Set<string>; unsent: number; reports: number
 }
 export const userKey = (id: string) => ({ pk: `USER#${id}` })
 
@@ -38,9 +38,15 @@ export async function join(s: Session | null, b: Body) {
   check(Array.isArray(b.agreed) && agreed.every((k) => (b.agreed as unknown[]).includes(k)), 'CONSENT_REQUIRED')
   const Item = {
     ...userKey(s.id), id: s.id, role, name: text(b.name, 2, 20), studentNo: b.studentNo, dept: role === 'student' ? text(b.dept, 2, 30) : undefined, email: s.email, school: s.school,
-    univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
+    univ: role === 'alumni' && !s.school ? otherUniv(b.univ) : undefined, consent: text(b.consent, 1, 30), agreed, consentAt: now, mail: true, banned: false, unsent: 0, reports: 0, createdAt: now, ttl: config.purgeAt,
   }
   const old = await get<User>(Item.pk)
   if (old) return check(old.role === role && old.name === Item.name && old.studentNo === Item.studentNo, 'ALREADY_JOINED') // 두 번 누른 것
   await tx([[{ Put: { TableName, Item, ConditionExpression: 'attribute_not_exists(pk)' } }, 'ALREADY_JOINED']])
+}
+
+/** 메일 알림을 켜고 끈다. */
+export async function setMail(u: User, b: Body) {
+  check(typeof b.mail === 'boolean', 'BAD_INPUT')
+  await tx([[{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET mail = :m', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':m': b.mail } } }, 'PROFILE_REQUIRED']])
 }

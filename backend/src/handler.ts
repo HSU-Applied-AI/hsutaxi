@@ -7,7 +7,7 @@ import * as requests from './requests.ts'
 import * as rides from './rides.ts'
 import { publicState, saveSettings } from './settings.ts'
 import { s3Storage, type Storage } from './storage.ts'
-import { join, needUser } from './users.ts'
+import { join, needUser, setMail } from './users.ts'
 import { settle } from './db.ts'
 import { me } from './me.ts'
 import * as offers from './offers.ts'
@@ -26,6 +26,8 @@ const routes: Record<string, Route> = {
   'POST /api/auth/logout': async (c) => { c.cookies.push(cookie('', 0)) },
   'GET /api/me': (c) => me(c.s),
   'POST /api/profile': (c) => join(c.s, c.b),
+
+  'POST /api/notify': async (c) => setMail(await needUser(c.s), c.b),
 
   'GET /api/requests': async (c) => { return requests.openList(await alumni(c)) },
   'POST /api/requests': async (c) => { const made = await requests.create(await student(c), c.b); await offers.matchRequest(made.id); return made },

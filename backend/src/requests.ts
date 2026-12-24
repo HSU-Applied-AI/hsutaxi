@@ -3,6 +3,7 @@ import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, REMATCH_HOURS, config } from './con
 import { TableName, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { text, won, type Body } from './input.ts'
+import { notify } from './mail.ts'
 import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings, type Settings } from './settings.ts'
 import type { Storage } from './storage.ts'
@@ -121,12 +122,14 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = []) 
     money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
     ...more,
   ])
+  await notify(r.studentId, more.length ? u.id : undefined) // 직접 맡은 선배는 이미 안다
 }
 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. */
-export async function reopen(r: Request, refuse = false) {
+export async function reopen(r: Request, refuse = false, tell = true) {
   const id = r.sponsorId!
   await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.missingAt ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), sponsor(id, r.id, r.status === 'sent' ? 'dropSent' : 'drop'), money({ used: -cost(r), linked: -1 })])
+  if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
   const r = await load(id)
@@ -157,7 +160,7 @@ export async function rematch(u: User, id: unknown) {
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'open' && r.photo) return
   check(now() <= s.proofCloseAt, 'CLOSED'); check(waitedEnough(r), 'CHANGED') // 마감 뒤에는 새로 맡을 선배가 없다
-  await reopen(r, true)
+  await reopen(r, true, false) // 학생이 직접 눌렀으니 알리지 않는다
 }
 
 const photoKey = (r: Request) => `receipts/${r.id}.jpg`
@@ -178,6 +181,7 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
   check(await st.exists(photoKey(r)), 'NO_PHOTO')
   await tx([change(r, { status: 'receipt', amount, photo: photoKey(r), receiptAt: now(), bank, account, holder, returned: undefined, returnedAt: undefined }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+  await notify(r.sponsorId)
 }
 /** 선배가 이유를 적어 영수증을 돌려보낸다. 연결은 그대로고, 학생이 고쳐서 다시 올린다. */
 export async function returnReceipt(u: User, id: unknown, b: Body) {
@@ -186,6 +190,7 @@ export async function returnReceipt(u: User, id: unknown, b: Body) {
   if (r.status === 'claimed' && r.returned === returned) return
   check(r.status === 'receipt', 'CHANGED'); check(now() <= s.proofCloseAt, 'CLOSED') // 마감 뒤에는 학생이 다시 올릴 수 없다
   await tx([change(r, { status: 'claimed', returned, returnedAt: now(), receiptAt: undefined, waitFrom: r.waitFrom ?? r.receiptAt })])
+  await notify(r.studentId)
 }
 export async function photo(u: User | null, admin: boolean, id: unknown, st: Storage) {
   const r = await load(id)
@@ -199,6 +204,7 @@ export async function markSent(u: User, id: unknown) {
   if (r.status === 'sent' || r.status === 'done') return
   check(r.status === 'receipt', 'CHANGED')
   await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid')])
+  await notify(r.studentId)
 }
 /** 학생: 보냈다는데 안 들어왔다. 우리는 은행 기록을 볼 수 없으므로 선배에게 다시 확인을 청하고 운영자에게도 알린다. */
 export async function notReceived(u: User, id: unknown) {
@@ -211,6 +217,7 @@ export async function notReceived(u: User, id: unknown) {
     change(r, { missingAt: now(), reportId }),
     writeReport({ target: 'request', targetId: r.id, reporterId: u.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
   ])
+  await notify(r.sponsorId)
 }
 /** 선배: 계좌와 이체 내역을 다시 확인했다. 학생이 통장을 볼 시간을 한 번 더 준다. */
 export async function resent(u: User, id: unknown) {
@@ -219,6 +226,7 @@ export async function resent(u: User, id: unknown) {
   if (r.status === 'done' || r.resentAt) return
   check(r.status === 'sent' && r.missingAt, 'CHANGED')
   await tx([change(r, { resentAt: now() })])
+  await notify(r.studentId)
 }
 /** 입금을 확인하는 순간 계좌 정보를 지운다. */
 export async function confirm(u: User, id: unknown, b: Body) {
@@ -227,6 +235,7 @@ export async function confirm(u: User, id: unknown, b: Body) {
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
   await tx([change(r, { status: 'done', doneAt: now(), bank: undefined, account: undefined, holder: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : [])])
+  await notify(r.sponsorId)
 }
 
 async function myRows(u: User) {
