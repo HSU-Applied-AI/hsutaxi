@@ -20,14 +20,14 @@ export type Report = { id: string; target: 'request' | 'ride'; targetId: string;
 export type Admin = State & { used: number; reports: Report[] }
 
 const MESSAGES: Record<string, string> = {
-  LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입을 마쳐 주세요.', BANNED: '이용이 제한된 계정입니다. 운영자에게 문의해 주세요.',
-  WRONG_ROLE: '이 계정으로는 할 수 없는 일이에요.', SCHOOL_ACCOUNT_REQUIRED: '재학생은 학교 구글 계정으로 로그인해야 합니다.', ALREADY_JOINED: '이미 가입한 계정이에요.',
-  BAD_INPUT: '빠졌거나 형식이 다른 칸이 있어요. 다시 확인해 주세요.', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요.',
-  OVER_LIMIT: '한 사람 한도 안에서 적어 주세요.', ALREADY_REQUESTED: '이미 올린 요청이 있어요.', ALREADY_TAKEN: '방금 다른 선배가 맡았어요. 다른 후배를 골라 주세요.',
-  TOTAL_FULL: '전체 후원 한도가 찼어요.', TOO_MANY_CLAIMS: '아직 보내지 않은 요청이 세 건 있어요. 먼저 마무리해 주세요.', CHANGED: '그사이 상태가 바뀌었어요. 새로 불러왔습니다.',
-  NO_PHOTO: '영수증 사진이 올라가지 않았어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요.', CONSENT_REQUIRED: '필수 동의를 확인해 주세요.', PAUSED: '운영자가 잠시 멈춰 두었어요.', NOT_YET: '아직 여는 시간이 아니에요.', CLOSED: '마감되었어요.',
-  RIDE_FULL: '네 명이 다 찼어요.', RIDE_GONE: '이미 떠났거나 없어진 방이에요.', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요.', STILL_LINKED: '이어진 요청이 끝난 뒤에 탈퇴할 수 있어요.',
-  NOT_FOUND: '찾을 수 없어요.', BUSY: '지금 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.', NETWORK: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.',
+  LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입해 주세요', BANNED: '이용이 제한된 계정이에요. 운영자에게 문의해 주세요.',
+  WRONG_ROLE: '이 계정으로는 할 수 없어요', SCHOOL_ACCOUNT_REQUIRED: '학교 구글 계정으로 로그인해 주세요', ALREADY_JOINED: '이미 가입한 계정이에요',
+  BAD_INPUT: '빠졌거나 잘못 적은 칸이 있어요', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요',
+  OVER_LIMIT: '1인 한도 안에서 적어 주세요', ALREADY_REQUESTED: '이미 올린 요청이 있어요', ALREADY_TAKEN: '방금 다른 선배가 맡았어요',
+  TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: '송금 전인 후배는 3명까지 맡을 수 있어요', CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',
+  NO_PHOTO: '사진을 올리지 못했어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요', CONSENT_REQUIRED: '필수 동의를 확인해 주세요', PAUSED: '서비스를 잠시 멈췄어요', NOT_YET: '아직 열리지 않았어요', CLOSED: '마감됐어요',
+  RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
+  NOT_FOUND: '찾을 수 없어요', BUSY: '이용자가 많아요. 잠시 뒤 다시 해 주세요.', NETWORK: '인터넷 연결을 확인해 주세요',
 }
 export class ApiError extends Error {
   code: string
@@ -44,12 +44,12 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT', path: string
 
 /** 사진을 JPEG로 다시 그려 크기를 줄이고, 사진 속 위치 정보를 없앤다. */
 export async function toJpeg(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file).catch(() => { throw new Error('열 수 없는 사진이에요. 화면을 캡처한 사진으로 올려 주세요.') })
+  const img = await createImageBitmap(file).catch(() => { throw new Error('열 수 없는 사진이에요. 캡처한 사진으로 올려 주세요.') })
   const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas')
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
   const g = c.getContext('2d')!
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('사진을 바꾸지 못했어요.'))), 'image/jpeg', 0.85))
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('사진을 불러오지 못했어요'))), 'image/jpeg', 0.85))
 }
 export async function uploadPhoto(id: string, what: 'photo' | 'attend', photo: Blob) {
   const t = await api<{ url: string; fields: Record<string, string> }>('POST', `/requests/${id}/upload`, { what })
@@ -65,4 +65,9 @@ export async function uploadPhoto(id: string, what: 'photo' | 'attend', photo: B
 export const share = (fare: number, people: number) => Math.ceil(fare / people / 100) * 100
 export const won = (n: number) => n.toLocaleString('ko-KR') + '원'
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })
+/** 방금, 12분 전, 3시간 전. 하루가 넘으면 날짜로 적는다. */
+export const ago = (iso: string, now: string) => {
+  const m = Math.floor((Date.parse(now) - Date.parse(iso)) / 60e3)
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : day(iso)
+}
 export const day = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Seoul' })

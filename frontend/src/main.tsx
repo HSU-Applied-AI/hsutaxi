@@ -47,7 +47,7 @@ function App() {
     return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake) }
   }, [reload])
 
-  if (!data) return <main className="page"><h1>{NAME}</h1>{error ? <><Notice tone="warn">{error}</Notice><button className="main" onClick={() => void reload()}>다시 불러오기</button></> : <p className="loading" role="status">불러오는 중…</p>}</main>
+  if (!data) return <main className="page"><h1>{NAME}</h1>{error ? <><Notice tone="warn">{error}</Notice><button className="main" onClick={() => void reload()}>다시 시도</button></> : <p className="loading" role="status">불러오는 중…</p>}</main>
   return (
     <AppContext value={{ ...data, tick, reload, say }}>
       {DemoBar && <Suspense><DemoBar /></Suspense>}
@@ -87,8 +87,8 @@ function Gate({ role, children }: { role?: Role; children: ReactNode }) {
   const { me } = useApp()
   if (!me) return <Login role={role} />
   if (!me.profile) return <Join want={role} />
-  if (me.profile.banned) return <Empty title="이용이 제한된 계정이에요">잘못된 처리라고 생각하면 운영자에게 알려 주세요. {OPERATOR.contact}</Empty>
-  if (role && me.profile.role !== role) return <Empty title={role === 'student' ? '재학생만 쓰는 화면이에요' : '선배만 쓰는 화면이에요'}>지금 계정은 {me.profile.role === 'student' ? '재학생' : '선배'}으로 가입되어 있어요.</Empty>
+  if (me.profile.banned) return <Empty title="이용이 제한된 계정이에요">문의 {OPERATOR.contact}</Empty>
+  if (role && me.profile.role !== role) return <Empty title={role === 'student' ? '재학생만 쓸 수 있어요' : '선배만 쓸 수 있어요'}>지금은 {me.profile.role === 'student' ? '재학생' : '선배'} 계정이에요</Empty>
   return children
 }
 
@@ -96,17 +96,17 @@ function Page({ at }: { at: string }) {
   const { me } = useApp()
   switch (at) {
     case '/': return <Home />
-    case '/login': return <Gate><Empty title="로그인되어 있어요"><a href={me?.profile?.role === 'alumni' ? '#/help' : '#/request'}>내 화면으로 가기</a></Empty></Gate>
+    case '/login': return <Gate><Empty title="이미 로그인했어요"><a href={me?.profile?.role === 'alumni' ? '#/help' : '#/request'}>계속하기</a></Empty></Gate>
     case '/request': return <Gate role="student"><Student /></Gate>
     case '/rides': return <Gate role="student"><Rides /></Gate>
     case '/help': return <Gate role="alumni"><Alumni /></Gate>
     case '/me': return <My />
     case '/alerts': return <Gate><Alerts /></Gate>
     case '/faq': return <Faq />
-    case '/admin': return me?.admin ? <Admin /> : <Empty title="없는 화면이에요"><a href="#/">처음으로</a></Empty>
+    case '/admin': return me?.admin ? <Admin /> : <Empty title="없는 화면이에요"><a href="#/">홈으로</a></Empty>
     case '/terms': return <Terms />
     case '/privacy': return <Privacy />
-    default: return <Empty title="없는 화면이에요"><a href="#/">처음으로</a></Empty>
+    default: return <Empty title="없는 화면이에요"><a href="#/">홈으로</a></Empty>
   }
 }
 

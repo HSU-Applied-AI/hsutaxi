@@ -115,8 +115,8 @@ export function AskButton({ label, title, text, yes, kind = 'ghost', disabled, o
 export function ReportButton({ target, id }: { target: 'request' | 'ride'; id: string }) {
   const { busy, run } = useRun()
   return (
-    <AskButton label="신고" kind="quiet" disabled={busy} title="무슨 일이 있었나요?" text="운영자만 봅니다. 상대에게는 알리지 않아요." yes="신고 보내기"
-      onYes={(f) => run(() => api('POST', '/reports', { target, id, reason: f.reason }), '신고를 보냈어요. 운영자가 확인할게요.')}>
+    <AskButton label="신고" kind="quiet" disabled={busy} title="무슨 일이 있었나요?" text="운영자만 봐요. 상대에게는 알리지 않아요." yes="신고하기"
+      onYes={(f) => run(() => api('POST', '/reports', { target, id, reason: f.reason }), '신고했어요')}>
       <Field label="내용"><textarea name="reason" required minLength={2} maxLength={200} rows={3} /></Field>
     </AskButton>
   )
@@ -125,7 +125,7 @@ export function ReportButton({ target, id }: { target: 'request' | 'ride'; id: s
 /** 카카오 T 앱을 연다. 앱이 없으면 아무 일도 안 일어나므로 잠시 뒤에도 이 화면이면 알려 준다. */
 export function TaxiButton() {
   const { say } = useApp()
-  const open = () => { openKakaoT(); setTimeout(() => { if (!document.hidden) say('카카오 T가 안 열리면 앱이 있는지 확인해 주세요.') }, 2000) }
+  const open = () => { openKakaoT(); setTimeout(() => { if (!document.hidden) say('카카오 T 앱이 있는지 확인해 주세요') }, 2000) }
   return <button type="button" className="ghost" onClick={open}>카카오 T 열기</button>
 }
 /** 탄 차를 가족이나 친구에게 보낸다. 적은 내용은 서버로 보내지 않는다. */
@@ -133,12 +133,12 @@ export function TellButton({ to }: { to: string }) {
   const { say } = useApp()
   const tell = (plate: string) => {
     const text = `${clock(new Date().toISOString())}에 ${plate ? `${plate} ` : ''}택시를 타고 ${to.replace(/\s*방[면향]$/, '')} 방향으로 가요. 도착하면 연락할게요.`
-    const copy = () => navigator.clipboard.writeText(text).then(() => say('보낼 문장을 복사했어요. 붙여 넣어 보내 주세요.'), () => say('복사하지 못했어요.', true))
+    const copy = () => navigator.clipboard.writeText(text).then(() => say('복사했어요. 붙여 넣어 보내 주세요.'), () => say('복사하지 못했어요', true))
     if (navigator.share) navigator.share({ text }).catch((e: Error) => { if (e.name !== 'AbortError') void copy() }); else void copy()
   }
   return (
-    <AskButton label="가는 길 알리기" title="가족이나 친구에게 알려요" text="탄 택시 번호를 넣어 보낼 문장을 만들어 드려요. 적은 내용은 저장하지 않아요." yes="보내기" onYes={(f) => tell(String(f.plate).trim())}>
-      <Field label="택시 번호 (안 적어도 돼요)"><input name="plate" maxLength={14} placeholder="예: 서울 33바 1234" autoComplete="off" /></Field>
+    <AskButton label="가는 길 알리기" title="가는 길 알리기" text="가족이나 친구에게 보낼 문장을 만들어요. 택시 번호는 저장하지 않아요." yes="보내기" onYes={(f) => tell(String(f.plate).trim())}>
+      <Field label="택시 번호 (선택)"><input name="plate" maxLength={14} placeholder="예: 서울 33바 1234" autoComplete="off" /></Field>
     </AskButton>
   )
 }
@@ -153,7 +153,7 @@ export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo'
     <>
       <button type="button" className="ghost" onClick={open}>{name} 보기</button>
       <dialog ref={box} aria-label={name} onClose={() => setUrl('')}>
-        {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} /> : <p>시연용 요청이라 사진이 없어요.</p>}
+        {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} /> : <p>시연용이라 사진이 없어요</p>}
         <div className="row end"><button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button></div>
       </dialog>
     </>
