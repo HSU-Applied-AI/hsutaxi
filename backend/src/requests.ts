@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { goneId } from './auth.ts'
 import { MAX_UNSENT_CLAIMS, MISSING_MINUTES, REMATCH_HOURS, config } from './config.ts'
-import { TableName, get, list, tx, type Step } from './db.ts'
-import { check } from './errors.ts'
+import { TableName, get, list, quietly, tx, type Step } from './db.ts'
+import { Fail, check } from './errors.ts'
 import { text, won, type Body } from './input.ts'
+import { cleanJpeg } from './jpeg.ts'
 import { notify } from './mail.ts'
 import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings, type Settings } from './settings.ts'
@@ -167,11 +168,12 @@ export async function rematch(u: User, id: unknown) {
   await reopen(r, true, false) // 학생이 직접 눌렀으니 알리지 않는다
 }
 
-const photoKey = (r: Request) => `receipts/${r.id}.jpg`
+/** 올리는 곳과 보관하는 곳을 나눈다. 올리는 주소는 2분 동안 살아 있지만, 낸 사진은 다른 이름으로 옮겨 두어 바꿀 수 없다. */
+export const uploadKey = (r: Request) => `receipts/new/${r.id}.jpg`
 export async function uploadTicket(u: User, id: unknown, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND'); check(r.status === 'claimed', 'CHANGED')
-  return st.ticket(photoKey(r))
+  return st.ticket(uploadKey(r))
 }
 export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) {
   const [s, r] = await Promise.all([settings(), load(id)])
@@ -183,8 +185,17 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
   const more = amount - cost(r) // 다시 올릴 때는 직전 금액과의 차이만 고친다
   check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
-  check(await st.exists(photoKey(r)), 'NO_PHOTO')
-  await tx([change(r, { status: 'receipt', amount, photo: photoKey(r), receiptAt: now(), bank, account, holder, returned: undefined, returnedAt: undefined }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+  const sent = await st.read(uploadKey(r))
+  if (!sent && !r.photo) throw new Fail('NO_PHOTO', true) // 두 번 눌러 먼저 것이 이미 옮겼을 수 있으니 다시 읽어 본다
+  const clean = sent && cleanJpeg(sent), photo = sent ? `receipts/${r.id}-${randomUUID()}.jpg` : r.photo! // 돌려받은 뒤 사진은 그대로 두고 금액이나 계좌만 고칠 수 있다
+  if (sent) { check(clean, 'NO_PHOTO'); await st.write(photo, clean) }
+  try {
+    await tx([change(r, { status: 'receipt', amount, photo, receiptAt: now(), bank, account, holder, returned: undefined, returnedAt: undefined }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+  } catch (e) {
+    if (sent && e instanceof Fail) await quietly('photo', () => st.remove(photo)) // 저장됐는지 모르는 실패면 사진을 남겨 둔다
+    throw e
+  }
+  if (sent) for (const key of [uploadKey(r), r.photo]) if (key) await quietly('photo', () => st.remove(key))
   await notify(r.sponsorId)
 }
 /** 선배가 이유를 적어 영수증을 돌려보낸다. 연결은 그대로고, 학생이 고쳐서 다시 올린다. */

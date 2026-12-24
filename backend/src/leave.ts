@@ -3,7 +3,7 @@ import { config } from './config.ts'
 import { TableName, get, quietly, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { cancel as dropOffer } from './offers.ts'
-import { change, myRows, withdraw, type Request } from './requests.ts'
+import { change, myRows, uploadKey, withdraw, type Request } from './requests.ts'
 import * as rides from './rides.ts'
 import type { Storage } from './storage.ts'
 import { userKey, type User } from './users.ts'
@@ -33,7 +33,7 @@ export async function leave(s: Session | null, st: Storage) {
   if (!u) return
   const now = await myRows(u), past = await Promise.all([...(u.past ?? [])].map((id) => get<Request>(`REQ#${id}`)))
   check(!now.some((r) => linked(r) || r.status === 'open'), 'STILL_LINKED')
-  const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id && r.photo).map((r) => r.photo!)
+  const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id).flatMap((r) => [uploadKey(r), ...(r.photo ? [r.photo] : [])])
   // 한 트랜잭션은 100건까지다. 넘치는 옛 기록은 먼저 뗀다.
   const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined } : { sponsorId: goneId(u.id) }))
   for (let i = 90; i < cut.length; i += 90) await tx(cut.slice(i, i + 90))

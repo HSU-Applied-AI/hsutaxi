@@ -13,7 +13,8 @@ const PORT = Number(process.env.PORT ?? 8787)
 const photos = new Map<string, Buffer>()
 const storage = {
   ticket: async (key: string) => ({ url: `/api/dev/photo/${key}`, fields: {} }),
-  exists: async (key: string) => photos.has(key),
+  read: async (key: string) => photos.get(key) ?? null,
+  write: async (key: string, body: Buffer) => photos.set(key, body),
   view: async (key: string) => `/api/dev/photo/${key}`,
   remove: async (key: string) => photos.delete(key),
 }

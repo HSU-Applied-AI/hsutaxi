@@ -1,3 +1,4 @@
+import { SAMPLE } from './photo.ts'
 import type { Session } from '../src/auth.ts'
 import * as requests from '../src/requests.ts'
 import * as rides from '../src/rides.ts'
@@ -22,7 +23,7 @@ export async function seed(st: Storage, photos: Map<string, Buffer>) {
     const { id } = await requests.create(u, { area, estimate, attending: true })
     if (i < 5) continue
     await requests.claim(helper, id)
-    photos.set(`receipts/${id}.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    photos.set(`receipts/new/${id}.jpg`, SAMPLE)
     await requests.submitReceipt(u, id, { actual: estimate - 1200, bank: '가상은행', account: '000000000000', holder: '학생' }, st)
     await requests.markSent(helper, id); await requests.confirm(u, id, { thanks: '덕분에 잘 도착했습니다.' })
   }

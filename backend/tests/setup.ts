@@ -3,14 +3,15 @@ process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret'
 process.env.GOOGLE_CLIENT_ID = 'test-client'
 process.env.ADMIN_EMAILS = 'op@example.com'
 process.env.TABLE_NAME = `t${process.pid}`
+const { SAMPLE } = await import('../dev/photo.ts')
 const { respond, cookie } = await import('../src/handler.ts')
 const { issue } = await import('../src/auth.ts')
 const { db, TableName } = await import('../src/db.ts')
 const { UpdateCommand } = await import('@aws-sdk/lib-dynamodb')
 export const { resetTable } = await import('../dev/table.ts') // 위 환경변수를 정한 뒤에 불러야 한다
 
-export const photos = new Set<string>()
-const storage = { ticket: async (k: string) => { photos.add(k); return { url: 'u', fields: {} } }, exists: async (k: string) => photos.has(k), view: async (k: string) => `signed:${k}`, remove: async (k: string) => photos.delete(k) }
+export const photos = new Map<string, Buffer>()
+const storage = { ticket: async (k: string) => { photos.set(k, SAMPLE); return { url: 'u', fields: {} } }, read: async (k: string) => photos.get(k) ?? null, write: async (k: string, b: Buffer) => photos.set(k, b), view: async (k: string) => `signed:${k}`, remove: async (k: string) => photos.delete(k) }
 const hours = (h: number) => new Date(Date.now() + h * 3600e3).toISOString()
 export const window = { openAt: hours(-1), closeAt: hours(10), proofCloseAt: hours(40), paused: false, perPerson: 30000, totalCap: 5000000 }
 

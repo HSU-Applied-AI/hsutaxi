@@ -1,11 +1,13 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { config } from './config.ts'
 
 export interface Storage {
   ticket(key: string): Promise<{ url: string; fields: Record<string, string> }>
-  exists(key: string): Promise<boolean>
+  /** 없으면 null */
+  read(key: string): Promise<Buffer | null>
+  write(key: string, body: Buffer): Promise<unknown>
   view(key: string): Promise<string>
   remove(key: string): Promise<unknown>
 }
@@ -16,7 +18,8 @@ export const s3Storage: Storage = {
   ticket: (Key) => createPresignedPost(s3, {
     Bucket: config.bucket, Key, Expires: 120, Fields: { 'Content-Type': 'image/jpeg' }, Conditions: [['content-length-range', 1, 5 * 1024 * 1024], { 'Content-Type': 'image/jpeg' }],
   }),
-  exists: (Key) => s3.send(new HeadObjectCommand({ Bucket: config.bucket, Key })).then(() => true, (e) => { if (e.name === 'NotFound') return false; throw e }),
+  read: (Key) => s3.send(new GetObjectCommand({ Bucket: config.bucket, Key })).then(async (r) => Buffer.from(await r.Body!.transformToByteArray()), (e) => { if (e.name === 'NoSuchKey') return null; throw e }),
+  write: (Key, Body) => s3.send(new PutObjectCommand({ Bucket: config.bucket, Key, Body, ContentType: 'image/jpeg' })),
   view: (Key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: config.bucket, Key, ResponseCacheControl: 'no-store' }), { expiresIn: 60 }),
   remove: (Key) => s3.send(new DeleteObjectCommand({ Bucket: config.bucket, Key })),
 }

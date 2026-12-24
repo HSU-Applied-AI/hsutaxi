@@ -41,7 +41,8 @@ test('탈퇴하면 기다리던 요청, 들어간 방, 올린 도움이 사라�
 
 test('받은 학생은 탈퇴하고 다시 가입해도, 몇 번을 해도 또 요청할 수 없다', async () => {
   const s = await joinAs('student-one', 'student'), a = await joinAs('a1', 'alumni'), id = await toReceipt(s, a); await a(`POST /api/requests/${id}/sent`); await s(`POST /api/requests/${id}/confirm`)
-  assert.equal(photos.has(`receipts/${id}.jpg`), true); assert.equal(await s('POST /api/leave'), null); assert.equal(photos.has(`receipts/${id}.jpg`), false); assert.equal(await trace('student-one'), false)
+  const kept = () => [...photos.keys()].filter((k) => k.includes(id)).length
+  assert.equal(kept(), 1); assert.equal(await s('POST /api/leave'), null); assert.equal(kept(), 0); assert.equal(await trace('student-one'), false)
   assert.equal((await first(a)).status, 'done'); assert.deepEqual(await totals(), [18000, 1, 1])
   for (let i = 0; i < 2; i++) { assert.equal(await again('student-one'), null); assert.equal(await s('POST /api/requests', ask), 'ALREADY_REQUESTED'); assert.equal(await s('POST /api/leave'), null) }
 })
