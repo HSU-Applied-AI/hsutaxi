@@ -1,6 +1,7 @@
 variable "aws_profile" {
   type        = string
-  description = "배포에 쓸 AWS 프로필 이름. 기본값을 두지 않아 매번 직접 정하게 한다."
+  default     = ""
+  description = "로컬 배포용 AWS 프로필 이름. GitHub Actions OIDC STS 등 임시 자격증명 환경에서는 비워 둔다."
 }
 
 variable "aws_account_id" {

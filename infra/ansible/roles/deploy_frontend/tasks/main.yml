@@ -7,7 +7,7 @@
 - name: 정적 에셋 S3 동기화 (해시 파일 장기 캐시)
   ansible.builtin.command:
     cmd: >-
-      aws --profile {{ tf_cfg.aws_profile }} --region {{ tf_cfg.region }}
+      aws {{ aws_cli_profile_args | default('') }} --region {{ tf_cfg.region }}
       s3 sync {{ frontend_dir }}/dist s3://{{ tf_outputs.web_bucket.value }}
       --delete --exclude index.html
       --cache-control "public,max-age=31536000,immutable"
@@ -17,7 +17,7 @@
 - name: index.html S3 업로드 (no-cache)
   ansible.builtin.command:
     cmd: >-
-      aws --profile {{ tf_cfg.aws_profile }} --region {{ tf_cfg.region }}
+      aws {{ aws_cli_profile_args | default('') }} --region {{ tf_cfg.region }}
       s3 cp {{ frontend_dir }}/dist/index.html s3://{{ tf_outputs.web_bucket.value }}/index.html
       --cache-control "no-cache"
   when: dist_index.stat.exists
@@ -26,7 +26,7 @@
 - name: CloudFront 캐시 무효화 (/index.html, /)
   ansible.builtin.command:
     cmd: >-
-      aws --profile {{ tf_cfg.aws_profile }}
+      aws {{ aws_cli_profile_args | default('') }}
       cloudfront create-invalidation
       --distribution-id {{ tf_outputs.distribution_id.value }}
       --paths "/index.html" "/"

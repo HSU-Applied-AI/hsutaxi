@@ -1,0 +1,336 @@
+name: Deploy (AWS OIDC STS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "실행 모드: plan (읽기 전용 확인) 또는 apply (실제 AWS 프로덕션 배포)"
+        type: choice
+        required: true
+        default: plan
+        options:
+          - plan
+          - apply
+      admin_approve:
+        description: "관리자 확인: 체크 시에만 main 브랜치를 실제 AWS 프로덕션에 배포합니다 (mode=apply 필수)"
+        type: boolean
+        required: true
+        default: false
+      deploy_frontend:
+        description: "프론트엔드 빌드·S3 동기화·CloudFront 무효화 포함"
+        type: boolean
+        required: false
+        default: true
+      skip_backend_tests:
+        description: "배포 파이프라인에서 백엔드 로컬 DB 테스트 생략 (CI에서 별도 검증)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hansung-motsun-production
+  cancel-in-progress: false
+
+jobs:
+  admin-gate:
+    name: Admin Approval Gate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      approved: ${{ steps.gate.outputs.approved }}
+      mode: ${{ inputs.mode }}
+    steps:
+      - name: 관리자 권한 및 체크박스 검증
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          MODE: ${{ inputs.mode }}
+          ADMIN_APPROVE: ${{ inputs.admin_approve }}
+          DEPLOY_ADMINS: ${{ vars.DEPLOY_ADMINS }}
+        run: |
+          set -euo pipefail
+
+          PERM=$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" --jq '.permission')
+          echo "Actor=${ACTOR}, Permission=${PERM}, Mode=${MODE}, Approve=${ADMIN_APPROVE}, Ref=${REF}"
+
+          if [ "$PERM" != "admin" ]; then
+            echo "::error::저장소 관리자(admin) 권한이 있는 계정만 배포 워크플로우를 실행할 수 있습니다."
+            exit 1
+          fi
+
+          if [ "$MODE" = "apply" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::실제 배포(apply)는 main 브랜치에서만 허용됩니다. (현재: ${REF})"
+              exit 1
+            fi
+
+            if [ "$ADMIN_APPROVE" != "true" ]; then
+              echo "::error::관리자 확인 체크박스(admin_approve)에 체크해야 실제 AWS 배포가 진행됩니다."
+              exit 1
+            fi
+
+            if [ -n "$DEPLOY_ADMINS" ]; then
+              ALLOWED="false"
+              IFS=',' read -ra LIST <<< "$DEPLOY_ADMINS"
+              for item in "${LIST[@]}"; do
+                trimmed="$(echo "$item" | xargs)"
+                if [ "$trimmed" = "$ACTOR" ]; then
+                  ALLOWED="true"
+                  break
+                fi
+              done
+              if [ "$ALLOWED" != "true" ]; then
+                echo "::error::${ACTOR} 계정은 DEPLOY_ADMINS 허용 목록에 없습니다. (Settings > Variables > DEPLOY_ADMINS 확인)"
+                exit 1
+              fi
+            fi
+
+            echo "approved=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 관리자 배포 승인 통과"
+              echo "- 승인자: \`${ACTOR}\` (권한: \`${PERM}\`)"
+              echo "- 브랜치: \`${REF}\`"
+              echo "- 모드: \`apply\` (관리자 확인 체크 완료)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "approved=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 읽기 전용 Plan 모드"
+              echo "- 실행자: \`${ACTOR}\` (권한: \`${PERM}\`)"
+              echo "- 실제 AWS 변경 없이 \`plan\`만 수행합니다."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  oidc-plan:
+    name: OIDC STS Plan (Read-Only)
+    needs: [admin-gate]
+    if: always() && (github.event_name == 'push' || needs.admin-gate.result == 'success')
+    environment: production-plan
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS OIDC STS 임시 자격증명 수임 (Read-Only Plan Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_PLAN_ROLE_ARN }}
+          role-session-name: gha-plan-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+
+      - name: OIDC STS 수임 확인
+        run: |
+          set -euo pipefail
+          ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+          echo "Assumed role verified: ${ARN##*/}"
+          case "$ARN" in
+            *:assumed-role/*) ;;
+            *) echo "::error::STS assumed-role이 아닙니다."; exit 1 ;;
+          esac
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Install Ansible
+        run: python3 -m pip install --upgrade --quiet ansible-core
+
+      - name: Terraform 원격 S3 백엔드 초기화 및 Plan
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          SCHOOL_DOMAIN: ${{ vars.SCHOOL_DOMAIN || 'hansung.ac.kr' }}
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+          ROUTE53_ZONE_ID: ${{ vars.ROUTE53_ZONE_ID }}
+          CUSTOM_DOMAIN_ACM_VALIDATED: ${{ vars.CUSTOM_DOMAIN_ACM_VALIDATED || 'false' }}
+          PURGE_AT: ${{ vars.PURGE_AT || '2027-01-08T00:00:00+09:00' }}
+          BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD || '50' }}
+        run: |
+          set -euo pipefail
+
+          terraform -chdir=infra init -input=false -reconfigure \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=prod/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="dynamodb_table=${TF_STATE_LOCK_TABLE}" \
+            -backend-config="encrypt=true"
+          terraform -chdir=infra validate
+
+          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$ADMIN_EMAILS" ] || [ -z "$ALERT_EMAIL" ]; then
+            {
+              echo "### AWS OIDC STS 및 S3 원격 상태 연결 검증 완료"
+              echo "- STS 임시 역할 수임 및 S3/DynamoDB 원격 백엔드 초기화 성공"
+              echo "- 아직 \`GOOGLE_CLIENT_ID\`, \`ADMIN_EMAILS\`, \`ALERT_EMAIL\` 변수가 비어 있어 \`terraform plan\`은 대기 상태입니다."
+              echo "- 저장소 **Settings > Secrets and variables > Actions > Variables**에 위 3개 변수를 넣으면 즉시 \`plan\`과 관리자 체크 \`apply\`가 동작합니다."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          mkdir -p infra/build
+          python3 - <<'PY'
+          import json, os
+          admins = [x.strip() for x in os.environ["ADMIN_EMAILS"].split(",") if x.strip()]
+          lines = [
+              'aws_profile = ""',
+              f'aws_account_id = {json.dumps(os.environ["AWS_ACCOUNT_ID"])}',
+              f'region = {json.dumps(os.environ["AWS_REGION"])}',
+              f'school_domain = {json.dumps(os.environ["SCHOOL_DOMAIN"])}',
+              f'google_client_id = {json.dumps(os.environ["GOOGLE_CLIENT_ID"])}',
+              f'admin_emails = {json.dumps(admins)}',
+              f'alert_email = {json.dumps(os.environ["ALERT_EMAIL"])}',
+              f'custom_domain = {json.dumps(os.environ.get("CUSTOM_DOMAIN", ""))}',
+              f'route53_zone_id = {json.dumps(os.environ.get("ROUTE53_ZONE_ID", ""))}',
+              f'custom_domain_acm_validated = {os.environ.get("CUSTOM_DOMAIN_ACM_VALIDATED", "false").lower()}',
+              f'purge_at = {json.dumps(os.environ["PURGE_AT"])}',
+              f'budget_limit_usd = {int(os.environ.get("BUDGET_LIMIT_USD", "50"))}',
+          ]
+          with open("infra/build/ci.tfvars", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+
+          (cd infra/ansible && ansible-playbook playbooks/deploy.yml \
+            -e tfvars_file=build/ci.tfvars \
+            -e aws_auth_mode=oidc \
+            -e tf_apply=false \
+            -e deploy_frontend=false \
+            -e skip_backend_tests=true \
+            -e "tf_backend_flags=-backend-config=bucket=${TF_STATE_BUCKET} -backend-config=key=prod/terraform.tfstate -backend-config=region=${AWS_REGION} -backend-config=dynamodb_table=${TF_STATE_LOCK_TABLE} -backend-config=encrypt=true")
+
+          {
+            echo "### Terraform Plan 완료 (읽기 전용)"
+            echo "- 원격 S3 상태 기반 Plan 생성 성공"
+            echo "- 실제 반영하려면 **Actions > Deploy (AWS OIDC STS) > Run workflow**에서 \`mode=apply\` + **관리자 확인 체크박스**를 체크하세요."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-production:
+    name: Deploy to AWS Production (OIDC STS)
+    needs: [admin-gate, oidc-plan]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'apply' &&
+      inputs.admin_approve == true &&
+      needs.admin-gate.outputs.approved == 'true'
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 필수 배포 변수 확인
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$ADMIN_EMAILS" ] || [ -z "$ALERT_EMAIL" ]; then
+            echo "::error::GOOGLE_CLIENT_ID, ADMIN_EMAILS, ALERT_EMAIL 변수를 먼저 설정해 주세요."
+            exit 1
+          fi
+
+      - name: AWS OIDC STS 임시 자격증명 수임 (Production Deploy Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Install Ansible
+        run: python3 -m pip install --upgrade --quiet ansible-core
+
+      - name: Ansible + Terraform 프로덕션 배포 및 스모크 검증
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          SCHOOL_DOMAIN: ${{ vars.SCHOOL_DOMAIN || 'hansung.ac.kr' }}
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+          ROUTE53_ZONE_ID: ${{ vars.ROUTE53_ZONE_ID }}
+          CUSTOM_DOMAIN_ACM_VALIDATED: ${{ vars.CUSTOM_DOMAIN_ACM_VALIDATED || 'false' }}
+          PURGE_AT: ${{ vars.PURGE_AT || '2027-01-08T00:00:00+09:00' }}
+          BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD || '50' }}
+          OPERATOR_NAME: ${{ vars.OPERATOR_NAME }}
+          OPERATOR_CONTACT: ${{ vars.OPERATOR_CONTACT }}
+        run: |
+          set -euo pipefail
+          mkdir -p infra/build
+          python3 - <<'PY'
+          import json, os
+          admins = [x.strip() for x in os.environ["ADMIN_EMAILS"].split(",") if x.strip()]
+          lines = [
+              'aws_profile = ""',
+              f'aws_account_id = {json.dumps(os.environ["AWS_ACCOUNT_ID"])}',
+              f'region = {json.dumps(os.environ["AWS_REGION"])}',
+              f'school_domain = {json.dumps(os.environ["SCHOOL_DOMAIN"])}',
+              f'google_client_id = {json.dumps(os.environ["GOOGLE_CLIENT_ID"])}',
+              f'admin_emails = {json.dumps(admins)}',
+              f'alert_email = {json.dumps(os.environ["ALERT_EMAIL"])}',
+              f'custom_domain = {json.dumps(os.environ.get("CUSTOM_DOMAIN", ""))}',
+              f'route53_zone_id = {json.dumps(os.environ.get("ROUTE53_ZONE_ID", ""))}',
+              f'custom_domain_acm_validated = {os.environ.get("CUSTOM_DOMAIN_ACM_VALIDATED", "false").lower()}',
+              f'purge_at = {json.dumps(os.environ["PURGE_AT"])}',
+              f'budget_limit_usd = {int(os.environ.get("BUDGET_LIMIT_USD", "50"))}',
+          ]
+          with open("infra/build/ci.tfvars", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+
+          (cd infra/ansible && ansible-playbook playbooks/deploy.yml \
+            -e tfvars_file=build/ci.tfvars \
+            -e aws_auth_mode=oidc \
+            -e tf_apply=true \
+            -e deploy_frontend=${{ inputs.deploy_frontend }} \
+            -e skip_backend_tests=${{ inputs.skip_backend_tests }} \
+            -e "operator_name=${OPERATOR_NAME}" \
+            -e "operator_contact=${OPERATOR_CONTACT}" \
+            -e "tf_backend_flags=-backend-config=bucket=${TF_STATE_BUCKET} -backend-config=key=prod/terraform.tfstate -backend-config=region=${AWS_REGION} -backend-config=dynamodb_table=${TF_STATE_LOCK_TABLE} -backend-config=encrypt=true")
+
+          URL=$(terraform -chdir=infra output -raw url)
+          ORIGINS=$(terraform -chdir=infra output -json google_oauth_authorized_origins)
+          {
+            echo "### AWS 프로덕션 배포 완료"
+            echo "- 서비스 주소: ${URL}"
+            echo "- Google OAuth 승인된 자바스크립트 원본: \`${ORIGINS}\`"
+            echo "- 승인자: \`${{ github.actor }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

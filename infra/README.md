@@ -69,9 +69,27 @@ ansible-playbook playbooks/verify.yml
 ansible-playbook playbooks/destroy.yml -e confirm_destroy=YES
 ```
 
+## GitHub Actions CI/CD (AWS OIDC STS + 관리자 체크 배포)
+
+정적 AWS 키를 저장소에 두지 않고 **GitHub OIDC → AWS STS(`AssumeRoleWithWebIdentity`)** 임시 자격증명과 원격 S3 상태 파일(`infra/bootstrap/`)을 사용합니다.
+
+- **`.github/workflows/ci.yml`**: PR·`main` 푸시마다 프론트 빌드, 백엔드 타입체크·DynamoDB Local 테스트·빌드, Terraform 포맷/검증, Ansible 문법 검증을 자동 실행합니다(AWS 변경 없음).
+- **`.github/workflows/deploy.yml`**:
+  - `main` 푸시 시 읽기 전용 **Plan Role**(`hansung-motsun-github-plan`)만 수임해 원격 S3 상태 연결·`terraform plan`만 수행합니다.
+  - 실제 AWS 반영은 **Actions → Deploy (AWS OIDC STS) → Run workflow**에서 `mode=apply`와 **관리자 확인 체크박스(`admin_approve`)**를 모두 선택해야만 진행됩니다.
+  - 3중 잠금: (1) 저장소 `admin` 권한 및 `DEPLOY_ADMINS` 목록 확인 → (2) `main` 브랜치 및 `admin_approve=true` 확인 → (3) AWS **Deploy Role**(`hansung-motsun-github-deploy`) 신뢰 정책이 `environment:production` subject만 허용.
+  - 참고: 비공개(Private) 저장소의 GitHub Free 플랜은 Environment 기본 `Required reviewers` API를 제한(HTTP 422)하므로 `admin-gate` 체크박스 게이트로 차단하며, 저장소를 Public 전환하거나 Team 플랜으로 올리면 `production` 환경에 `Required reviewers`를 그대로 추가할 수 있습니다.
+
+### 첫 배포 전 GitHub Variables에 채울 값 (`Settings > Secrets and variables > Actions > Variables`)
+
+- `GOOGLE_CLIENT_ID`: Google Cloud OAuth 웹 클라이언트 ID
+- `ADMIN_EMAILS`: 운영자 이메일 목록 (쉼표 구분)
+- `ALERT_EMAIL`: 비용·오류 알림 수신 메일
+- (선택) `OPERATOR_NAME`, `OPERATOR_CONTACT`, `CUSTOM_DOMAIN`, `ROUTE53_ZONE_ID`, `CUSTOM_DOMAIN_ACM_VALIDATED`
+
 ## 행사 전 체크리스트
 
 - 새 AWS 계정은 Lambda 동시 실행 한도가 10일 수 있습니다(`preflight.yml`이 자동 조회). 낮으면 Service Quotas에서 증설을 신청하세요.
 - 비용 알림(5·20·50달러) 및 SNS 오류 알림 메일의 구독 확인을 눌러 주세요.
 - Google Cloud OAuth 동의 화면이 **테스트 모드(100명 제한)**가 아닌 **프로덕션 게시** 상태인지 확인하세요.
-- 상태 파일(`terraform.tfstate`)에는 세션 비밀 값이 들어 있으므로 저장소에 올리지 말고, 공동 배포 시 비공개 S3 backend로 이전하세요.
+- 원격 상태 파일(`terraform.tfstate`)은 `infra/bootstrap/`이 생성한 비공개 암호화 S3 버킷과 DynamoDB 락 테이블에 저장됩니다. 로컬에서 함께 쓰려면 `backend.hcl.example`을 복사해 `backend.hcl`을 만들어 사용하세요(gitignore 대상).

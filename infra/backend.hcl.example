@@ -1,0 +1,7 @@
+# 로컬에서 원격 S3 상태 파일을 쓸 때 backend.hcl로 복사해 사용한다 (gitignore 대상).
+# GitHub Actions CI/CD에서는 워크플로우가 저장소 Variables로 자동 주입한다.
+bucket         = "hansung-motsun-tfstate-xxxxxxxx"
+key            = "prod/terraform.tfstate"
+region         = "ap-northeast-2"
+dynamodb_table = "hansung-motsun-tfstate-lock"
+encrypt        = true
