@@ -46,6 +46,14 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
 }
 
+/** 가입해 있는 사람을 막고, 그 사람의 요청·맡은 후배·미리 돕기·합승 방을 정리한다. */
+export async function shut(id: string) {
+  await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
+  const u = await get<User>(userKey(id).pk)
+  check(u, 'CHANGED')
+  await dropOffer(u); await dropAll(u); await evict(u)
+}
+
 /** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
 export async function resolve(id: string, b: Body) {
   const action = oneOf(b.action, ['skip', 'hide', 'ban']), r = await get<Report>(`REPORT#${id}`)
@@ -56,12 +64,7 @@ export async function resolve(id: string, b: Body) {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
     if (!(await get<User>(userKey(who).pk))) await tx([markGone(who, { banned: true })])
-    else {
-      await tx([[{ Update: { TableName, Key: userKey(who), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
-      const u = await get<User>(userKey(who).pk)
-      check(u, 'CHANGED')
-      await dropOffer(u); await dropAll(u); await evict(u)
-    }
+    else await shut(who)
   }
   const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
   if (t && 'hostId' in t) await close(t)

@@ -21,9 +21,15 @@ export const SLOT = { home: { req: 'homeReq', got: 'homeGot' }, come: { req: 'co
 export const reqIds = (u: User) => WAYS.flatMap((w) => u[SLOT[w].req] ?? [])
 export const userKey = (id: string) => ({ pk: `USER#${id}` })
 
+/** 사람 기록. 보냈다고 하고 탈퇴했다 다시 가입하면 앞 요청의 신고로 막은 표시가 탈퇴 기록에만 남으므로 둘 다 본다. */
+export async function findUser(id: string): Promise<User | undefined> {
+  const [u, gone] = await Promise.all([get<User>(userKey(id).pk), get<Gone>(goneId(id))])
+  return u && gone?.banned ? { ...u, banned: true } : u
+}
+
 export async function needUser(s: Session | null, role?: User['role']): Promise<User> {
   check(s, 'LOGIN_REQUIRED')
-  const u = await get<User>(`USER#${s.id}`)
+  const u = await findUser(s.id)
   check(u, 'PROFILE_REQUIRED'); check(!u.banned, 'BANNED'); check(!role || u.role === role, 'WRONG_ROLE')
   check(role !== 'student' || (s.school && u.school), 'SCHOOL_ACCOUNT_REQUIRED') // 가입 때만이 아니라 쓸 때마다 본다
   return u
