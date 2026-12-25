@@ -48,9 +48,10 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: 필수 배포 변수 확인
         env:
@@ -64,7 +65,7 @@ jobs:
           fi
 
       - name: AWS OIDC STS 임시 자격증명 수임
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'plan' && secrets.AWS_OIDC_PLAN_ROLE_ARN || secrets.AWS_OIDC_DEPLOY_ROLE_ARN }}
           role-session-name: gha-deploy-${{ github.run_id }}
@@ -80,19 +81,19 @@ jobs:
             *) echo "::error::STS assumed-role이 아닙니다."; exit 1 ;;
           esac
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_version: "1.10.5"
           terraform_wrapper: false
 
       - name: Install Ansible
-        run: python3 -m pip install --upgrade --quiet ansible-core
+        run: python3 -m pip install --quiet "ansible-core==2.22.1"
 
       - name: Ansible + Terraform 자동 배포 및 스모크 검증
         env:
