@@ -23,8 +23,8 @@ export type Request = {
   cheer?: string; cheerOff?: boolean
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
   returned?: string; returnedAt?: string; waitFrom?: string; reopenedAt?: string
-  /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지 */
-  missingAt?: string; resentAt?: string; reportId?: string; missedBefore?: boolean
+  /** 보냈다는데 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 그때 만든 신고, 이 일로 이미 한 번 선배를 바꿨는지, 분쟁 중 한도에 유보해 둔 금액 */
+  missingAt?: string; resentAt?: string; reportId?: string; missedBefore?: boolean; held?: number
   /** 학생이나 운영자가 연결을 끊은 선배. 같은 요청을 다시 맡지 못한다. */
   refused?: Set<string>
   /** 한 번 이어졌던 선배. 미리 돕기로는 다시 잇지 않는다. */
@@ -32,7 +32,7 @@ export type Request = {
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 export type What = 'photo' | 'attend'
-type Money = { used?: number; linked?: number; done?: number; doneSum?: number; offerMaxSum?: number }
+type Money = { used?: number; held?: number; linked?: number; done?: number; doneSum?: number; offerMaxSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
@@ -41,7 +41,9 @@ const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefin
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
 export const breakable = (r: Request) => unsent(r) || (r.status === 'sent' && !!r.missingAt)
-export const cost = (r: Request) => r.amount ?? r.estimate
+export const cost = (r: Pick<Request, 'amount' | 'estimate'>) => r.amount ?? r.estimate
+/** 현재 전체 한도(used)에 잡혀 있는 이 요청의 금액. 송금 표시 후 연결이 풀리면 held를 유지해 잘못 풀리거나 이중 집계되지 않게 한다. */
+export const reserved = (r: Pick<Request, 'sponsorId' | 'amount' | 'estimate' | 'held'>) => r.sponsorId ? Math.max(cost(r), r.held ?? 0) : (r.held ?? 0)
 const now = () => new Date().toISOString()
 
 /** 선배 쪽 기록에서 이 요청을 뺀다. 보낸 뒤 탈퇴한 선배는 지울 기록이 없다. */
@@ -68,11 +70,17 @@ export function change(r: Request, set: Partial<Request>, code = 'CHANGED'): Ste
 }
 /** guard를 주면 그 한도 안일 때만 바꾼다. open이면 운영자가 멈추지 않았을 때만 */
 function money(m: Money, guard?: { room: number; cap: number; open: boolean }): Step {
-  const e = Object.entries(m)
+  const e = Object.entries(m).filter(([, v]) => v !== undefined && v !== 0) as [string, number][]
+  const names = Object.fromEntries([...e.map(([k]) => [`#${k}`, k]), ...(guard ? [['#used', 'used']] : [])])
+  const values = { ...Object.fromEntries(e.map(([k, v]) => [`:${k}`, v])), ...(guard ? { ':room': guard.room, ':cap': guard.cap, ...(guard.open ? { ':no': false } : {}) } : {}) }
+  if (!e.length && guard) {
+    const ConditionExpression = `#used <= :room AND totalCap = :cap${guard.open ? ' AND paused = :no' : ''}`
+    return [{ ConditionCheck: { TableName, Key: { pk: 'SETTINGS' }, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ConditionExpression } }, 'TOTAL_FULL']
+  }
   return [{ Update: {
     TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'ADD ' + e.map(([k]) => `#${k} :${k}`).join(', '),
-    ExpressionAttributeNames: Object.fromEntries([...e.map(([k]) => [`#${k}`, k]), ...(guard ? [['#used', 'used']] : [])]),
-    ExpressionAttributeValues: { ...Object.fromEntries(e.map(([k, v]) => [`:${k}`, v])), ...(guard ? { ':room': guard.room, ':cap': guard.cap, ...(guard.open ? { ':no': false } : {}) } : {}) },
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: values,
     ...(guard ? { ConditionExpression: `#used <= :room AND totalCap = :cap${guard.open ? ' AND paused = :no' : ''}` } : {}),
   } }, 'TOTAL_FULL']
 }
@@ -101,11 +109,17 @@ export async function create(u: User, b: Body) {
 /** 요청을 내린다. 학생이 취소할 때와 운영자가 신고를 처리할 때 같이 쓴다. */
 export async function withdraw(r: Request) {
   const { req, got } = SLOT[r.way]
+  const nextHeld = r.status === 'sent' ? Math.max(r.held ?? 0, cost(r)) : r.held
+  const usedDelta = (nextHeld ?? 0) - reserved(r)
+  const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
+  const linkedDelta = r.sponsorId ? -1 : 0
+  const markGot = r.missedBefore || r.status === 'sent'
   await tx([
-    change(r, { status: 'cancelled', ...noSponsor, listKey: undefined, listAt: undefined }),
+    change(r, { status: 'cancelled', ...noSponsor, ...(r.status === 'sent' ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
     dropPay(r.id),
-    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${r.missedBefore ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(r.missedBefore ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
-    ...(r.sponsorId ? [money({ used: -cost(r), linked: -1 }), ...unlink(r)] : []),
+    [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${markGot ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(markGot ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
+    ...(usedDelta || linkedDelta || heldDelta ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta })] : []),
+    ...(r.sponsorId ? unlink(r) : []),
   ])
 }
 export async function cancel(u: User, id: unknown) {
@@ -128,13 +142,14 @@ export async function claim(u: User, id: unknown) {
 }
 /** 선배와 요청을 잇는다. 직접 맡을 때와 미리 돕기가 같은 조건을 지킨다. more에는 함께 바뀌어야 하는 것을 넣는다. */
 export async function link(r: Request, u: User, s: Settings, more: Step[] = [], extraMoney: Money = {}) {
+  const delta = Math.max(cost(r), r.held ?? 0) - reserved(r)
   check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
-  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
+  check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + delta <= s.totalCap, 'TOTAL_FULL')
   const at = now(), ready = !!r.photo && !!(await livePay(r.id)) // 계좌가 이미 지워졌으면 학생이 다시 적어야 한다
   await tx([
     change(r, { status: ready ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: ready ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
-    money({ used: cost(r), linked: 1, ...extraMoney }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
+    money({ used: delta, linked: 1, ...extraMoney }, { room: s.totalCap - delta, cap: s.totalCap, open: true }),
     ...more,
   ])
   await notify(r.studentId, more.length ? u.id : undefined) // 직접 맡은 선배는 이미 안다
@@ -143,7 +158,10 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = [], 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. quit이면 영수증을 보고 스스로 끊은 횟수에 넣는다. */
 export async function reopen(r: Request, refuse = false, tell = true, quit = false) {
   const id = goneId(r.sponsorId!) // 식별값을 그대로 쌓아 두지 않는다
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: -cost(r), linked: -1 }), ...(r.status === 'sent' ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
+  const nextHeld = r.status === 'sent' ? Math.max(r.held ?? 0, cost(r)) : r.held
+  const usedDelta = (nextHeld ?? 0) - reserved(r)
+  const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true, held: nextHeld } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: usedDelta, linked: -1, held: heldDelta }), ...(r.status === 'sent' ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
@@ -199,7 +217,7 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
     if (p?.bank === bank && p.account === account && p.holder === holder) return
   }
   check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'claimed', 'CHANGED')
-  const more = amount - cost(r) // 다시 올릴 때는 직전 금액과의 차이만 고친다
+  const more = Math.max(amount, r.held ?? 0) - reserved(r) // 다시 올릴 때는 직전 금액과의 차이만 고치고, 분쟁 유보액(held) 아래로 내리지 않는다
   check(more <= 0 || s.used + more <= s.totalCap, 'TOTAL_FULL')
   // 새로 올린 사진은 확인해서 보관할 이름으로 옮긴다. 새로 올리지 않았으면 전에 낸 것을 그대로 쓴다(돌려받은 뒤 금액이나 계좌만 고칠 때).
   const need: What[] = needAttend(r, kind) ? ['photo', 'attend'] : ['photo'], keep: Partial<Record<What, string>> = {}, fresh: { key: string; body: Buffer; old: string[] }[] = []
@@ -214,7 +232,7 @@ export async function submitReceipt(u: User, id: unknown, b: Body, st: Storage) 
   const drop = keep.attend ? [] : [uploadKey(r, 'attend'), ...(r.attend ? [r.attend] : [])] // 필요 없는 참석 사진은 남기지 않는다
   for (const f of fresh) await st.write(f.key, f.body)
   try {
-    await tx([change(r, { status: 'receipt', amount, kind, photo: keep.photo, attend: keep.attend, receiptAt: now(), returned: undefined, returnedAt: undefined }), putPay(r.id, { bank, account, holder }), money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)])
+    await tx([change(r, { status: 'receipt', amount, kind, photo: keep.photo, attend: keep.attend, receiptAt: now(), returned: undefined, returnedAt: undefined }), putPay(r.id, { bank, account, holder }), ...(more !== 0 ? [money({ used: more }, more > 0 ? { room: s.totalCap - more, cap: s.totalCap, open: false } : undefined)] : [])])
   } catch (e) {
     if (e instanceof Fail) for (const f of fresh) await quietly('photo', () => st.remove(f.key)) // 저장됐는지 모르는 실패면 사진을 남겨 둔다
     throw e
@@ -288,7 +306,7 @@ export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
   const doneAt = now()
-  await tx([change(r, { status: 'done', doneAt, attend: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
+  await tx([change(r, { status: 'done', doneAt, attend: undefined, held: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
   if (r.attend) await quietly('photo', () => st.remove(r.attend!))
   await notify(r.sponsorId)
 }

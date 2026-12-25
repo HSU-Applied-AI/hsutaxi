@@ -25,7 +25,7 @@ test('이어진 동안에는 탈퇴할 수 없다', async () => {
   for (const m of [s, a]) assert.equal(await m('POST /api/leave'), 'STILL_LINKED')
   await a(`${url}/sent`); assert.equal(await s('POST /api/leave'), 'STILL_LINKED'); assert.equal(await as(null)('POST /api/leave'), 'LOGIN_REQUIRED')
   assert.equal(await a('POST /api/leave'), null); assert.equal(await trace('alumni-one'), false) // 보낸 선배는 나갈 수 있다
-  await s(`${url}/missing`); await poke(`REQ#${id}`, 'missingAt', ago(31)); assert.equal(await s(`${url}/rematch`), null); assert.equal((await first(s)).status, 'open'); assert.deepEqual(await totals(), [0, 0, 0])
+  await s(`${url}/missing`); await poke(`REQ#${id}`, 'missingAt', ago(31)); assert.equal(await s(`${url}/rematch`), null); assert.equal((await first(s)).status, 'open'); assert.deepEqual(await totals(), [18000, 0, 0]); assert.equal((await op('GET /api/admin')).held, 18000)
   assert.equal(await get('USER#' + (await row(id)).studentId + 'x'), undefined); assert.equal(await trace('alumni-one'), false)
 })
 

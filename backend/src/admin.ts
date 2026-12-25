@@ -35,7 +35,7 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
     const t = await find(r)
     return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
   }))
-  return { ...state, used: s.used, rev: s.rev, reports: rows, cheers }
+  return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
 }
 
 /** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */

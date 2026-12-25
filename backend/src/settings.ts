@@ -5,8 +5,8 @@ import { TableName, count, db, get, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { time, won, type Body } from './input.ts'
 
-/** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액, students·alumni·offerMaxSum: 가입자·미리 돕기 약속 최대액 원자 집계 */
-export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number; students?: number; alumni?: number; offerMaxSum?: number; /** 전체 한도를 새 기본값으로 올렸거나 운영자가 정한 적이 있다 */ capSet?: true }
+/** rev: 운영자가 저장할 때마다 1씩 는다. used: 전체 한도에 잡힌 금액 합(연결액+분쟁 유보액), held: 분쟁 중 한도에 유보된 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액, students·alumni·offerMaxSum: 가입자·미리 돕기 약속 최대액 원자 집계 */
+export type Settings = typeof defaultSettings & { rev: number; used: number; held?: number; linked: number; done: number; doneSum: number; students?: number; alumni?: number; offerMaxSum?: number; /** 전체 한도를 새 기본값으로 올렸거나 운영자가 정한 적이 있다 */ capSet?: true }
 
 const LEGACY_OPEN_AT = '2026-12-27T03:00:00.000Z'
 /** 처음 저장된 전체 한도. 한 번만 새 기본값으로 올리고, 그 뒤 운영자가 정한 값은 건드리지 않는다. */
@@ -35,7 +35,7 @@ export async function settings(): Promise<Settings> {
     }
     return s
   }
-  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, linked: 0, done: 0, doneSum: 0, students: 0, alumni: 0, offerMaxSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
+  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, held: 0, linked: 0, done: 0, doneSum: 0, students: 0, alumni: 0, offerMaxSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
     .catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
   return (await get<Settings>('SETTINGS'))!
 }
