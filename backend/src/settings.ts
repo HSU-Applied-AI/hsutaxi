@@ -1,12 +1,12 @@
 import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { publicCheers } from './cheers.ts'
 import { HARD, defaultSettings } from './config.ts'
-import { TableName, count, db, get, tx } from './db.ts'
+import { TableName, count, db, get, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { time, won, type Body } from './input.ts'
 
-/** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액 */
-export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number; /** 전체 한도를 새 기본값으로 올렸거나 운영자가 정한 적이 있다 */ capSet?: true }
+/** rev: 운영자가 저장할 때마다 1씩 는다. used: 맡기로 한 금액 합, linked: 연결된 건수, done·doneSum: 입금까지 확인된 건수와 금액, students·alumni·offerMaxSum: 가입자·미리 돕기 약속 최대액 원자 집계 */
+export type Settings = typeof defaultSettings & { rev: number; used: number; linked: number; done: number; doneSum: number; students?: number; alumni?: number; offerMaxSum?: number; /** 전체 한도를 새 기본값으로 올렸거나 운영자가 정한 적이 있다 */ capSet?: true }
 
 const LEGACY_OPEN_AT = '2026-12-27T03:00:00.000Z'
 /** 처음 저장된 전체 한도. 한 번만 새 기본값으로 올리고, 그 뒤 운영자가 정한 값은 건드리지 않는다. */
@@ -35,7 +35,7 @@ export async function settings(): Promise<Settings> {
     }
     return s
   }
-  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, linked: 0, done: 0, doneSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
+  await db.send(new PutCommand({ TableName, Item: { pk: 'SETTINGS', ...defaultSettings, rev: 0, used: 0, linked: 0, done: 0, doneSum: 0, students: 0, alumni: 0, offerMaxSum: 0 }, ConditionExpression: 'attribute_not_exists(pk)' }))
     .catch((e) => { if (e.name !== 'ConditionalCheckFailedException') throw e })
   return (await get<Settings>('SETTINGS'))!
 }
@@ -44,10 +44,32 @@ export function needOpen(s: Settings, now = new Date().toISOString()) {
   check(!s.paused, 'PAUSED'); check(now >= s.openAt, 'NOT_YET'); check(now <= s.closeAt, 'CLOSED')
 }
 
+/** 가입자·약속 최대액 집계 칸을 원자적으로 더하거나 뺀다. Scan 없이 SETTINGS 한 줄에만 기록한다. */
+export function bumpCounts(d: { students?: number; alumni?: number; offerMaxSum?: number }): Step | null {
+  const e = Object.entries(d).filter(([, v]) => typeof v === 'number' && v !== 0) as [string, number][]
+  if (!e.length) return null
+  return [{ Update: {
+    TableName, Key: { pk: 'SETTINGS' },
+    UpdateExpression: 'ADD ' + e.map(([k]) => `#${k} :${k}`).join(', '),
+    ExpressionAttributeNames: Object.fromEntries(e.map(([k]) => [`#${k}`, k])),
+    ExpressionAttributeValues: Object.fromEntries(e.map(([k, v]) => [`:${k}`, v])),
+  } }, 'CHANGED']
+}
+
 export async function publicState() {
   const [s, waiting, offers, cheers] = await Promise.all([settings(), count('OPEN'), count('OFFER'), publicCheers()])
   const { openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum } = s
-  return { now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting, offers, cheers }
+  const students = typeof s.students === 'number' && s.students >= 0 ? s.students : undefined
+  const alumni = typeof s.alumni === 'number' && s.alumni >= 0 ? s.alumni : undefined
+  const members = students !== undefined && alumni !== undefined ? students + alumni : undefined
+  const offerMaxSum = typeof s.offerMaxSum === 'number' && s.offerMaxSum >= 0 ? s.offerMaxSum : undefined
+  return {
+    now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting, offers, cheers,
+    ...(members !== undefined ? { members } : {}),
+    ...(students !== undefined ? { students } : {}),
+    ...(alumni !== undefined ? { alumni } : {}),
+    ...(offerMaxSum !== undefined ? { offerMaxSum } : {}),
+  }
 }
 
 /** 보낸 칸만 바꾼다. 화면이 읽을 때 받은 rev를 같이 보내면, 그사이 다른 운영자가 바꿨을 때 덮어쓰지 않고 CHANGED로 알린다. */

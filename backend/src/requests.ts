@@ -32,7 +32,7 @@ export type Request = {
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
 }
 export type What = 'photo' | 'attend'
-type Money = { used?: number; linked?: number; done?: number; doneSum?: number }
+type Money = { used?: number; linked?: number; done?: number; doneSum?: number; offerMaxSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
@@ -127,14 +127,14 @@ export async function claim(u: User, id: unknown) {
   await link(r, u, s)
 }
 /** 선배와 요청을 잇는다. 직접 맡을 때와 미리 돕기가 같은 조건을 지킨다. more에는 함께 바뀌어야 하는 것을 넣는다. */
-export async function link(r: Request, u: User, s: Settings, more: Step[] = []) {
+export async function link(r: Request, u: User, s: Settings, more: Step[] = [], extraMoney: Money = {}) {
   check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
   check(!s.paused, 'PAUSED'); check(now() <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + cost(r) <= s.totalCap, 'TOTAL_FULL')
   const at = now(), ready = !!r.photo && !!(await livePay(r.id)) // 계좌가 이미 지워졌으면 학생이 다시 적어야 한다
   await tx([
     change(r, { status: ready ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: ready ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
     sponsor(u.id, r.id, 'take'),
-    money({ used: cost(r), linked: 1 }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
+    money({ used: cost(r), linked: 1, ...extraMoney }, { room: s.totalCap - cost(r), cap: s.totalCap, open: true }),
     ...more,
   ])
   await notify(r.studentId, more.length ? u.id : undefined) // 직접 맡은 선배는 이미 안다

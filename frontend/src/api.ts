@@ -3,7 +3,16 @@ import type { Way } from './way'
 
 export type Role = 'student' | 'alumni'
 export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
-export type State = { now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number; waiting: number; linked: number; done: number; doneSum: number; /** 미리 돕겠다고 올려 둔 선배 수 */ offers?: number; /** 입금이 확인된 선배가 남긴 한마디. 최근 것부터 */ cheers?: Cheer[] }
+export type State = {
+  now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number
+  waiting: number; linked: number; done: number; doneSum: number
+  /** 가입자 현황 (전체 · 학교 인증 재학생 · 선배). 초기값 보정 전에는 undefined */
+  members?: number; students?: number; alumni?: number
+  /** 미리 돕겠다고 올려 둔 선배 수와 남은 약속 최대 금액 합계 (실제 입금 완료와 분리) */
+  offers?: number; offerMaxSum?: number
+  /** 입금이 확인된 선배가 남긴 한마디. 최근 것부터 */
+  cheers?: Cheer[]
+}
 export type Cheer = { text: string; /** 학번. 없으면 ‘익명의 선배님’ */ year?: string }
 export type Kind = 'app' | 'other'
 export type Req = {
