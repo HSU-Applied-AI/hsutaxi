@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type Role } from '../api'
+import { api, type Me, type Role } from '../api'
 import { CONSENT_VERSION, DEMO, GOOGLE_CLIENT_ID, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
-import { inApp, inTelegram, isIos, openOutside } from '../outside'
+import { clearReturnHash, inApp, inTelegram, isIos, isIosChrome, openOutside, safeReturnHash, saveReturnHash, takeReturnHash } from '../outside'
 import { Field, Notice, onSubmit, useApp, useRun } from '../ui'
 
-type Google = { accounts: { id: { initialize(o: { client_id: string; callback?: (r: { credential: string }) => void; ux_mode?: 'redirect'; login_uri?: string }): void; renderButton(el: HTMLElement, o: object): void } } }
+type UxMode = 'popup' | 'redirect'
+type Google = { accounts: { id: { initialize(o: { client_id: string; callback?: (r: { credential: string }) => void; ux_mode?: UxMode; login_uri?: string }): void; renderButton(el: HTMLElement, o: object): void } } }
 let script: Promise<Google> | undefined
 const loadGoogle = () => (script ??= new Promise<Google>((ok, no) => {
   const el = document.createElement('script')
@@ -15,26 +16,92 @@ const loadGoogle = () => (script ??= new Promise<Google>((ok, no) => {
 }))
 
 export function Login({ role }: { role?: Role }) {
-  const { say } = useApp(), { run } = useRun(), app = inApp()
+  const { say, reload } = useApp(), { run } = useRun(), app = inApp()
+  const ios = isIos(), iosChrome = isIosChrome()
+  const defaultMode: UxMode = ios && !iosChrome ? 'redirect' : 'popup'
+  const [mode, setMode] = useState<UxMode>(defaultMode)
+  const [switched, setSwitched] = useState(false)
   const box = useRef<HTMLDivElement>(null), login = useRef<(c: string) => void>(() => {})
   const [failed] = useState(() => new URLSearchParams(location.search).get('login') === 'fail')
-  useEffect(() => { if (failed) history.replaceState(null, '', location.pathname + location.hash) }, [failed]) // 새로고침하면 안내가 사라진다
-  login.current = (credential) => void run(() => api('POST', '/auth/google', { credential }))
   useEffect(() => {
-    if (DEMO || app) return
+    if (failed) history.replaceState(null, '', location.pathname + location.hash)
+  }, [failed]) // 새로고침하면 안내가 사라진다
+
+  const switchToRedirect = (reason?: string) => {
+    saveReturnHash(location.hash.slice(1))
+    setMode('redirect')
+    setSwitched(true)
+    if (reason) say(reason, true)
+  }
+
+  login.current = (credential) => {
+    saveReturnHash(location.hash.slice(1))
+    let sessionMissing = false
+    void run(async () => {
+      await api('POST', '/auth/google', { credential })
+      const me = await api<Me>('GET', '/me')
+      if (!me) {
+        sessionMissing = true
+        throw new Error('로그인 상태를 확인하지 못했어요. 다시 시도해 주세요.')
+      }
+      const back = takeReturnHash()
+      await reload()
+      if (back && location.hash !== '#' + back) location.hash = back
+    }).then((ok) => {
+      if (!ok) {
+        if (mode === 'popup' && ios && sessionMissing) switchToRedirect('로그인 세션이 유지되지 않아 페이지 이동 방식으로 바꿨어요.')
+        else clearReturnHash()
+      }
+    })
+  }
+
+  useEffect(() => {
+    if (DEMO || app || !box.current) return
+    const targetHash = safeReturnHash(location.hash.slice(1))
+    saveReturnHash(targetHash)
+    const el = box.current
+    el.innerHTML = ''
     loadGoogle().then((g) => {
       if (!box.current) return
-      g.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, ...(isIos() ? { ux_mode: 'redirect', login_uri: `${location.origin}/api/auth/google/callback` } : { callback: (r) => login.current(r.credential) }) })
-      g.accounts.id.renderButton(box.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ko', width: 300, state: location.hash.slice(1) }) // state는 로그인한 뒤 돌아올 화면
-    }, (e: Error) => say(e.message, true))
-  }, [say, app])
+      g.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        ux_mode: mode,
+        ...(mode === 'redirect'
+          ? { login_uri: `${location.origin}/api/auth/google/callback` }
+          : { callback: (r) => login.current(r.credential) }),
+      })
+      g.accounts.id.renderButton(box.current, {
+        theme: 'filled_blue',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        locale: 'ko',
+        width: 300,
+        state: targetHash || '/login',
+      }) // state는 redirect 방식에서 로그인한 뒤 돌아올 화면
+    }, (e: Error) => {
+      if (mode === 'popup' && ios) switchToRedirect('팝업 로그인을 불러오지 못했어요. 페이지 이동 방식으로 바꿨어요.')
+      else say(e.message, true)
+    })
+  }, [say, app, mode, ios])
   return (
     <div className="narrow login">
       <img className="bugi big" src="/hansung-logo.png" alt="" />
       <h1>로그인</h1>
       <p>{role === 'alumni' ? '학교 계정이 없으면 개인 구글 계정도 돼요' : role === 'student' ? `@${SCHOOL_DOMAIN} 구글 계정으로 로그인해 주세요` : `재학생은 @${SCHOOL_DOMAIN}, 선배는 아무 구글 계정이나 돼요`}</p>
       {failed && <Notice tone="warn" title="로그인하지 못했어요">다시 한 번 눌러 주세요</Notice>}
-      {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : <><div ref={box} className="google" />{inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}</>}
+      {switched && <Notice title="페이지 이동 방식으로 바꿨어요">팝업이 차단됐을 수 있어요. 버튼을 다시 눌러 주세요.</Notice>}
+      {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : (
+        <>
+          <div ref={box} className="google" />
+          {mode === 'popup' && ios && (
+            <button type="button" className="quiet" onClick={() => switchToRedirect()}>
+              창이 안 열리나요? 페이지 이동으로 로그인
+            </button>
+          )}
+          {inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}
+        </>
+      )}
     </div>
   )
 }

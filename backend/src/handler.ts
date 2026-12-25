@@ -31,7 +31,7 @@ async function login(c: Ctx) {
 }
 /** 아이폰은 구글이 폼을 이 주소로 바로 보낸다. 화면이 아니라 브라우저가 오므로 JSON 대신 다른 주소로 돌려보낸다. */
 const CALLBACK = 'POST /api/auth/google/callback'
-const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts']
+const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts', '/me']
 /** 구글이 심은 쿠키와 폼 값이 같아야 한다. 다른 사이트가 남의 계정으로 로그인시키는 일을 막는다. */
 function sameCsrf(e: APIGatewayProxyEventV2, sent: unknown) {
   const a = Buffer.from(e.cookies?.find((c) => c.startsWith('g_csrf_token='))?.slice(13) ?? ''), b = Buffer.from(typeof sent === 'string' ? sent : '')
