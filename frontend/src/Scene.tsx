@@ -53,7 +53,7 @@ const sparklePath = (cx: number, cy: number, r: number) =>
 export function Scene() {
   return (
     <div className="hero-bg" aria-hidden="true">
-      <img className="scene" src="/hero-scene.jpg" alt="" width={978} height={756} />
+      <img className="scene" src="/hero-scene-sangsangbugi.jpg" alt="" width={978} height={756} />
       <svg className="scene-stars" viewBox="0 0 360 278">
         {starDots.map(([cx, cy, r, fill, opacity, twinkle]) => (
           <circle
