@@ -16,6 +16,7 @@ import { My } from './pages/My'
 import { Rides } from './pages/Rides'
 import { Student } from './pages/Student'
 import { AppContext, Empty, Icon, Notice, useApp } from './ui'
+import { takeReturnHash } from './outside'
 
 const DemoBar = DEMO ? lazy(() => import('./DemoBar')) : null
 const path = () => location.hash.replace(/^#/, '') || '/'
@@ -32,6 +33,10 @@ function App() {
     try {
       const [state, me] = await Promise.all([api<State>('GET', '/state'), api<Me>('GET', '/me')])
       setData({ state, me }); setError(''); setTick((n) => n + 1)
+      if (me) {
+        const back = takeReturnHash()
+        if (back && (path() === '/login' || path() === '/')) location.hash = back
+      }
     } catch (e) { setError((e as Error).message) }
   }, [])
   const say = useCallback((text: string, bad?: boolean) => {
@@ -42,9 +47,10 @@ function App() {
     void reload()
     const move = () => { setAt(path()); scrollTo(0, 0) }
     const wake = () => { if (document.visibilityState === 'visible') void reload() }
+    const onPageShow = () => { void reload() } // iOS 크롬·사파리 bfcache 복귀 시 세션 재확인
     const every = setInterval(wake, 30_000)
-    addEventListener('hashchange', move); document.addEventListener('visibilitychange', wake)
-    return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake) }
+    addEventListener('hashchange', move); document.addEventListener('visibilitychange', wake); addEventListener('pageshow', onPageShow)
+    return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake); removeEventListener('pageshow', onPageShow) }
   }, [reload])
 
   if (!data) return <main className="page"><h1>{NAME}</h1>{error ? <><Notice tone="warn">{error}</Notice><button className="main" onClick={() => void reload()}>다시 시도</button></> : <p className="loading" role="status">불러오는 중…</p>}</main>
