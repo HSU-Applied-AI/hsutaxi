@@ -30,7 +30,9 @@ export type Req = {
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
-export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' }
+export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host'
+  /** 입금 다툼이 있던 요청만. switched: 안 들어왔다고 해서 선배를 바꾼 적이 있다 */
+  progress?: { amount: number; status: Req['status']; switched: boolean; sentAt?: string; missingAt?: string; resentAt?: string } }
 export type Admin = Omit<State, 'cheers'> & { used: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[] }
 
 const MESSAGES: Record<string, string> = {

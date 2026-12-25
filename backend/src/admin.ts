@@ -6,7 +6,7 @@ import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
-import { breakable, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
+import { breakable, cost, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
 import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
@@ -28,13 +28,20 @@ export async function report(u: User, b: Body) {
   ])
 }
 
+/** 입금 다툼의 진행 기록. 계좌와 이름은 싣지 않는다. 시각은 이 신고가 가리키는 선배와의 것일 때만 싣는다. */
+function progress(r: Report, t: Request) {
+  const same = t.reportId === r.id
+  if (!same && !t.missedBefore) return undefined
+  return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
+}
+
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
   const [state, s, reports, cheers] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     const proof = t && 'status' in t && photosVisible(t) ? t : undefined
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
 }
