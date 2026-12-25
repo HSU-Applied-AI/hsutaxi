@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { config } from './config.ts'
+import { TableName, quietly, type Step } from './db.ts'
 
 export interface Storage {
   ticket(key: string): Promise<{ url: string; fields: Record<string, string> }>
@@ -22,4 +24,16 @@ export const s3Storage: Storage = {
   write: (Key, Body) => s3.send(new PutObjectCommand({ Bucket: config.bucket, Key, Body, ContentType: 'image/jpeg' })),
   view: (Key) => getSignedUrl(s3, new GetObjectCommand({ Bucket: config.bucket, Key, ResponseCacheControl: 'no-store' }), { expiresIn: 60 }),
   remove: (Key) => s3.send(new DeleteObjectCommand({ Bucket: config.bucket, Key })),
+}
+
+/** 접근을 끊는 트랜잭션에 삭제 대상도 같이 남긴다. 아직 유효한 업로드 주소는 만료 뒤 다시 정리한다. */
+export function photoRemoval(keys: (string | undefined)[]) {
+  const objects = [...new Set(keys.filter((key): key is string => !!key))]
+  const pk = `PHOTO_DELETE#${randomUUID()}`
+  const after = Math.ceil(Date.now() / 1000) + 180
+  const step: Step = [{ Put: { TableName, Item: { pk, objects, after } } }, 'CHANGED']
+  return {
+    step,
+    remove: (st: Storage) => Promise.all(objects.map((key) => quietly('photo', () => st.remove(key)))),
+  }
 }

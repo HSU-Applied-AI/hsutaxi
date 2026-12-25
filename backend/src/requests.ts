@@ -10,7 +10,7 @@ import { notify } from './mail.ts'
 import { dropPay, keepPay, livePay, putPay } from './pay.ts'
 import { settleReport, writeReport } from './reports.ts'
 import { needOpen, settings, type Settings } from './settings.ts'
-import type { Storage } from './storage.ts'
+import { photoRemoval, type Storage } from './storage.ts'
 import { SLOT, reqIds, userKey, type User } from './users.ts'
 
 /** open 기다림 → claimed 선배가 맡음 → receipt 영수증 올림 → sent 보냄 → done 입금 확인. 그만두면 cancelled */
@@ -107,27 +107,30 @@ export async function create(u: User, b: Body) {
 }
 
 /** 요청을 내린다. 학생이 취소할 때와 운영자가 신고를 처리할 때 같이 쓴다. */
-export async function withdraw(r: Request) {
+export async function withdraw(r: Request, st?: Storage) {
   const { req, got } = SLOT[r.way]
   const nextHeld = r.status === 'sent' ? Math.max(r.held ?? 0, cost(r)) : r.held
   const usedDelta = (nextHeld ?? 0) - reserved(r)
   const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
   const linkedDelta = r.sponsorId ? -1 : 0
   const markGot = r.missedBefore || r.status === 'sent'
+  const cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
   await tx([
-    change(r, { status: 'cancelled', ...noSponsor, ...(r.status === 'sent' ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
-    dropPay(r.id),
+    change(r, { status: 'cancelled', photo: undefined, attend: undefined, ...noSponsor, ...(r.status === 'sent' ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
+    dropPay(r.id), cleanup.step,
     [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${markGot ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(markGot ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
     ...(usedDelta || linkedDelta || heldDelta ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta })] : []),
     ...(r.sponsorId ? unlink(r) : []),
   ])
+  if (st) await cleanup.remove(st)
 }
-export async function cancel(u: User, id: unknown) {
+export async function cancel(u: User, id: unknown, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'cancelled') return
-  check((r.status === 'open' || r.status === 'claimed') && !r.photo, 'CHANGED')
-  await withdraw(r)
+  const closed = now() > (await settings()).proofCloseAt
+  check((r.status === 'open' || r.status === 'claimed') && (!r.photo || closed) || (r.status === 'receipt' && closed), 'CHANGED')
+  await withdraw(r, st)
 }
 
 export async function openList(u: User) {
@@ -249,10 +252,12 @@ export async function returnReceipt(u: User, id: unknown, b: Body) {
   await tx([change(r, { status: 'claimed', returned, returnedAt: now(), receiptAt: undefined, waitFrom: r.waitFrom ?? r.receiptAt })])
   await notify(r.studentId)
 }
+export const photosVisible = (r: Request) => r.status !== 'done' && r.status !== 'cancelled'
+
 export async function photo(u: User | null, admin: boolean, id: unknown, what: What, st: Storage) {
   const r = await load(id), key = r[what]
-  // 선배에게는 입금을 확인할 때까지만 보여 준다(가입 동의에 적은 기간).
-  check(key && (admin || (u && (r.studentId === u.id || (r.sponsorId === u.id && r.status !== 'done')))), 'NOT_FOUND')
+  // 입금 확인 또는 취소 뒤에는 누구에게도 새 열람 주소를 발급하지 않는다.
+  check(key && photosVisible(r) && (admin || (u && (u.id === r.studentId || u.id === r.sponsorId))), 'NOT_FOUND')
   return { url: await st.view(key) }
 }
 
@@ -274,7 +279,7 @@ export async function notReceived(u: User, id: unknown) {
   await tx([
     change(r, { missingAt: now(), reportId }),
     ...(await keepPay(r.id, false)), // 다시 보내야 할 수 있으니 해결될 때까지 둔다
-    writeReport({ target: 'request', targetId: r.id, reporterId: u.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
+    writeReport({ target: 'request', targetId: r.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
   ])
   await notify(r.sponsorId)
 }
@@ -299,15 +304,15 @@ export async function setCheer(u: User, id: unknown, b: Body) {
 export async function hideCheer(r: Request) {
   if (r.cheer) await tx([change(r, { cheer: undefined, cheerOff: true }), dropCheer(r.id)])
 }
-/** 입금을 확인하는 순간 계좌 정보와 참석 사진을 지운다. */
+/** 입금을 확인하면 계좌와 사진 열람을 끊고 두 사진을 파기한다. */
 export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  const doneAt = now()
-  await tx([change(r, { status: 'done', doneAt, attend: undefined, held: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
-  if (r.attend) await quietly('photo', () => st.remove(r.attend!))
+  const doneAt = now(), cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
+  await tx([change(r, { status: 'done', doneAt, photo: undefined, attend: undefined, held: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), cleanup.step, money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
+  await cleanup.remove(st)
   await notify(r.sponsorId)
 }
 
@@ -321,7 +326,7 @@ export async function mine(u: User) {
   // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
   return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
-    id: r.id, way: r.way, place: r.place, area: r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: !!r.photo, hasAttend: !!r.attend, thanks: r.thanks,
+    id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
     createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
     ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
     ...(see(r) ? await livePay(r.id) : {}),

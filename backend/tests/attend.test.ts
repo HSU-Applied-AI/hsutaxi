@@ -46,8 +46,12 @@ test('참석 사진은 본인과 맡은 선배, 운영자만 보고, 입금을 �
   for (const me of [z, b]) assert.equal(await me(see), 'NOT_FOUND')
   assert.equal(await as(null)(see), 'LOGIN_REQUIRED')
   await a(`${url}/sent`); assert.equal(await s(`${url}/confirm`), null)
-  assert.deepEqual([...photos.keys()], [photo]); assert.equal((await stored(id)).attend, undefined)
-  for (const me of [s, a, op]) assert.equal(await me(see), 'NOT_FOUND')
+  assert.equal(photos.has(photo) || photos.has(attend), false); assert.equal((await stored(id)).attend, undefined)
+  assert.equal((await stored(id)).photo, undefined)
+  for (const me of [s, a, op]) {
+    assert.equal(await me(see), 'NOT_FOUND')
+    assert.equal(await me(`GET /api/requests/${id}/photo`), 'NOT_FOUND')
+  }
 })
 
 test('사진이 아닌 파일을 참석 사진으로 내면 아무것도 바뀌지 않고, 탈퇴하면 두 사진이 모두 지워진다', async () => {

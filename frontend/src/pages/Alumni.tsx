@@ -77,8 +77,8 @@ function Claimed({ r }: { r: Req }) {
   const bank = <dl className="bank"><div><dt>은행</dt><dd>{r.bank}</dd></div><div><dt>계좌번호</dt><dd>{r.account}</dd></div><div><dt>예금주</dt><dd>{r.holder}</dd></div></dl>
   return (
     <li className="card">
-      <div className="head"><strong>{r.area}</strong><span className="won">{won(r.amount ?? r.estimate)}</span></div>
-      <p className="hint">{WAY[r.way].name} · {r.place}</p>
+      <div className="head"><strong>{r.area || WAY[r.way].name}</strong><span className="won">{won(r.amount ?? r.estimate)}</span></div>
+      {r.place && <p className="hint">{WAY[r.way].name} · {r.place}</p>}
       {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 영수증을 올리면 계좌가 보여요'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 풀려요</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>

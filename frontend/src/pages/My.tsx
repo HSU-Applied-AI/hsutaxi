@@ -3,8 +3,11 @@ import { OPERATOR, PURGE_DATE } from '../config'
 import { AskButton, useApp, useRun } from '../ui'
 
 export function My() {
-  const { me } = useApp(), { busy, run } = useRun(), p = me?.profile
-  const linked = !!me?.requests.some((r) => ['claimed', 'receipt', ...(p?.role === 'student' ? ['sent'] : [])].includes(r.status))
+  const { me, state } = useApp(), { busy, run } = useRun(), p = me?.profile
+  const student = p?.role === 'student'
+  const linked = me?.requests.some((r) => r.status === 'sent'
+    ? student
+    : (r.status === 'claimed' || r.status === 'receipt') && (!student || state.now <= state.proofCloseAt))
   return (
     <>
       <h1>내 정보</h1>
@@ -28,7 +31,7 @@ export function My() {
       {p && (
         <div className="leave">
           <AskButton label="탈퇴" kind="quiet" disabled={busy || linked} title="탈퇴할까요?" yes="탈퇴하기"
-            text={`이름, 학번, 메일, 사진을 바로 지우고 기다리던 요청은 내려요. 요청 기록과 받았다는 표시는 누구 것인지 바로 알 수 없게 바꿔 ${PURGE_DATE}까지 남겨요.`}
+            text={`가입 정보와 대기 중인 요청, 영수증 마감이 지나고 송금 표시가 없는 요청을 지우고, 내가 올린 사진은 열람을 막고 삭제해요. 남은 거래·신고 기록과 중복 지급·이용 제한을 확인하는 해시 표식은 ${PURGE_DATE}부터 삭제해요.`}
             onYes={() => void run(() => api('POST', '/leave'), '탈퇴했어요').then((ok) => { if (ok) location.hash = '/' })} />
           {linked && <p className="hint">진행 중인 요청이 끝나면 탈퇴할 수 있어요</p>}
         </div>

@@ -69,6 +69,8 @@
     executable: /bin/bash
   environment:
     PATH: "{{ effective_path }}"
+    VITE_AWS_REGION: "{{ tf_cfg.region }}"
+    VITE_PURGE_AT: "{{ tf_cfg.purge_at }}"
     VITE_GOOGLE_CLIENT_ID: "{{ tf_cfg.google_client_id }}"
     VITE_OPERATOR_NAME: "{{ operator_name }}"
     VITE_OPERATOR_CONTACT: "{{ operator_contact }}"

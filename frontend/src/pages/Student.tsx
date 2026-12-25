@@ -45,7 +45,8 @@ function Ask({ way }: { way: Way }) {
 
 function Mine({ r }: { r: Req }) {
   const { state: s } = useApp(), { busy, run } = useRun(), now = stepOf(r), w = WAY[r.way], come = r.way === 'come'
-  const cancel = <AskButton label="요청 취소" kind="quiet" disabled={busy} title="요청을 취소할까요?" text={r.status === 'claimed' ? '선배와의 연결도 끊겨요' : undefined} yes="요청 취소" onYes={() => void run(() => api('POST', `/requests/${r.id}/cancel`), '요청을 취소했어요')} />
+  const afterProof = s.now > s.proofCloseAt
+  const cancel = <AskButton label="요청 취소" kind="quiet" disabled={busy} title="요청을 취소할까요?" text={r.status === 'claimed' || r.status === 'receipt' ? '통장에 입금되지 않았는지 먼저 확인해 주세요. 취소하면 선배와의 연결도 끊겨요.' : undefined} yes="요청 취소" onYes={() => void run(() => api('POST', `/requests/${r.id}/cancel`), '요청을 취소했어요')} />
   return (
     <>
       <section className="live">
@@ -62,7 +63,7 @@ function Mine({ r }: { r: Req }) {
           <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>{r.reopenedAt ? '다른 선배를 찾고 있어요' : '선배를 찾고 있어요'}</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요' : come ? '연결이 안 될 수도 있어요' : '연결이 안 될 수도 있어요. 막차가 있다면 먼저 타세요.'}</p>
-          {r.hasPhoto ? <p className="hint">영수증을 올린 뒤에는 취소할 수 없어요</p> : cancel}
+          {r.hasPhoto && !afterProof ? <p className="hint">영수증 마감 뒤에 취소할 수 있어요</p> : cancel}
         </section>
       )}
       {r.status === 'claimed' && (
@@ -76,7 +77,7 @@ function Mine({ r }: { r: Req }) {
             <p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 풀려요</p>
           </section>
           <Receipt r={r} />
-          <div className="row">{!r.hasPhoto && cancel}<ReportButton target="request" id={r.id} /></div>
+          <div className="row">{(!r.hasPhoto || afterProof) && cancel}<ReportButton target="request" id={r.id} /></div>
         </>
       )}
       {r.status === 'receipt' && (
@@ -86,20 +87,21 @@ function Mine({ r }: { r: Req }) {
           <p className="hint">받을 계좌 {r.bank} {r.account}</p>
           <Sponsor r={r} />
           <div className="row">
+            {afterProof && cancel}
             <PhotoButton id={r.id} />
             {r.hasAttend && <PhotoButton id={r.id} what="attend" />}
             {r.canRematch && <AskButton label="다른 선배 찾기" disabled={busy} title="다른 선배를 찾을까요?" text="지금 선배와의 연결은 끊겨요. 이미 입금됐는지 먼저 확인해 주세요." yes="다른 선배 찾기" onYes={() => void run(() => api('POST', `/requests/${r.id}/rematch`), '다른 선배를 찾고 있어요')} />}
             <ReportButton target="request" id={r.id} />
           </div>
-          {!r.canRematch && <p className="hint">3시간이 지나도 입금이 없으면 다른 선배를 찾을 수 있어요</p>}
+          {!r.canRematch && !afterProof && <p className="hint">3시간이 지나도 입금이 없으면 다른 선배를 찾을 수 있어요</p>}
         </section>
       )}
       {r.status === 'sent' && (
         <section className="card">
           <h2>입금을 확인해 주세요</h2>
           <Sponsor r={r} />
-          <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요. 입금을 확인하면 {r.hasAttend ? '계좌 정보와 참석 사진을' : '계좌 정보를'} 바로 지워요.</p>
-          <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), `확인했어요. ${r.hasAttend ? '계좌 정보와 참석 사진은' : '계좌 정보는'} 지웠어요.`))}>
+          <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요. 입금을 확인하면 계좌 정보를 삭제하고 {r.hasAttend ? '영수증과 참석 사진을' : '영수증 사진을'} 바로 가린 뒤 삭제해요.</p>
+          <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), '입금을 확인했고, 계좌와 사진 열람을 막았어요.'))}>
             <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요"><textarea name="thanks" maxLength={100} rows={2} /></Field>
             <button className="main wide" disabled={busy}>입금 확인</button>
           </form>

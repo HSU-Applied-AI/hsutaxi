@@ -42,7 +42,7 @@ test('탈퇴하면 기다리던 요청, 들어간 방, 올린 도움이 사라�
 test('받은 학생은 탈퇴하고 다시 가입해도, 몇 번을 해도 또 요청할 수 없다', async () => {
   const s = await joinAs('student-one', 'student'), a = await joinAs('a1', 'alumni'), id = await toReceipt(s, a); await a(`POST /api/requests/${id}/sent`); await s(`POST /api/requests/${id}/confirm`)
   const kept = () => [...photos.keys()].filter((k) => k.includes(id)).length
-  assert.equal(kept(), 1); assert.equal(await s('POST /api/leave'), null); assert.equal(kept(), 0); assert.equal(await trace('student-one'), false)
+  assert.equal(kept(), 0); assert.equal(await s('POST /api/leave'), null); assert.equal(kept(), 0); assert.equal(await trace('student-one'), false)
   assert.equal((await first(a)).status, 'done'); assert.deepEqual(await totals(), [18000, 1, 1])
   for (let i = 0; i < 2; i++) { assert.equal(await again('student-one'), null); assert.equal(await s('POST /api/requests', ask), 'ALREADY_REQUESTED'); assert.equal(await s('POST /api/leave'), null) }
 })
@@ -90,4 +90,32 @@ test('처리가 끝난 신고에는 두 사람의 식별값이 남지 않는다'
   await a('POST /api/reports', { target: 'request', id, reason: '이상해요' }); const [r] = (await op('GET /api/admin')).reports
   await op(`POST /api/admin/reports/${r.id}`, { action: 'skip' }); assert.equal(await op(`POST /api/admin/reports/${r.id}`, { action: 'skip' }), null)
   await s('POST /api/leave'); await a('POST /api/leave'); for (const who of ['student-one', 'alumni-one']) assert.equal(await trace(who), false, who)
+})
+
+test('탈퇴 중 사진 삭제가 실패하면 접근은 끊고 재시도할 주소를 남긴다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  const id = await toReceipt(s, a), { photo, attend } = await row(id)
+  await a(`POST /api/requests/${id}/release`)
+  mock.method(photos, 'delete', () => { throw new Error('StorageUnavailable') })
+  assert.equal(await s('POST /api/leave'), null)
+  assert.equal(await row(id), undefined)
+  assert.equal(await op(`GET /api/requests/${id}/photo`), 'NOT_FOUND')
+  const { Items } = await db.send(new ScanCommand({ TableName }))
+  const pending = Items?.find((item) => item.pk.startsWith('PHOTO_DELETE#') && item.objects.includes(photo))
+  assert.ok(pending?.objects.includes(attend))
+})
+
+test('영수증 마감 뒤 송금 표시 전까지 학생이 요청을 취소하거나 탈퇴할 수 있다', async () => {
+  for (const action of ['cancel', 'leave']) {
+    await resetTable()
+    await op('PUT /api/admin/settings', window)
+    const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), id = await toReceipt(s, a)
+    const cancel = `POST /api/requests/${id}/cancel`
+    assert.equal(await s(cancel), 'CHANGED')
+    assert.equal(await op('PUT /api/admin/settings', { openAt: ago(120), closeAt: ago(90), proofCloseAt: ago(60) }), null)
+    assert.equal(await s(action === 'leave' ? 'POST /api/leave' : cancel), null)
+    assert.equal((await a('GET /api/me')).requests.length, 0)
+    assert.equal(await get(`PAY#${id}`), undefined)
+    assert.equal(await a(`GET /api/requests/${id}/photo`), 'NOT_FOUND')
+  }
 })

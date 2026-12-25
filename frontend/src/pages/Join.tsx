@@ -93,6 +93,7 @@ export function Login({ role }: { role?: Role }) {
       {switched && <Notice title="페이지 이동 방식으로 바꿨어요">팝업이 차단됐을 수 있어요. 버튼을 다시 눌러 주세요.</Notice>}
       {app ? <Outside app={app} /> : DEMO ? <Notice title="시연 화면">맨 위에서 역할을 골라 보세요</Notice> : (
         <>
+          <p className="hint">구글 로그인에는 구글의 국외 서버가 사용될 수 있어요. <a href="#/privacy" target="_blank" rel="noopener">개인정보처리방침</a></p>
           <div ref={box} className="google" />
           {mode === 'popup' && ios && (
             <button type="button" className="quiet" onClick={() => switchToRedirect()}>
@@ -126,16 +127,16 @@ const until = <strong>{PURGE_DATE}까지</strong>
 const consents = (role: Role, outside: boolean): Consent[] => role === 'student' ? [
   { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a> 동의</> },
   { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a> 동의</>, about: [
-    ['목적', '로그인, 재학생 확인, 선배와 연결, 신고 처리'], ['항목', '이름, 학번, 학부나 트랙, 메일, 오는 길인지 가는 길인지, 타고 내리는 곳, 택시비, 영수증 사진, 계좌'], ['보관 기간', <>{until}. 계좌는 입금을 확인하면 바로 지워요</>]] },
-  { key: 'attend', name: '민감정보 이용 동의', about: [
-    ['목적', '총회에 오가는 학생인지 확인'], ['항목', <><strong>총회에 참석한다는 사실과 참석 사진</strong>. 찬반이나 투표는 묻지 않아요</>], ['보관 기간', <>{until}. 참석 사진은 입금을 확인하면 바로 지워요</>]] },
+    ['목적', '로그인과 재학생 확인, 택시비 연결·송금, 알림, 합승, 신고 처리, 동의 확인'], ['항목', '구글 계정 식별값·메일·학교 계정 여부, 이름, 학번, 학부나 트랙, 역할, 이동 방향과 장소, 택시비, 영수증 사진, 은행·계좌번호·예금주, 합승 방·참여 정보, 오픈채팅 주소, 감사 인사, 신고와 동의 내역'], ['보관 기간', <>{until}. 계좌와 영수증 사진은 입금을 확인하면 삭제를 시작해요. 계좌는 분쟁이 없으면 송금 표시 3일 뒤 열람도 막아요</>]] },
+  { key: 'attend', name: '민감정보 수집·이용 및 제공 동의', about: [
+    ['목적', '총회에 오가는 학생인지 확인하고, 참석 사진이 필요한 경우 맡은 선배에게 확인받기'], ['항목', <><strong>총회에 참석한다는 사실과 참석 사진</strong>. 찬반이나 투표는 묻지 않아요</>], ['받는 사람', <>참석 사진이 필요한 경우 <strong>맡은 선배 한 명</strong>에게 확인을 위해 보여요. 입금 확인 또는 취소 뒤에는 볼 수 없어요</>], ['보관 기간', <>{until}. 참석 사진은 입금을 확인하면 열람을 막고 삭제를 시작해요</>]] },
   { key: 'share', name: '선배에게 정보 제공 동의', about: [
-    ['받는 사람', <><strong>가입한 선배</strong>에게 오는 길인지 가는 길인지, 타고 내리는 곳, 금액, 올린 시각을, <strong>맡은 선배 한 명</strong>에게 영수증 사진, 참석 사진, 은행, 계좌번호, 예금주를 보여요</>], ['목적', <strong>요청 확인과 송금</strong>], ['보관 기간', <strong>입금을 확인할 때까지</strong>]] },
+    ['받는 사람', <><strong>가입한 선배</strong>에게 오는 길인지 가는 길인지, 타고 내리는 곳, 금액, 올린 시각, 영수증을 올렸는지를, <strong>맡은 선배 한 명</strong>에게 영수증 사진, 은행, 계좌번호, 예금주와 학생이 남긴 감사 인사를 보여요</>], ['목적', <strong>요청 확인과 송금</strong>], ['열람 기간', <>대기 목록은 대기하는 동안, 사진은 입금 확인 또는 취소 전까지, 계좌는 입금 확인이나 열람 기한 만료 전까지예요. 진행 내역과 감사 인사는 {until} 보여요</>]] },
   { key: 'age', name: '만 14세 이상이고, 지금 한성대 재학생이에요' },
 ] : [
   { key: 'terms', name: <><a href="#/terms" target="_blank">이용약관</a> 동의</> },
   { key: 'privacy', name: <><a href="#/privacy" target="_blank">개인정보 수집·이용</a> 동의</>, about: [
-    ['목적', '로그인, 후배와 연결, 신고 처리'], ['항목', `이름, ${outside ? '학교 이름(적은 경우), ' : '학번, '}메일, 맡은 요청, 미리 정한 금액`], ['보관 기간', until]] },
+    ['목적', '로그인, 후배와 연결, 알림, 한마디 게시, 신고 처리, 동의 확인'], ['항목', `구글 계정 식별값·메일·학교 계정 여부, 이름, 역할, ${outside ? '학교 이름(적은 경우), ' : '입학 연도, '}맡은 요청, 미리 정한 금액과 사람 수, 한마디(선택), 신고와 동의 내역`], ['보관 기간', until]] },
   { key: 'share', name: '후배에게 정보 제공 동의', about: [
     ['받는 사람', <><strong>맡은 후배</strong>에게 {outside ? '학교 이름(적은 경우)과 학교 계정을 썼는지를' : '학번(입학 연도)과 학교 계정을 썼는지를'} 보여요</>], ['목적', <strong>누가 돕는지 안내</strong>], ['보관 기간', until]] },
   { key: 'age', name: outside ? '만 14세 이상이에요' : '만 14세 이상이고, 한성대를 졸업했거나 다닌 적이 있어요' },
@@ -197,7 +198,7 @@ export function Join({ want }: { want?: Role }) {
               {about && <dl>{about.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>}
             </div>
           ))}
-          <p className="hint">동의하지 않아도 되지만, 그러면 가입할 수 없어요</p>
+          <p className="hint">각 필수 항목의 동의를 거부할 수 있어요. 거부하면 가입할 수 없어요. 한마디와 다른 학교 이름은 적지 않아도 돼요.</p>
         </fieldset>
         <button className="main wide" disabled={busy}>가입하기</button>
       </form>

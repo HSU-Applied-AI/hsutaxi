@@ -54,6 +54,7 @@
             "aws_account_id": get("aws_account_id"),
             "google_client_id": get("google_client_id"),
             "region": get("region", "ap-northeast-2"),
+            "purge_at": get("purge_at", "2027-01-08T00:00:00+09:00"),
             "custom_domain": get("custom_domain", ""),
         }))
       - "{{ infra_dir }}/{{ tfvars_file }}"

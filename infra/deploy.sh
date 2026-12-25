@@ -18,7 +18,7 @@ if command -v zip >/dev/null 2>&1; then
 else
   (cd "$back/dist" && python3 -m zipfile -c ../../infra/build/api.zip index.mjs)
 fi
-(cd "$front" && npm ci && VITE_GOOGLE_CLIENT_ID="$client" npm run build)
+(cd "$front" && npm ci && VITE_GOOGLE_CLIENT_ID="$client" VITE_AWS_REGION="$(value region)" VITE_PURGE_AT="$(value purge_at)" npm run build)
 
 terraform init -input=false
 terraform apply -var-file="$vars"

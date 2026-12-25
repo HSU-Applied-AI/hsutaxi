@@ -1,4 +1,4 @@
-import { DynamoDBClient, ScanCommand, DeleteItemCommand } from "@aws-sdk/client-dynamodb";
+import { DynamoDBClient, ScanCommand, DeleteItemCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
 import { S3Client, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3";
 
 const ddb = new DynamoDBClient({});
@@ -41,29 +41,7 @@ async function deleteS3BatchWithRetry(bucket, objects, maxAttempts = 3) {
   };
 }
 
-/**
- * PURGE_AT 이후 개인정보가 포함된 만료 DynamoDB 항목(ttl <= now)과
- * 비공개 영수증 S3 객체(receipts/)를 확정 파기한다.
- * DynamoDB 네이티브 TTL의 최대 48시간 지연을 보완하기 위한 일일 크론 함수.
- */
-export const handler = async () => {
-  const tableName = process.env.TABLE_NAME;
-  const bucket = process.env.RECEIPT_BUCKET;
-  const purgeAtIso = process.env.PURGE_AT;
-
-  const purgeEpoch = Math.floor(Date.parse(purgeAtIso || "") / 1000);
-  const nowEpoch = Math.floor(Date.now() / 1000);
-
-  if (!Number.isFinite(purgeEpoch) || nowEpoch < purgeEpoch) {
-    const summary = {
-      status: "pending",
-      now: new Date(nowEpoch * 1000).toISOString(),
-      purgeAt: purgeAtIso,
-    };
-    console.log(JSON.stringify(summary));
-    return summary;
-  }
-
+async function removeReceipts(bucket) {
   let deletedObjects = 0;
   let failedObjects = 0;
   const s3ErrorCodes = new Set();
@@ -96,50 +74,70 @@ export const handler = async () => {
   );
   const remainingObjects = (verifyLeft.Contents || []).length;
 
+  return { deletedObjects, failedObjects, remainingObjects, s3ErrorCodes: [...s3ErrorCodes] };
+}
+
+export const handler = async () => {
+  const tableName = process.env.TABLE_NAME;
+  const bucket = process.env.RECEIPT_BUCKET;
+  const purgeEpoch = Math.floor(Date.parse(process.env.PURGE_AT || "") / 1000);
+  const now = { N: String(Math.floor(Date.now() / 1000)) };
+  const due = Number.isFinite(purgeEpoch) && Number(now.N) >= purgeEpoch;
+  const photos = due ? await removeReceipts(bucket) : { deletedObjects: 0, failedObjects: 0, remainingObjects: 0 };
+
   let deletedItems = 0;
   let failedItems = 0;
   let lastKey;
   do {
-    const scanned = await ddb.send(
-      new ScanCommand({
-        TableName: tableName,
-        FilterExpression: "attribute_exists(#t) AND #t <= :now",
-        ExpressionAttributeNames: { "#t": "ttl" },
-        ExpressionAttributeValues: { ":now": { N: String(nowEpoch) } },
-        ProjectionExpression: "pk",
-        ExclusiveStartKey: lastKey,
-      }),
-    );
+    const scanned = await ddb.send(new ScanCommand({
+      TableName: tableName,
+      FilterExpression: "(begins_with(pk, :photo) AND #after <= :now) OR (#status = :done AND (attribute_exists(photo) OR attribute_exists(attend)))" + (due ? " OR #t <= :now" : ""),
+      ExpressionAttributeNames: { "#after": "after", "#status": "status", "#v": "version", ...(due ? { "#t": "ttl" } : {}) },
+      ExpressionAttributeValues: { ":now": now, ":photo": { S: "PHOTO_DELETE#" }, ":done": { S: "done" } },
+      ProjectionExpression: "pk, #status, photo, attend, objects, #v",
+      ExclusiveStartKey: lastKey,
+    }));
     for (const item of scanned.Items || []) {
       try {
-        await ddb.send(new DeleteItemCommand({ TableName: tableName, Key: { pk: item.pk } }));
+        const Key = { pk: item.pk };
+        if (item.pk.S.startsWith("PHOTO_DELETE#")) {
+          const keys = (item.objects?.L || []).map((object) => ({ Key: object.S }));
+          const result = await deleteS3BatchWithRetry(bucket, keys);
+          if (result.failed) throw new Error("PhotoDeleteIncomplete");
+          await ddb.send(new DeleteItemCommand({ TableName: tableName, Key }));
+        } else if (item.status?.S === "done" && (item.photo || item.attend)) {
+          // 이전 버전에서 확인이 끝나고도 남은 사진을 정리한다.
+          const keys = [item.photo?.S, item.attend?.S].filter(Boolean).map((Key) => ({ Key }));
+          const result = await deleteS3BatchWithRetry(bucket, keys);
+          if (result.failed) throw new Error("PhotoDeleteIncomplete");
+          await ddb.send(new UpdateItemCommand({
+            TableName: tableName, Key,
+            ConditionExpression: "#v = :v",
+            UpdateExpression: "SET #v = #v + :one REMOVE photo, attend",
+            ExpressionAttributeNames: { "#v": "version" },
+            ExpressionAttributeValues: { ":v": item.version, ":one": { N: "1" } },
+          }));
+        } else {
+          await ddb.send(new DeleteItemCommand({
+            TableName: tableName, Key,
+            ConditionExpression: "#t <= :now",
+            ExpressionAttributeNames: { "#t": "ttl" },
+            ExpressionAttributeValues: { ":now": now },
+          }));
+        }
         deletedItems += 1;
       } catch (err) {
+        if (err?.name === "ConditionalCheckFailedException") continue;
         failedItems += 1;
-        console.error(JSON.stringify({ step: "ddb_delete_error", code: err?.name || "Unknown" }));
+        console.error(JSON.stringify({ step: "purge_item", code: err?.name || "Unknown" }));
       }
     }
     lastKey = scanned.LastEvaluatedKey;
   } while (lastKey);
 
-  const hasFailure = failedObjects > 0 || remainingObjects > 0 || failedItems > 0;
-  const summary = {
-    status: hasFailure ? "partial_failure" : "purged",
-    now: new Date(nowEpoch * 1000).toISOString(),
-    purgeAt: purgeAtIso,
-    deletedObjects,
-    failedObjects,
-    remainingObjects,
-    s3ErrorCodes: [...s3ErrorCodes],
-    deletedItems,
-    failedItems,
-  };
+  const failed = photos.failedObjects > 0 || photos.remainingObjects > 0 || failedItems > 0;
+  const summary = { status: failed ? "partial_failure" : "purged", ...photos, deletedItems, failedItems };
   console.log(JSON.stringify(summary));
-
-  if (hasFailure) {
-    throw new Error(
-      `Purge incomplete: failedObjects=${failedObjects}, remainingObjects=${remainingObjects}, failedItems=${failedItems}`,
-    );
-  }
+  if (failed) throw new Error("Purge incomplete");
   return summary;
 };

@@ -9,7 +9,7 @@ data "archive_file" "purge" {
 data "aws_iam_policy_document" "purge" {
   count = var.enable_purge_cron ? 1 : 0
   statement {
-    actions   = ["dynamodb:Scan", "dynamodb:DeleteItem"]
+    actions   = ["dynamodb:Scan", "dynamodb:DeleteItem", "dynamodb:UpdateItem"]
     resources = [aws_dynamodb_table.main.arn]
   }
   statement {
@@ -73,7 +73,7 @@ resource "aws_lambda_function" "purge" {
 resource "aws_cloudwatch_event_rule" "purge" {
   count               = var.enable_purge_cron ? 1 : 0
   name                = "${var.name}-purge-daily"
-  description         = "PURGE_AT 도래 후 만료 개인정보 및 영수증 객체 정리(기본 매일 00:05 KST)"
+  description         = "사진 삭제 재시도 및 PURGE_AT 이후 만료 개인정보 정리"
   schedule_expression = var.purge_cron_expression
 }
 

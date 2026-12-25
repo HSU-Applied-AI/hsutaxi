@@ -16,8 +16,10 @@ test('한성대를 다니지 않은 후원자는 학번 없이 가입하고 끝�
   assert.ok((await a(`GET /api/requests/${id}/photo`)).url)
   assert.equal(await a(`${url}/sent`), null); assert.ok((await a(`GET /api/requests/${id}/photo`)).url)
   assert.equal(await s(`${url}/confirm`), null)
-  // 입금을 확인하면 선배에게는 닫히고 학생과 운영자에게는 남는다
-  assert.equal(await a(`GET /api/requests/${id}/photo`), 'NOT_FOUND'); assert.ok((await s(`GET /api/requests/${id}/photo`)).url); assert.ok((await op(`GET /api/requests/${id}/photo`)).url)
+  const [done] = (await a('GET /api/me')).requests
+  assert.deepEqual([done.place, done.area, done.amount], ['', '', 18000])
+  assert.equal((await s('GET /api/me')).requests[0].place, '창신역')
+  for (const me of [a, s, op]) assert.equal(await me(`GET /api/requests/${id}/photo`), 'NOT_FOUND')
 })
 test('미리 돕기로도 이어지고, 앞 선배의 학번이 남지 않는다', async () => {
   const s = await joinAs('s1', 'student'), old = await joinAs('a1', 'alumni'), a = as('a2', { school: false }); await a('POST /api/profile', p)

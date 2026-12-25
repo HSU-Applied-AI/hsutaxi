@@ -1,13 +1,14 @@
 import { goneId, type Session } from './auth.ts'
 import { dropCheer } from './cheers.ts'
 import { config } from './config.ts'
-import { TableName, get, quietly, tx, type Step } from './db.ts'
+import { TableName, get, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { change, myRows, uploadKey, withdraw, type Request } from './requests.ts'
 import * as rides from './rides.ts'
-import { bumpCounts } from './settings.ts'
-import type { Storage } from './storage.ts'
+import { bumpCounts, settings } from './settings.ts'
+import { photoRemoval, type Storage } from './storage.ts'
+import { dropPay } from './pay.ts'
 import { SLOT, userKey, type Gone, type User } from './users.ts'
 
 /** 막힌 사람이나 이미 받은 사람이 탈퇴했다 다시 와도 알아볼 수 있게 남긴다. */
@@ -24,10 +25,13 @@ export async function leave(s: Session | null, st: Storage) {
   check(s, 'LOGIN_REQUIRED')
   const before = await get<User>(userKey(s.id).pk)
   if (!before) return
-  const linked = (r: Request) => r.status === 'claimed' || r.status === 'receipt' || (r.status === 'sent' && r.studentId === s.id)
+  const afterProof = before.role === 'student' && new Date().toISOString() > (await settings()).proofCloseAt
+  const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
+  const linked = (r: Request) => unsent(r) || (r.status === 'sent' && r.studentId === s.id)
   const rows = await myRows(before)
-  check(!rows.some(linked), 'STILL_LINKED')
-  for (const r of rows) if (r.status === 'open') await withdraw(r)
+  const canWithdraw = (r: Request) => r.studentId === s.id && (r.status === 'open' || (afterProof && unsent(r)))
+  check(!rows.some((r) => linked(r) && !canWithdraw(r)), 'STILL_LINKED')
+  for (const r of rows) if (canWithdraw(r)) await withdraw(r, st)
   if (before.role === 'alumni') await dropOffer(before)
   if (before.rideId) await rides.leave(before, before.rideId)
 
@@ -35,14 +39,26 @@ export async function leave(s: Session | null, st: Storage) {
   if (!u) return
   const now = await myRows(u), past = await Promise.all([...(u.past ?? [])].map((id) => get<Request>(`REQ#${id}`)))
   check(!now.some((r) => linked(r) || r.status === 'open'), 'STILL_LINKED')
-  const mine = [...now, ...past].filter((r): r is Request => !!r), photos = mine.filter((r) => r.studentId === u.id).flatMap((r) => [uploadKey(r, 'photo'), uploadKey(r, 'attend'), r.photo, r.attend]).filter((k) => !!k) as string[]
-  // 한 트랜잭션은 100건까지다. 넘치는 옛 기록은 먼저 뗀다.
-  const cut = mine.map((r) => change(r, r.studentId === u.id ? { studentId: goneId(u.id), photo: undefined, attend: undefined } : { sponsorId: goneId(u.id), cheer: undefined }))
-  const cheers = mine.filter((r) => r.sponsorId === u.id && r.cheer).map((r) => dropCheer(r.id)) // 남긴 한마디도 첫 화면에서 내린다
-  for (let i = 0; i < cheers.length; i += 90) await tx(cheers.slice(i, i + 90))
-  for (let i = 90; i < cut.length; i += 90) await tx(cut.slice(i, i + 90))
+  const mine = [...new Map([...now, ...past].filter((r): r is Request => !!r).map((r) => [r.id, r])).values()]
+    .filter((r) => r.studentId === u.id || r.sponsorId === u.id)
+  const cuts = mine.map((r) => {
+    if (r.studentId !== u.id) return {
+      steps: [change(r, { sponsorId: goneId(u.id), cheer: undefined }), ...(r.cheer ? [dropCheer(r.id)] : [])],
+    }
+    const cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
+    const cut: Step = r.status === 'cancelled' && !r.held
+      ? [{ Delete: { TableName, Key: { pk: r.pk }, ConditionExpression: '#v = :v', ExpressionAttributeNames: { '#v': 'version' }, ExpressionAttributeValues: { ':v': r.version } } }, 'CHANGED']
+      : change(r, { studentId: goneId(u.id), photo: undefined, attend: undefined, thanks: undefined })
+    return { steps: [cut, dropPay(r.id), cleanup.step], cleanup }
+  })
+  // 오래된 기록부터 나눠 정리한다. 각 묶음에는 나중에 다시 지울 사진 주소도 함께 남긴다.
+  for (let i = 30; i < cuts.length; i += 30) {
+    const batch = cuts.slice(i, i + 30)
+    await tx(batch.flatMap((r) => r.steps))
+    await Promise.all(batch.map((r) => r.cleanup?.remove(st)))
+  }
   const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
-  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId'] as const
+  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId', 'claims', 'past'] as const
   const still = (k: (typeof keys)[number]) => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
   const off = u.role === 'alumni' ? await get<{ max: number; left: number; createdAt: string }>(`OFFER#${u.id}`) : undefined
   const cnt = bumpCounts({
@@ -57,7 +73,7 @@ export async function leave(s: Session | null, st: Storage) {
     'CHANGED'],
     ...(cnt ? [cnt] : []),
     ...(Object.values(gone).some(Boolean) ? [markGone(u.id, gone)] : []),
-    ...cut.slice(0, 90),
+    ...cuts.slice(0, 30).flatMap((r) => r.steps),
   ])
-  for (const key of photos) await quietly('photo', () => st.remove(key))
+  await Promise.all(cuts.slice(0, 30).map((r) => r.cleanup?.remove(st)))
 }

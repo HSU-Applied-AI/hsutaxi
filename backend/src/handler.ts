@@ -60,7 +60,7 @@ const routes: Record<string, Route> = {
   'POST /api/requests': async (c) => { const made = await requests.create(await student(c), c.b); await offers.matchRequest(made.id); return made },
   'POST /api/offer': async (c) => offers.save(await alumni(c), c.b),
   'POST /api/offer/cancel': async (c) => offers.cancel(await alumni(c)),
-  'POST /api/requests/:id/cancel': async (c) => requests.cancel(await student(c), c.id),
+  'POST /api/requests/:id/cancel': async (c) => requests.cancel(await student(c), c.id, c.st),
   'POST /api/requests/:id/upload': async (c) => requests.uploadTicket(await student(c), c.id, c.b, c.st),
   'POST /api/requests/:id/receipt': async (c) => requests.submitReceipt(await student(c), c.id, c.b, c.st),
   'POST /api/requests/:id/rematch': async (c) => requests.rematch(await student(c), c.id),

@@ -6,7 +6,7 @@ import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
-import { breakable, dropAll, reopen, withdraw, type Request } from './requests.ts'
+import { breakable, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
 import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
@@ -23,7 +23,7 @@ export async function report(u: User, b: Body) {
   const [against, againstId] = 'hostId' in t ? ['host', t.hostId] as const : t.studentId === u.id ? ['sponsor', t.sponsorId] as const : ['student', t.studentId] as const
   check(againstId && againstId !== u.id, 'BAD_INPUT')
   await tx([
-    writeReport({ target, targetId, reporterId: u.id, againstId, against, reason: text(b.reason, 2, 200) }),
+    writeReport({ target, targetId, againstId, against, reason: text(b.reason, 2, 200) }),
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'ADD reports :one', ConditionExpression: 'reports < :max', ExpressionAttributeValues: { ':one': 1, ':max': MAX_REPORTS } } }, 'TOO_MANY'],
   ])
 }
@@ -33,7 +33,8 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!t && 'photo' in t, hasAttend: !!t && 'attend' in t, against: r.against }
+    const proof = t && 'status' in t && photosVisible(t) ? t : undefined
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
 }
