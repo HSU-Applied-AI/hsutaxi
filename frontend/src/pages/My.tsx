@@ -28,7 +28,7 @@ export function My() {
       {p && (
         <div className="leave">
           <AskButton label="탈퇴" kind="quiet" disabled={busy || linked} title="탈퇴할까요?" yes="탈퇴하기"
-            text={`이름, 학번, 메일과 기다리던 요청을 바로 지워요. 두 번 받지 못하게, 받았다는 표시만 ${PURGE_DATE}까지 남겨요.`}
+            text={`이름, 학번, 메일, 사진을 바로 지우고 기다리던 요청은 내려요. 요청 기록과 받았다는 표시는 누구 것인지 바로 알 수 없게 바꿔 ${PURGE_DATE}까지 남겨요.`}
             onYes={() => void run(() => api('POST', '/leave'), '탈퇴했어요').then((ok) => { if (ok) location.hash = '/' })} />
           {linked && <p className="hint">진행 중인 요청이 끝나면 탈퇴할 수 있어요</p>}
         </div>
