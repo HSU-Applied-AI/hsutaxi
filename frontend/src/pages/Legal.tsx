@@ -1,16 +1,14 @@
 import { CONSENT_VERSION, NAME, OPERATOR, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
-import { Notice, useApp } from '../ui'
+import { useApp } from '../ui'
 import { won } from '../api'
 
-const isDraftOperator = !OPERATOR.name || !OPERATOR.contact || OPERATOR.name === '(운영자 이름 미정)'
-const Draft = () => isDraftOperator ? <Notice tone="warn" title="초안입니다">운영자 정보가 비어 있고 법률 검토를 받지 않았습니다. 공개하기 전에 확인해야 합니다.</Notice> : null
 const Contact = () => <p>{[OPERATOR.name, OPERATOR.contact].filter(Boolean).join(' · ')}</p>
 
 export function Terms() {
   const { state: s } = useApp()
   return (
     <article className="legal">
-      <h1>이용약관</h1><p className="hint">{CONSENT_VERSION}</p><Draft />
+      <h1>이용약관</h1><p className="hint">{CONSENT_VERSION}</p>
       <h2>1. 하는 일</h2>
       <p>{NAME}는 총회에 참석하는 재학생과 택시비를 보태려는 선배를 연결하는 비영리 서비스입니다. 학교나 총학생회가 운영하지 않으며, 안건에 대한 찬반, 투표 여부, 정치적 입장을 묻거나 조건으로 삼지 않습니다.</p>
       <h2>2. 돈</h2>
@@ -32,7 +30,7 @@ export function Terms() {
 export function Privacy() {
   return (
     <article className="legal">
-      <h1>개인정보처리방침</h1><p className="hint">{CONSENT_VERSION}</p><Draft />
+      <h1>개인정보처리방침</h1><p className="hint">{CONSENT_VERSION}</p>
       <h2>1. 모으는 정보와 쓰는 곳</h2>
       <div className="scroll"><table>
         <thead><tr><th>정보</th><th>쓰는 곳</th></tr></thead>
