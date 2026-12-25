@@ -11,7 +11,7 @@ const has = (o: object, keys: string) => { for (const k of keys.split(' ')) asse
 test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
   await resetTable(); await op('PUT /api/admin/settings', window)
   const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
-  has(await as(null)('GET /api/state'), 'now openAt closeAt proofCloseAt paused perPerson totalCap waiting linked done doneSum offers cheers')
+  has(await as(null)('GET /api/state'), 'now openAt closeAt proofCloseAt paused perPerson totalCap waiting linked done doneSum offers offerMaxSum members students alumni cheers')
   assert.equal(await as(null)('GET /api/me'), null); assert.equal((await as('new')('GET /api/me')).profile, null)
   const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
   has((await a('GET /api/requests'))[0], 'id way place area amount arrived createdAt')

@@ -6,6 +6,7 @@ import { check } from './errors.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { change, myRows, uploadKey, withdraw, type Request } from './requests.ts'
 import * as rides from './rides.ts'
+import { bumpCounts } from './settings.ts'
 import type { Storage } from './storage.ts'
 import { SLOT, userKey, type Gone, type User } from './users.ts'
 
@@ -43,9 +44,18 @@ export async function leave(s: Session | null, st: Storage) {
   const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
   const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId'] as const
   const still = (k: (typeof keys)[number]) => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
+  const off = u.role === 'alumni' ? await get<{ max: number; left: number; createdAt: string }>(`OFFER#${u.id}`) : undefined
+  const cnt = bumpCounts({
+    ...(u.role === 'student' && u.school ? { students: -1 } : u.role === 'alumni' ? { alumni: -1 } : {}),
+    ...(off ? { offerMaxSum: -(off.max * off.left) } : {}),
+  })
   await tx([
     [{ Delete: { TableName, Key: userKey(u.id), ConditionExpression: `${u.quits ? 'quits = :quits' : 'attribute_not_exists(quits)'} AND unsent = :zero AND banned = :b AND ${keys.map(still).join(' AND ')}`, ExpressionAttributeValues: { ':zero': 0, ':b': u.banned, ...(u.quits ? { ':quits': u.quits } : {}), ...Object.fromEntries(keys.filter((k) => u[k]).map((k) => [`:${k}`, u[k]])) } } }, 'STILL_LINKED'],
-    [{ Delete: { TableName, Key: { pk: `OFFER#${u.id}` } } }, 'CHANGED'],
+    [off
+      ? { Delete: { TableName, Key: { pk: `OFFER#${u.id}` }, ConditionExpression: '#max = :omax AND #left = :oleft AND createdAt = :oat', ExpressionAttributeNames: { '#max': 'max', '#left': 'left' }, ExpressionAttributeValues: { ':omax': off.max, ':oleft': off.left, ':oat': off.createdAt } } }
+      : { Delete: { TableName, Key: { pk: `OFFER#${u.id}` }, ConditionExpression: 'attribute_not_exists(pk)' } },
+    'CHANGED'],
+    ...(cnt ? [cnt] : []),
     ...(Object.values(gone).some(Boolean) ? [markGone(u.id, gone)] : []),
     ...cut.slice(0, 90),
   ])

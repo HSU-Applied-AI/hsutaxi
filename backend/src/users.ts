@@ -3,6 +3,7 @@ import { WAYS, config } from './config.ts'
 import { TableName, get, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
+import { bumpCounts } from './settings.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; /** 선배가 안 적었으면 한성대를 다니지 않은 후원자이고, 후배에게 '익명의 선배님'으로 보인다 */ studentNo?: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
@@ -56,7 +57,8 @@ export async function join(s: Session | null, b: Body) {
   }
   const old = await get<User>(Item.pk)
   if (old) return check(old.role === role && old.name === Item.name && old.studentNo === Item.studentNo, 'ALREADY_JOINED') // 두 번 누른 것
-  await tx([[{ Put: { TableName, Item, ConditionExpression: 'attribute_not_exists(pk)' } }, 'ALREADY_JOINED']])
+  const cnt = bumpCounts(role === 'student' && s.school ? { students: 1 } : role === 'alumni' ? { alumni: 1 } : {})
+  await tx([[{ Put: { TableName, Item, ConditionExpression: 'attribute_not_exists(pk)' } }, 'ALREADY_JOINED'], ...(cnt ? [cnt] : [])])
 }
 
 /** 메일 알림을 켜고 끈다. */

@@ -4,7 +4,7 @@ import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { won, type Body } from './input.ts'
 import { cost, link, load, type Request } from './requests.ts'
-import { settings } from './settings.ts'
+import { bumpCounts, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
 /** 선배가 미리 올려 둔 도움. 한 선배에 하나. 한 사람에게 max원까지, 앞으로 left명 */
@@ -24,19 +24,34 @@ export async function save(u: User, b: Body) {
   const recent = new Date(Date.now() - SAME_CLICK).toISOString()
   if (u.offerTag === tag && u.offeredAt! > recent) return
   check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS')
+  const prev = await get<Offer>(key(u.id).pk)
+  const delta = max * left - (prev ? prev.max * prev.left : 0)
+  const cnt = bumpCounts({ offerMaxSum: delta })
+  const guard = prev
+    ? { ConditionExpression: '#max = :pmax AND #left = :pleft AND createdAt = :pat', ExpressionAttributeNames: { '#max': 'max', '#left': 'left' }, ExpressionAttributeValues: { ':pmax': prev.max, ':pleft': prev.left, ':pat': prev.createdAt } }
+    : { ConditionExpression: 'attribute_not_exists(pk)' }
   await tx([
-    [{ Put: { TableName, Item: { ...key(u.id), max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { ...key(u.id), max, left, createdAt, listKey: 'OFFER', listAt: createdAt, ttl: config.purgeAt }, ...guard } }, 'CHANGED'],
     [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET offeredAt = :at, offerTag = :tag', ConditionExpression: 'banned = :no AND (attribute_not_exists(offeredAt) OR offeredAt <= :recent OR offerTag <> :tag)', ExpressionAttributeValues: { ':at': createdAt, ':tag': tag, ':recent': recent, ':no': false } } }, 'CHANGED'],
+    ...(cnt ? [cnt] : []),
   ])
   await matchOffer(u.id)
 }
 
 /** 이미 이어진 요청은 그대로 둔다. */
 export async function cancel(u: User) {
-  await tx([
-    [{ Delete: { TableName, Key: key(u.id) } }, 'CHANGED'],
-    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'REMOVE offeredAt, offerTag', ConditionExpression: 'attribute_exists(pk)' } }, 'CHANGED'],
-  ])
+  await settle(async () => {
+    const prev = await get<Offer>(key(u.id).pk)
+    const cnt = prev ? bumpCounts({ offerMaxSum: -(prev.max * prev.left) }) : null
+    await tx([
+      [prev
+        ? { Delete: { TableName, Key: key(u.id), ConditionExpression: '#left = :left AND createdAt = :at', ExpressionAttributeNames: { '#left': 'left' }, ExpressionAttributeValues: { ':left': prev.left, ':at': prev.createdAt } } }
+        : { Delete: { TableName, Key: key(u.id), ConditionExpression: 'attribute_not_exists(pk)' } },
+      'CHANGED'],
+      [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'REMOVE offeredAt, offerTag', ConditionExpression: 'attribute_exists(pk)' } }, 'CHANGED'],
+      ...(cnt ? [cnt] : []),
+    ])
+  })
 }
 
 /** 요청 하나와 도움 하나를 잇는다. 남은 사람 수를 줄이는 일까지 한 트랜잭션이라 약속한 사람 수를 넘지 않는다. */
@@ -47,7 +62,7 @@ async function pair(reqId: string, sponsorId: string) {
   const use: Step = o.left > 1
     ? [{ Update: { TableName, Key: key(sponsorId), ...same, UpdateExpression: 'SET #left = :next', ExpressionAttributeValues: { ...was, ':next': o.left - 1 } } }, 'OFFER_GONE']
     : [{ Delete: { TableName, Key: key(sponsorId), ...same, ExpressionAttributeValues: was } }, 'OFFER_GONE']
-  await link(r, u, s, [use])
+  await link(r, u, s, [use], { offerMaxSum: -o.max })
 }
 /** 이어졌으면 true. stop에 든 이유면 더 찾지 않는다. */
 async function each<T>(rows: T[], one: (row: T) => Promise<void>, stop: string[], once: boolean) {
