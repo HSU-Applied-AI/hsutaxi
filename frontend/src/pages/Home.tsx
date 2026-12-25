@@ -5,8 +5,14 @@ import { Scene } from '../Scene'
 import { sponsorName, todo } from '../notices'
 import { Icon, useApp } from '../ui'
 
+function Num({ value, unit = '명' }: { value?: number; unit?: string }) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return <span className="unavail">조회 불가</span>
+  return <>{value.toLocaleString('ko-KR')}<small>{unit}</small></>
+}
+
 export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
+  const activeLinked = Math.max(0, s.linked - s.done)
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}에 열려요`
     : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
@@ -30,14 +36,35 @@ export function Home() {
       </div>
 
       <section className="card now" aria-label="지금 상황">
+        <div className="now-members">
+          <strong className="now-subhead">가입자 현황</strong>
+          <dl className="sign now-sign">
+            <div><dt>전체 가입</dt><dd><Num value={s.members} /></dd></div>
+            <div className="accent"><dt>재학생(인증)</dt><dd><Num value={s.students} /></dd></div>
+            <div><dt>선배</dt><dd><Num value={s.alumni} /></dd></div>
+          </dl>
+          <p className="now-note">재학생은 학교 계정 인증 기준 · 개인 계정 중복으로 오르지 않아요</p>
+        </div>
         <dl className="sign">
-          <div><dt>기다리는 후배</dt><dd>{s.waiting}<small>명</small></dd></div>
-          <div className="accent"><dt>도와주실 선배</dt><dd>{s.offers ?? 0}<small>명</small></dd></div>
-          <div><dt>도움받은 학생</dt><dd>{s.done}<small>명</small></dd></div>
+          <div><dt>기다리는 후배</dt><dd><Num value={s.waiting} /></dd></div>
+          <div className="accent"><dt>연결됨</dt><dd><Num value={activeLinked} /></dd></div>
+          <div><dt>입금 완료</dt><dd><Num value={s.done} /></dd></div>
         </dl>
-        <div className="sum-bar">
-          <span>지금까지 도와주신 금액</span>
-          <strong>{s.doneSum.toLocaleString('ko-KR')}<small>원</small></strong>
+        <div className="money-grid">
+          <div className="money-box promise">
+            <span className="money-label">미리 돕기 약속 <small>(송금 전 최대)</small></span>
+            <div className="money-val">
+              <span>{typeof s.offers === 'number' ? `${s.offers.toLocaleString('ko-KR')}명` : '조회 불가'}</span>
+              <strong><Num value={s.offerMaxSum} unit="원" /></strong>
+            </div>
+          </div>
+          <div className="money-box done">
+            <span className="money-label">입금 확인 완료 <small>(실제 입금)</small></span>
+            <div className="money-val">
+              <span>{s.done.toLocaleString('ko-KR')}명</span>
+              <strong><Num value={s.doneSum} unit="원" /></strong>
+            </div>
+          </div>
         </div>
         {line && <p className="hint">{line}</p>}
       </section>

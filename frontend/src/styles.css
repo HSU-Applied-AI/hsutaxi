@@ -1220,3 +1220,20 @@ tbody tr:last-child td { border-bottom: 0; }
     scroll-behavior: auto !important;
   }
 }
+
+.now-members { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .08)); }
+.now-subhead { display: block; font-size: 13px; margin-bottom: 8px; }
+.now-sign { margin: 0; }
+.now-note { margin: 8px 0 0; font-size: 11px; color: var(--muted, #6b7280); }
+.money-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.money-box { padding: 10px 12px; border-radius: 12px; background: var(--fill, #f3f4f6); display: flex; flex-direction: column; gap: 4px; }
+.money-box.promise { background: #eff6ff; border: 1px solid #bfdbfe; }
+.money-box.done { background: #ecfdf5; border: 1px solid #a7f3d0; }
+.money-label { font-size: 12px; color: var(--ink, #111827); font-weight: 600; }
+.money-label small { font-weight: 400; color: var(--muted, #6b7280); }
+.money-val { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.money-val span { font-size: 12px; color: var(--muted, #6b7280); }
+.money-val strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.money-val strong small { font-size: 12px; font-weight: 500; margin-left: 1px; }
+.unavail { font-size: 12px; font-weight: 500; color: var(--muted, #6b7280); }
+@media (max-width: 380px) { .money-grid { grid-template-columns: 1fr; } }
