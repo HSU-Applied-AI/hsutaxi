@@ -957,7 +957,8 @@ blockquote {
 .bank dd { font-weight: 700; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
 .preview, .photo { display: block; max-width: 100%; border-radius: 12px; }
 .preview { max-height: 220px; }
-.photo { max-height: 62dvh; margin: 0 auto 16px; }
+.photo { margin: 0 auto 16px; }
+.photo + .end { position: sticky; bottom: 0; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .stats div {
   padding: 15px 16px;

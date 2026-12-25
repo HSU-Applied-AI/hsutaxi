@@ -1,4 +1,5 @@
 import { DEMO } from './config'
+import { fit } from './fit'
 import type { Way } from './way'
 
 export type Role = 'student' | 'alumni'
@@ -62,7 +63,7 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT', path: string
 /** 사진을 JPEG로 다시 그려 크기를 줄이고, 사진 속 위치 정보를 없앤다. */
 export async function toJpeg(file: File): Promise<Blob> {
   const img = await createImageBitmap(file).catch(() => { throw new Error('열 수 없는 사진이에요. 캡처한 사진으로 올려 주세요.') })
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  const k = fit(img.width, img.height), c = document.createElement('canvas')
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
   const g = c.getContext('2d')!
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)

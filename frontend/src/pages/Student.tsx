@@ -159,12 +159,12 @@ function Receipt({ r }: { r: Req }) {
   const [kind, setKind] = useState<Kind>(r.kind ?? 'app'), [photo, setPhoto] = useState<Shot>(null), [attend, setAttend] = useState<Shot>(null)
   const need = r.way === 'home' || kind === 'other'
   const send = async (f: Record<string, FormDataEntryValue>) => {
-    await uploadPhoto(r.id, 'photo', photo!.blob)
+    if (photo) await uploadPhoto(r.id, 'photo', photo.blob)
     if (need && attend) await uploadPhoto(r.id, 'attend', attend.blob)
     await api('POST', `/requests/${r.id}/receipt`, { kind, actual: digits(f.actual), bank: f.bank, account: f.account, holder: f.holder })
   }
   const submit = (f: Record<string, FormDataEntryValue>) => {
-    if (!photo) say('영수증 사진을 골라 주세요', true)
+    if (!photo && !r.hasPhoto) say('영수증 사진을 골라 주세요', true)
     else if (need && !attend && !r.hasAttend) say('총회 참석 사진을 골라 주세요', true)
     else void run(() => send(f), '영수증을 올렸어요')
   }
@@ -172,9 +172,9 @@ function Receipt({ r }: { r: Req }) {
     <form className="card" onSubmit={onSubmit(submit)}>
       <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
       <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
-      <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={kind === 'app'
+      <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'
         ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소와 카드번호는 가려 주세요.</>
-        : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>} />
+        : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>}</>} />
       {need && <Pick label="총회 참석 사진" shot={attend} onPick={setAttend} hint={r.hasAttend ? '전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.' : '총회장이나 입장 확인표를 얼굴 없이 찍어 주세요. 입금을 확인하면 지워져요.'} />}
       <Field label="실제로 낸 택시비" hint={`${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
       <div className="pair">

@@ -89,21 +89,28 @@ export function Loading({ error }: { error?: string }) {
   return error ? <Notice tone="warn">{error}</Notice> : <p className="loading" role="status">불러오는 중…</p>
 }
 
+/** 창을 열거나 닫은 직후의 누름은 버린다. 빠르게 두 번 누르면 두 번째가 창 뒤의 메뉴나 새로 뜬 창에 닿는다. */
+const skipSecondTap = () => {
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation() }
+  document.addEventListener('click', stop, true)
+  setTimeout(() => document.removeEventListener('click', stop, true), 400)
+}
+
 /** 되돌리기 어려운 일은 한 번 더 묻는다. children이 있으면 그 칸의 값을 넘겨준다. */
 export function AskButton({ label, title, text, yes, kind = 'ghost', disabled, onYes, children }: {
   label: string; title: string; text?: ReactNode; yes: string; kind?: 'main' | 'ghost' | 'quiet' | 'danger'; disabled?: boolean; onYes: (f: Record<string, FormDataEntryValue>) => void; children?: ReactNode
 }) {
-  const box = useRef<HTMLDialogElement>(null)
+  const box = useRef<HTMLDialogElement>(null), shut = () => { box.current?.close(); skipSecondTap() }
   return (
     <>
-      <button type="button" className={kind} disabled={disabled} onClick={() => box.current?.showModal()}>{label}</button>
-      <dialog ref={box} aria-label={title} onClick={(e) => { if (e.target === box.current) box.current.close() }}>
-        <form onSubmit={onSubmit((f) => { box.current?.close(); onYes(f) })}>
+      <button type="button" className={kind} disabled={disabled} onClick={() => { box.current?.showModal(); skipSecondTap() }}>{label}</button>
+      <dialog ref={box} aria-label={title} onClick={(e) => { if (e.target === box.current) shut() }}>
+        <form onSubmit={onSubmit((f) => { shut(); onYes(f) })}>
           <h2>{title}</h2>
           {text && <p>{text}</p>}
           {children}
           <div className="row end">
-            <button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button>
+            <button type="button" className="ghost" onClick={shut}>닫기</button>
             <button className={kind === 'danger' ? 'danger' : 'main'}>{yes}</button>
           </div>
         </form>
@@ -154,7 +161,7 @@ export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo'
       <button type="button" className="ghost" onClick={open}>{name} 보기</button>
       <dialog ref={box} aria-label={name} onClose={() => setUrl('')}>
         {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} /> : <p>시연용이라 사진이 없어요</p>}
-        <div className="row end"><button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button></div>
+        <div className="row end"><button type="button" className="ghost" onClick={() => { box.current?.close(); skipSecondTap() }}>닫기</button></div>
       </dialog>
     </>
   )
