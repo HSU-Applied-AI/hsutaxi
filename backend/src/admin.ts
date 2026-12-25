@@ -28,9 +28,9 @@ export async function report(u: User, b: Body) {
   ])
 }
 
-/** 입금 다툼의 진행 기록. 계좌와 이름은 싣지 않는다. 시각은 이 신고가 가리키는 선배와의 것일 때만 싣는다. */
-function progress(r: Report, t: Request) {
-  const same = t.reportId === r.id
+/** 입금 다툼의 진행 기록. 계좌와 이름은 싣지 않는다. 시각은 이 신고가 가리키는 선배와의 것일 때만 싣는다. 일반 신고로 미입금을 알린 것도 보낸 뒤에 들어왔으면 싣는다. */
+function progress(r: Report & { listAt: string }, t: Request) {
+  const same = r.against === 'sponsor' && !!r.againstId && !!t.sponsorId && !!t.sentAt && goneId(t.sponsorId) === goneId(r.againstId) && r.listAt >= t.sentAt
   if (!same && !t.missedBefore) return undefined
   return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
 }

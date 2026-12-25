@@ -28,3 +28,13 @@ test('입금 다툼이 아닌 신고에는 진행을 붙이지 않는다', async
   await a('POST /api/reports', { target: 'request', id, reason: '이상해요' })
   assert.equal((await reports())[0].progress, undefined)
 })
+
+test('일반 신고로 미입금을 알려도 진행이 보이고, 보내기 전 신고에는 붙지 않는다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni'), { id } = await s('POST /api/requests', ask), url = `POST /api/requests/${id}`
+  await a(`${url}/claim`); await upload(s, id)
+  await s(`${url}/receipt`, { kind: 'other', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' })
+  await s('POST /api/reports', { target: 'request', id, reason: '보내기 전 신고' }); await a(`${url}/sent`)
+  await s('POST /api/reports', { target: 'request', id, reason: '돈이 안 왔어요' })
+  const rows = await reports(), of = (x: string) => rows.find((r: any) => r.reason === x).progress
+  assert.equal(of('보내기 전 신고'), undefined); assert.equal(of('돈이 안 왔어요').amount, 18000); assert.ok(of('돈이 안 왔어요').sentAt)
+})
