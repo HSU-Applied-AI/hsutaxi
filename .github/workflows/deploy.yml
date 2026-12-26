@@ -65,7 +65,7 @@ jobs:
           fi
 
       - name: AWS OIDC STS 임시 자격증명 수임
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'plan' && secrets.AWS_OIDC_PLAN_ROLE_ARN || secrets.AWS_OIDC_DEPLOY_ROLE_ARN }}
           role-session-name: gha-deploy-${{ github.run_id }}
