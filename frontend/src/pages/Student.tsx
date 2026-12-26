@@ -24,7 +24,7 @@ function Ask({ way }: { way: Way }) {
   const place = <Field label={w.place} hint={`다른 곳에서 ${w.did} 택시는 안 돼요`}><PlaceSelect /></Field>
   const area = <Field label={w.area} hint="선배에게 보여요. 동까지만 적어 주세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
   if (s.paused) return <Empty title="잠시 멈췄어요">다시 열리면 요청할 수 있어요</Empty>
-  if (s.now < s.openAt) return <Empty title="가입은 끝났어요">요청은 {day(s.openAt)}부터 할 수 있어요</Empty>
+  if (s.now < s.openAt) return <Empty title="가입은 끝났어요">택시비 요청과 선배 매칭은 {day(s.openAt)}부터 할 수 있어요</Empty>
   if (s.now > s.closeAt) return <Empty title="요청이 마감됐어요">{day(s.closeAt)}까지 받았어요</Empty>
   return (
     <>

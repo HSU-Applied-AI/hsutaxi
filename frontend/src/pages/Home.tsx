@@ -14,7 +14,7 @@ export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
   const activeLinked = Math.max(0, s.linked - s.done)
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
-    : s.now < s.openAt ? `${day(s.openAt)}에 열려요`
+    : s.now < s.openAt ? `${day(s.openAt)}부터 택시비 요청과 후배 매칭이 시작돼요`
     : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
     : s.now > s.closeAt ? `요청은 마감됐어요. 영수증은 ${day(s.proofCloseAt)}까지 받아요.`
     : ''

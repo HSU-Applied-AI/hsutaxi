@@ -8,10 +8,11 @@ export function Alumni() {
   const { me, state: s } = useApp(), mine = me!.requests
   const active = mine.filter((r) => r.status !== 'done'), finished = mine.filter((r) => r.status === 'done')
   const { data, error } = useGet<OpenReq[]>('/requests'), { busy, run } = useRun()
-  const closed = s.now > s.proofCloseAt
+  const beforeOpen = s.now < s.openAt, closed = s.now > s.proofCloseAt
   return (
     <>
       <h1>후배 돕기</h1>
+      {beforeOpen && <Notice title={`${day(s.openAt)}부터 후원할 수 있어요`}>아직 요청이 열리지 않았어요. 미리 돕기를 켜 두시면 시작 시각 이후 맞는 후배와 바로 연결돼요.</Notice>}
       {active.length > 0 && <section><h2>내가 맡은 후배</h2><ul className="cards">{active.map((r) => <Claimed key={r.id} r={r} />)}</ul></section>}
       {!s.paused && !closed && <Offer />}
       <section>
@@ -19,12 +20,12 @@ export function Alumni() {
         <p>후배가 영수증을 올리면 계좌로 직접 보내요</p>
         {s.paused && <Notice tone="warn">잠시 멈췄어요. 맡은 건은 그대로 진행돼요.</Notice>}
         {closed && <Notice>이번 후원은 끝났어요</Notice>}
-        {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title="기다리는 후배가 없어요">{!s.paused && !closed && !me!.offer && '미리 돕기를 켜 두면 새 요청과 바로 연결돼요'}</Empty> : (
+        {!data ? <Loading error={error} /> : data.length === 0 ? <Empty title={beforeOpen ? '아직 요청 시작 전이에요' : '기다리는 후배가 없어요'}>{beforeOpen ? `${day(s.openAt)}부터 후배 요청이 올라와요` : !s.paused && !closed && !me!.offer && '미리 돕기를 켜 두면 새 요청과 바로 연결돼요'}</Empty> : (
           <ul className="list">{data.map((r) => (
             <li key={r.id}>
               <div><strong>{r.area}</strong><span className="hint">{WAY[r.way].name}<br />{r.place} · {r.arrived ? '영수증 있음' : ago(r.createdAt, s.now)}</span></div>
               <span className="won">{won(r.amount)}</span>
-              <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed} title={`${r.area} 후배를 맡을까요?`} yes="맡기"
+              <AskButton label="맡기" kind="main" disabled={busy || s.paused || closed || beforeOpen} title={`${r.area} 후배를 맡을까요?`} yes="맡기"
                 text={r.arrived ? `${won(r.amount)}을 후배 계좌로 직접 보내요. 계좌는 바로 보여요.` : `최대 ${won(r.amount)}을 후배 계좌로 직접 보내요. 실제 요금이 더 적으면 그만큼만 보내요.`}
                 onYes={() => void run(() => api('POST', `/requests/${r.id}/claim`), '후배와 연결됐어요')} />
             </li>
