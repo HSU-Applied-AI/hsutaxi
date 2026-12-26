@@ -14,7 +14,11 @@ export const PURGE_DATE = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', 
 const awsRegion = import.meta.env.VITE_AWS_REGION || 'ap-northeast-2'
 export const AWS_STORAGE_REGION = awsRegion === 'ap-northeast-2' ? '대한민국 서울' : `아마존웹서비스 ${awsRegion} 지역`
 export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
-/** contact가 비었거나 배포 기본값 '추후 공지'이면 화면에서 문의 칸을 뺀다. */
-export const OPERATOR = { name: import.meta.env.VITE_OPERATOR_NAME || '(운영자 이름 미정)', contact: (import.meta.env.VITE_OPERATOR_CONTACT || '').replace(/^추후 공지$/, '') }
+export const INSTAGRAM = { handle: '@hsutaxi', url: 'https://www.instagram.com/hsutaxi/' }
+/** contact가 비었거나 배포 기본값 '추후 공지'이면 인스타그램 DM 안내를 기본값으로 쓴다. */
+export const OPERATOR = {
+  name: import.meta.env.VITE_OPERATOR_NAME || '(운영자 이름 미정)',
+  contact: (import.meta.env.VITE_OPERATOR_CONTACT || '').replace(/^추후 공지$/, '') || `인스타그램 DM ${INSTAGRAM.handle}`,
+}
 /** 구글 로그인 값이 없으면 서버 없이 가상 데이터로 연다. */
 export const DEMO = !GOOGLE_CLIENT_ID

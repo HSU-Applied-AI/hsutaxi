@@ -1,6 +1,6 @@
 import { api } from '../api'
-import { OPERATOR, PURGE_DATE } from '../config'
-import { AskButton, useApp, useRun } from '../ui'
+import { INSTAGRAM, OPERATOR, PURGE_DATE } from '../config'
+import { AskButton, InstagramBadge, useApp, useRun } from '../ui'
 
 export function My() {
   const { me, state } = useApp(), { busy, run } = useRun(), p = me?.profile
@@ -25,7 +25,12 @@ export function My() {
       </ul>
       <ul className="rows">
         <li><span>운영</span><span className="value">{OPERATOR.name}</span></li>
-        {OPERATOR.contact && <li><span>문의</span><span className="value">{OPERATOR.contact}</span></li>}
+        <li>
+          <a href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer">
+            <InstagramBadge />
+            <span><strong>문의하기</strong><small>{OPERATOR.contact}</small></span>
+          </a>
+        </li>
       </ul>
       {me && <button className="plate" disabled={busy} onClick={() => void run(() => api('POST', '/auth/logout'), '로그아웃했어요')}>로그아웃</button>}
       {p && (

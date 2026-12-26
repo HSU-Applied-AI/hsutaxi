@@ -112,7 +112,7 @@ jobs:
           BUDGET_LIMIT_USD: ${{ vars.BUDGET_LIMIT_USD || '50' }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           OPERATOR_NAME: ${{ vars.OPERATOR_NAME || '이어부기 운영팀' }}
-          OPERATOR_CONTACT: ${{ vars.OPERATOR_CONTACT || '추후 공지' }}
+          OPERATOR_CONTACT: ${{ vars.OPERATOR_CONTACT || '인스타그램 DM @hsutaxi' }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_DEPLOY_FRONTEND: ${{ inputs.deploy_frontend }}

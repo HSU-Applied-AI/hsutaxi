@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Me, type Role } from '../api'
-import { CONSENT_VERSION, DEMO, GOOGLE_CLIENT_ID, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
+import { CONSENT_VERSION, DEMO, GOOGLE_CLIENT_ID, INSTAGRAM, PURGE_DATE, SCHOOL_DOMAIN } from '../config'
 import { clearReturnHash, inApp, inTelegram, isIos, isIosChrome, openOutside, safeReturnHash, saveReturnHash, takeReturnHash } from '../outside'
-import { Field, Notice, onSubmit, useApp, useRun } from '../ui'
+import { Field, InstagramLink, Notice, onSubmit, useApp, useRun } from '../ui'
 
 type UxMode = 'popup' | 'redirect'
 type Google = { accounts: { id: { initialize(o: { client_id: string; callback?: (r: { credential: string }) => void; ux_mode?: UxMode; login_uri?: string }): void; renderButton(el: HTMLElement, o: object): void } } }
@@ -103,6 +103,7 @@ export function Login({ role }: { role?: Role }) {
           {inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}
         </>
       )}
+      <p className="hint login-help">로그인·이용 문의는 <InstagramLink label={`인스타그램 DM (${INSTAGRAM.handle})`} /></p>
     </div>
   )
 }

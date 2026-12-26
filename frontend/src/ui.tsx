@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { api, clock, type Me, type State } from './api'
-import { PLACES } from './config'
+import { INSTAGRAM, PLACES } from './config'
 import { openKakaoT } from './outside'
 import { WAY, type Way } from './way'
 
@@ -42,6 +42,36 @@ const SHAPES: Record<string, string> = {
   person: 'M12 12a4.300 4.300 0 100-8.600A4.300 4.300 0 0012 12zM4 19.600c0-3.500 3.400-6 8-6s8 2.500 8 6c0 .600-.400 1-1 1H5c-.600 0-1-.400-1-1z',
 }
 export const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d={SHAPES[name]} /></svg>
+
+export const InstagramBadge = () => (
+  <span className="insta-badge" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none">
+      <rect x="3" y="3" width="18" height="18" rx="5.2" stroke="currentColor" strokeWidth="2.1" />
+      <circle cx="12" cy="12" r="4.1" stroke="currentColor" strokeWidth="2.1" />
+      <circle cx="17.3" cy="6.7" r="1.25" fill="currentColor" />
+    </svg>
+  </span>
+)
+
+export function InstagramLink({ label = `인스타그램 DM ${INSTAGRAM.handle}` }: { label?: string }) {
+  return <a className="insta-inline" href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer">{label}</a>
+}
+
+export function InstagramRow({ title = '문의는 인스타그램 DM으로', text = '궁금한 점이나 오류 제보는 편하게 DM 보내 주세요' }: { title?: string; text?: string }) {
+  return (
+    <ul className="rows insta-rows">
+      <li>
+        <a href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer">
+          <InstagramBadge />
+          <span>
+            <strong className="insta-title">{title} <em className="insta-handle">{INSTAGRAM.handle}</em></strong>
+            <small>{text}</small>
+          </span>
+        </a>
+      </li>
+    </ul>
+  )
+}
 
 export const digits = (v: unknown) => Number(String(v ?? '').replace(/\D/g, ''))
 /** 화면의 시각은 기기 설정과 상관없이 한국 시간으로 적고 읽는다. */

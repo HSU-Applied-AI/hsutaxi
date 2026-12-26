@@ -1,8 +1,8 @@
 import { CONSENT_VERSION, NAME, OPERATOR, PURGE_DATE, AWS_STORAGE_REGION, SCHOOL_DOMAIN } from '../config'
-import { useApp } from '../ui'
+import { useApp, InstagramLink } from '../ui'
 import { won } from '../api'
 
-const Contact = () => <p>{[OPERATOR.name, OPERATOR.contact].filter(Boolean).join(' · ')}</p>
+const Contact = () => <p>{OPERATOR.name} · <InstagramLink label={OPERATOR.contact} /></p>
 
 export function Terms() {
   const { state: s } = useApp()

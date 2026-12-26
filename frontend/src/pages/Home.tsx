@@ -3,7 +3,7 @@ import { day, won, type Cheer } from '../api'
 import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
 import { sponsorName, todo } from '../notices'
-import { Icon, useApp } from '../ui'
+import { Icon, InstagramRow, useApp } from '../ui'
 
 function Num({ value, unit = '명' }: { value?: number; unit?: string }) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return <span className="unavail">조회 불가</span>
@@ -102,6 +102,7 @@ export function Home() {
         </ul>
       </section>
       <ul className="rows"><li><a href="#/faq"><span><strong>자주 묻는 질문</strong></span></a></li></ul>
+      <InstagramRow />
       <p className="hint fine">학교나 총학생회가 운영하지 않아요. {NAME}는 돈을 받거나 맡지 않아요.</p>
     </>
   )
