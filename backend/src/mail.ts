@@ -1,7 +1,7 @@
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { config } from './config.ts'
-import { get, quietly } from './db.ts'
-import type { User } from './users.ts'
+import { quietly } from './db.ts'
+import { findUser } from './users.ts'
 
 const ses = new SESv2Client({ maxAttempts: 1 })
 /** 메일은 잠금화면이나 다른 사람 눈에 띌 수 있다. 상대, 금액, 계좌, 동네, 무슨 일인지는 적지 않는다. */
@@ -19,6 +19,6 @@ export const mailer = {
 }
 /** 저장이 끝난 뒤에만 부른다. 메일이 늦거나 실패해도 원래 일은 성공이다. */
 export const notify = (...ids: (string | undefined)[]) => Promise.all(ids.map((id) => id && quietly('mail', async () => {
-  const u = await get<User>(`USER#${id}`)
+  const u = await findUser(id)
   if (u && !u.banned && u.mail) await mailer.send(u.email)
 })))

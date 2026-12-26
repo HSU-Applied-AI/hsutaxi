@@ -7,7 +7,7 @@ import { bumpCounts } from './settings.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; /** 선배가 안 적었으면 한성대를 다니지 않은 후원자이고, 후배에게 '익명의 선배님'으로 보인다 */ studentNo?: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
-  mail: boolean; banned: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
+  mail: boolean; banned: boolean; banCleaned?: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
   /** 그 길의 택시비를 이미 받았다. 탈퇴했다 다시 와도 이어진다. */
   homeGot?: boolean; comeGot?: boolean
   /** 취소한 요청들. 탈퇴할 때 이름표를 떼려고 적어 둔다. */

@@ -51,7 +51,10 @@ export async function shut(id: string) {
   await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
   const u = await get<User>(userKey(id).pk)
   check(u, 'CHANGED')
+  if (u.banCleaned) return
   await dropOffer(u); await dropAll(u); await evict(u)
+  // 마지막 단계까지 끝난 계정에만 표시한다. 탈퇴 후 새로 생긴 계정에는 쓰지 않는다.
+  await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banCleaned = :y', ConditionExpression: 'banned = :y AND createdAt = :at', ExpressionAttributeValues: { ':y': true, ':at': u.createdAt } } }, 'CHANGED']])
 }
 
 /** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */

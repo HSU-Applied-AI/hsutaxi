@@ -1,5 +1,5 @@
 import { DEMO } from './config'
-import { fit } from './fit'
+import { canvasSizes } from './fit'
 import type { Way } from './way'
 
 export type Role = 'student' | 'alumni'
@@ -63,11 +63,22 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT', path: string
 /** 사진을 JPEG로 다시 그려 크기를 줄이고, 사진 속 위치 정보를 없앤다. */
 export async function toJpeg(file: File): Promise<Blob> {
   const img = await createImageBitmap(file).catch(() => { throw new Error('열 수 없는 사진이에요. 캡처한 사진으로 올려 주세요.') })
-  const k = fit(img.width, img.height), c = document.createElement('canvas')
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
-  const g = c.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height)
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('사진을 불러오지 못했어요'))), 'image/jpeg', 0.85))
+  try {
+    for (const { width, height } of canvasSizes(img.width, img.height)) {
+      const c = document.createElement('canvas')
+      try {
+        c.width = width; c.height = height
+        const g = c.getContext('2d')
+        if (!g) continue
+        g.fillStyle = '#fff'; g.fillRect(0, 0, width, height); g.drawImage(img, 0, 0, width, height)
+        const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85))
+        if (blob?.size && blob.size <= 5 * 1024 * 1024) return blob
+      } catch {
+        // 일부 브라우저는 캔버스 한도를 넘으면 null 대신 예외를 던진다.
+      } finally { c.width = c.height = 0 }
+    }
+    throw new Error('사진을 불러오지 못했어요. 더 작은 사진으로 올려 주세요.')
+  } finally { img.close?.() }
 }
 export async function uploadPhoto(id: string, what: 'photo' | 'attend', photo: Blob) {
   const t = await api<{ url: string; fields: Record<string, string> }>('POST', `/requests/${id}/upload`, { what })
