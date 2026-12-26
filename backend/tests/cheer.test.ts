@@ -29,7 +29,7 @@ test('남의 요청이나 보내기 전에는 못 쓰고, 연락처·주소·긴
   const { id } = await s('POST /api/requests', { way: 'come', place: '창신역', area: '노원구', estimate: 20000, attending: true }); await a(`POST /api/requests/${id}/claim`)
   assert.equal(await a(`POST /api/requests/${id}/cheer`, { cheer: '미리' }), 'CHANGED')
   const url = await toSent(s, a); assert.equal(await b(`${url}/cheer`, { cheer: '남' }), 'NOT_FOUND'); assert.equal(await s(`${url}/cheer`, { cheer: '나' }), 'WRONG_ROLE')
-  for (const cheer of ['010-1234-5678', '０１０ １２３４ ５６７８', 'https://a.b', 'insta @abc', 'open.kakao.com/o/x']) assert.equal(await a(`${url}/cheer`, { cheer }), 'NO_CONTACT', cheer)
+  for (const cheer of ['010-1234-5678', '０１０ １２３４ ５６７８', 'https://a.b', 'insta @abc', 'open.kakao.com/o/x', '010_1234_5678', '010–1234–5678', '010·1234·5678', '010ㅤ1234ㅤ5678']) assert.equal(await a(`${url}/cheer`, { cheer }), 'NO_CONTACT', cheer)
   assert.equal(await a(`${url}/cheer`, { cheer: '가'.repeat(61) }), 'BAD_INPUT'); assert.equal(await a(`${url}/cheer`, { cheer: '2026년 12월 28일, 18학번이 응원해요!' }), null)
 })
 

@@ -5,7 +5,7 @@ import { Fail, check } from './errors.ts'
 import { won, type Body } from './input.ts'
 import { cost, link, load, type Request } from './requests.ts'
 import { bumpCounts, settings } from './settings.ts'
-import { userKey, type User } from './users.ts'
+import { findUser, userKey, type User } from './users.ts'
 
 /** 선배가 미리 올려 둔 도움. 한 선배에 하나. 한 사람에게 max원까지, 앞으로 left명 */
 type Offer = { pk: string; max: number; left: number; createdAt: string }
@@ -56,7 +56,7 @@ export async function cancel(u: User) {
 
 /** 요청 하나와 도움 하나를 잇는다. 남은 사람 수를 줄이는 일까지 한 트랜잭션이라 약속한 사람 수를 넘지 않는다. */
 async function pair(reqId: string, sponsorId: string) {
-  const [s, r, u, o] = await Promise.all([settings(), load(reqId), get<User>(userKey(sponsorId).pk), get<Offer>(key(sponsorId).pk)])
+  const [s, r, u, o] = await Promise.all([settings(), load(reqId), findUser(sponsorId), get<Offer>(key(sponsorId).pk)])
   check(o && u && !u.banned, 'OFFER_GONE'); check(cost(r) <= o.max && !r.avoid?.has(goneId(sponsorId)), 'NO_FIT')
   const same = { ConditionExpression: '#left = :left AND createdAt = :at', ExpressionAttributeNames: { '#left': 'left' } }, was = { ':left': o.left, ':at': o.createdAt }
   const use: Step = o.left > 1

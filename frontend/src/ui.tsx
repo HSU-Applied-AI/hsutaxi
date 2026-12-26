@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { api, clock, type Me, type State } from './api'
 import { PLACES } from './config'
 import { openKakaoT } from './outside'
@@ -89,22 +89,39 @@ export function Loading({ error }: { error?: string }) {
   return error ? <Notice tone="warn">{error}</Notice> : <p className="loading" role="status">불러오는 중…</p>
 }
 
+/** 창이 바뀐 뒤 같은 자리를 연달아 눌러 뒤쪽 단추까지 누르는 경우만 막는다. */
+let tapGuard: AbortController | undefined
+function guardTap(e: MouseEvent) {
+  tapGuard?.abort()
+  const remaining = 350 - (performance.now() - e.timeStamp)
+  if (!e.detail || remaining <= 0) return // 키보드나 오래 걸린 사진 요청
+  const guard = new AbortController()
+  tapGuard = guard
+  setTimeout(() => guard.abort(), remaining)
+  document.addEventListener('click', (other) => {
+    if (other.detail && Math.hypot(other.clientX - e.clientX, other.clientY - e.clientY) <= 16) {
+      other.preventDefault(); other.stopPropagation()
+    }
+  }, { capture: true, once: true, signal: guard.signal })
+}
+
 /** 되돌리기 어려운 일은 한 번 더 묻는다. children이 있으면 그 칸의 값을 넘겨준다. */
 export function AskButton({ label, title, text, yes, kind = 'ghost', disabled, onYes, children }: {
   label: string; title: string; text?: ReactNode; yes: string; kind?: 'main' | 'ghost' | 'quiet' | 'danger'; disabled?: boolean; onYes: (f: Record<string, FormDataEntryValue>) => void; children?: ReactNode
 }) {
   const box = useRef<HTMLDialogElement>(null)
+  const shut = (e: MouseEvent) => { guardTap(e); box.current?.close() }
   return (
     <>
-      <button type="button" className={kind} disabled={disabled} onClick={() => box.current?.showModal()}>{label}</button>
-      <dialog ref={box} aria-label={title} onClick={(e) => { if (e.target === box.current) box.current.close() }}>
+      <button type="button" className={kind} disabled={disabled} onClick={(e) => { guardTap(e); box.current?.showModal() }}>{label}</button>
+      <dialog ref={box} aria-label={title} onCancel={() => tapGuard?.abort()} onClick={(e) => { if (e.target === box.current) shut(e) }}>
         <form onSubmit={onSubmit((f) => { box.current?.close(); onYes(f) })}>
           <h2>{title}</h2>
           {text && <p>{text}</p>}
           {children}
           <div className="row end">
-            <button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button>
-            <button className={kind === 'danger' ? 'danger' : 'main'}>{yes}</button>
+            <button type="button" className="ghost" onClick={shut}>닫기</button>
+            <button onClick={guardTap} className={kind === 'danger' ? 'danger' : 'main'}>{yes}</button>
           </div>
         </form>
       </dialog>
@@ -148,13 +165,27 @@ export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo'
   const { say } = useApp()
   const [url, setUrl] = useState('')
   const box = useRef<HTMLDialogElement>(null)
-  const open = () => api<{ url: string }>('GET', `/requests/${id}/${what}`).then((r) => { setUrl(r.url); box.current?.showModal() }, (e: Error) => say(e.message, true))
+  const [loading, setLoading] = useState(false)
+  const open = async (e: MouseEvent) => {
+    if (loading || box.current?.open) return
+    setLoading(true)
+    try {
+      const r = await api<{ url: string }>('GET', `/requests/${id}/${what}`)
+      if (!box.current || box.current.open) return
+      box.current.showModal()
+      setUrl(r.url)
+      guardTap(e)
+    } catch (err) { say((err as Error).message, true) }
+    finally { setLoading(false) }
+  }
   return (
     <>
-      <button type="button" className="ghost" onClick={open}>{name} 보기</button>
-      <dialog ref={box} aria-label={name} onClose={() => setUrl('')}>
-        {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} /> : <p>시연용이라 사진이 없어요</p>}
-        <div className="row end"><button type="button" className="ghost" onClick={() => box.current?.close()}>닫기</button></div>
+      <button type="button" className="ghost" disabled={loading} onClick={open}>{name} 보기</button>
+      <dialog ref={box} aria-label={name} onCancel={() => tapGuard?.abort()} onClose={() => { if (!box.current?.open) setUrl('') }}>
+        {url ? <img className="photo" src={url} alt={`학생이 올린 ${name}`} onError={() => {
+          tapGuard?.abort(); box.current?.close(); say('사진을 불러오지 못했어요. 다시 눌러 주세요.', true)
+        }} /> : <p>시연용이라 사진이 없어요</p>}
+        <div className="row end"><button type="button" className="ghost" onClick={(e) => { guardTap(e); box.current?.close() }}>닫기</button></div>
       </dialog>
     </>
   )

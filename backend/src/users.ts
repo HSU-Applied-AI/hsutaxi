@@ -7,7 +7,7 @@ import { bumpCounts } from './settings.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; /** 선배가 안 적었으면 한성대를 다니지 않은 후원자이고, 후배에게 '익명의 선배님'으로 보인다 */ studentNo?: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
-  mail: boolean; banned: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
+  mail: boolean; banned: boolean; banCleaned?: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
   /** 그 길의 택시비를 이미 받았다. 탈퇴했다 다시 와도 이어진다. */
   homeGot?: boolean; comeGot?: boolean
   /** 취소한 요청들. 탈퇴할 때 이름표를 떼려고 적어 둔다. */
@@ -21,9 +21,15 @@ export const SLOT = { home: { req: 'homeReq', got: 'homeGot' }, come: { req: 'co
 export const reqIds = (u: User) => WAYS.flatMap((w) => u[SLOT[w].req] ?? [])
 export const userKey = (id: string) => ({ pk: `USER#${id}` })
 
+/** 사람 기록. 보냈다고 하고 탈퇴했다 다시 가입하면 앞 요청의 신고로 막은 표시가 탈퇴 기록에만 남으므로 둘 다 본다. */
+export async function findUser(id: string): Promise<User | undefined> {
+  const [u, gone] = await Promise.all([get<User>(userKey(id).pk), get<Gone>(goneId(id))])
+  return u && gone?.banned ? { ...u, banned: true } : u
+}
+
 export async function needUser(s: Session | null, role?: User['role']): Promise<User> {
   check(s, 'LOGIN_REQUIRED')
-  const u = await get<User>(`USER#${s.id}`)
+  const u = await findUser(s.id)
   check(u, 'PROFILE_REQUIRED'); check(!u.banned, 'BANNED'); check(!role || u.role === role, 'WRONG_ROLE')
   check(role !== 'student' || (s.school && u.school), 'SCHOOL_ACCOUNT_REQUIRED') // 가입 때만이 아니라 쓸 때마다 본다
   return u

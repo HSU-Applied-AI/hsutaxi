@@ -11,7 +11,7 @@ const SHOWN = 20
 /** 비워서 보내면 지운다는 뜻이다. */
 export function cheerText(v: unknown): string | undefined {
   const s = text(v ?? '', 0, CHEER_MAX)
-  check(!/(\d[\s.\-]*){7}|@|:\/\/|www\.|\.(com|net|org|kr|me|gg|io|ly)\b/i.test(s.normalize('NFKC')), 'NO_CONTACT')
+  check(!/(\d[\s._·\p{Pd}\u1160]*){7}|@|:\/\/|www\.|\.(com|net|org|kr|me|gg|io|ly)\b/iu.test(s.normalize('NFKC')), 'NO_CONTACT')
   return s || undefined
 }
 

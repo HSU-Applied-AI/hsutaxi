@@ -56,6 +56,21 @@ export function Admin() {
   )
 }
 
+/** 은행 기록이 아니라 두 사람이 누른 시각이다. */
+function Progress({ p, against }: { p: NonNullable<Report['progress']>; against: Report['against'] }) {
+  return (
+    <>
+      <p>금액 {won(p.amount)}</p>
+      {p.sentAt && <p>선배가 보냈다고 함: {day(p.sentAt)}</p>}
+      {p.missingAt && <p>학생이 안 들어왔다고 함: {day(p.missingAt)}</p>}
+      {p.missingAt && <p>선배가 다시 확인함: {p.resentAt ? day(p.resentAt) : '아직 답 없음'}</p>}
+      {p.switched && <p>{p.status === 'done' ? '선배를 바꾼 뒤 입금을 확인했어요. 두 번 받았을 수 있어요.' : '안 들어왔다고 해서 선배를 바꾼 적이 있어요.'}</p>}
+      {p.switched && against === 'sponsor' && <p>아래 버튼은 학생이 아니라 신고된 선배에게 적용돼요.</p>}
+      <p className="hint">두 사람이 누른 기록이에요. 실제 입금 여부는 알 수 없어요.</p>
+    </>
+  )
+}
+
 function Item({ r }: { r: Report }) {
   const { busy, run } = useRun(), who = AGAINST[r.against]
   const act = (action: 'skip' | 'hide' | 'ban', done: string) => () => void run(() => api('POST', `/admin/reports/${r.id}`, { action }), done)
@@ -64,6 +79,7 @@ function Item({ r }: { r: Report }) {
       <div className="head"><strong>{r.area ?? '지워진 글'}</strong><span className="hint">{day(r.createdAt)}</span></div>
       <p>{r.reason}</p>
       <p className="hint">신고 대상: {who}</p>
+      {r.progress && <Progress p={r.progress} against={r.against} />}
       <div className="row">
         {r.hasPhoto && <PhotoButton id={r.targetId} />}{r.hasAttend && <PhotoButton id={r.targetId} what="attend" />}
         <button className="ghost" disabled={busy} onClick={act('skip', '그대로 뒀어요')}>문제없음</button>

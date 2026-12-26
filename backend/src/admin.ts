@@ -6,7 +6,7 @@ import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
-import { breakable, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
+import { breakable, cost, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
 import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
@@ -28,15 +28,33 @@ export async function report(u: User, b: Body) {
   ])
 }
 
+/** 입금 다툼의 진행 기록. 계좌와 이름은 싣지 않는다. 시각은 이 신고가 가리키는 선배와의 것일 때만 싣는다. 일반 신고로 미입금을 알린 것도 보낸 뒤에 들어왔으면 싣는다. */
+function progress(r: Report & { listAt: string }, t: Request) {
+  const same = r.against === 'sponsor' && !!r.againstId && !!t.sponsorId && !!t.sentAt && goneId(t.sponsorId) === goneId(r.againstId) && r.listAt >= t.sentAt
+  if (!same && !t.missedBefore) return undefined
+  return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
+}
+
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
   const [state, s, reports, cheers] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     const proof = t && 'status' in t && photosVisible(t) ? t : undefined
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
+}
+
+/** 가입해 있는 사람을 막고, 그 사람의 요청·맡은 후배·미리 돕기·합승 방을 정리한다. */
+export async function shut(id: string) {
+  await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
+  const u = await get<User>(userKey(id).pk)
+  check(u, 'CHANGED')
+  if (u.banCleaned) return
+  await dropOffer(u); await dropAll(u); await evict(u)
+  // 마지막 단계까지 끝난 계정에만 표시한다. 탈퇴 후 새로 생긴 계정에는 쓰지 않는다.
+  await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banCleaned = :y', ConditionExpression: 'banned = :y AND createdAt = :at', ExpressionAttributeValues: { ':y': true, ':at': u.createdAt } } }, 'CHANGED']])
 }
 
 /** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
@@ -49,12 +67,7 @@ export async function resolve(id: string, b: Body) {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
     if (!(await get<User>(userKey(who).pk))) await tx([markGone(who, { banned: true })])
-    else {
-      await tx([[{ Update: { TableName, Key: userKey(who), UpdateExpression: 'SET banned = :y', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':y': true } } }, 'CHANGED']])
-      const u = await get<User>(userKey(who).pk)
-      check(u, 'CHANGED')
-      await dropOffer(u); await dropAll(u); await evict(u)
-    }
+    else await shut(who)
   }
   const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
   if (t && 'hostId' in t) await close(t)
