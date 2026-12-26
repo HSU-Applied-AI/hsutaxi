@@ -45,7 +45,7 @@ export const LOG_YEARS = 2
 
 /** 처음 켤 때 한 번 저장되는 값. 뒤에는 운영자 화면에서 바꾼다. */
 export const defaultSettings = {
-  openAt: '2026-12-23T15:00:00.000Z', // 12-24 00:00 KST
+  openAt: '2026-12-27T23:00:00.000Z', // 12-28 08:00 KST
   closeAt: '2026-12-28T21:00:00.000Z', // 12-29 06:00 KST
   proofCloseAt: '2026-12-30T14:59:00.000Z', // 12-30 23:59 KST
   paused: false,

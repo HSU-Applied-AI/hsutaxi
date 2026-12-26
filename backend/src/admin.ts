@@ -36,7 +36,7 @@ function progress(r: Report & { listAt: string }, t: Request) {
 }
 
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
-  const [state, s, reports, cheers] = await Promise.all([publicState(), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
+  const [state, s, reports, cheers] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)

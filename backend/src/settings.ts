@@ -56,15 +56,22 @@ export function bumpCounts(d: { students?: number; alumni?: number; offerMaxSum?
   } }, 'CHANGED']
 }
 
-export async function publicState() {
+export async function publicState(includePreOpen = false) {
   const [s, waiting, offers, cheers] = await Promise.all([settings(), count('OPEN'), count('OFFER'), publicCheers()])
+  const now = new Date().toISOString()
   const { openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum } = s
+  const countOpen = includePreOpen || now >= openAt
   const students = typeof s.students === 'number' && s.students >= 0 ? s.students : undefined
   const alumni = typeof s.alumni === 'number' && s.alumni >= 0 ? s.alumni : undefined
   const members = students !== undefined && alumni !== undefined ? students + alumni : undefined
   const offerMaxSum = typeof s.offerMaxSum === 'number' && s.offerMaxSum >= 0 ? s.offerMaxSum : undefined
   return {
-    now: new Date().toISOString(), openAt, closeAt, proofCloseAt, paused, perPerson, totalCap, linked, done, doneSum, waiting, offers, cheers,
+    now, openAt, closeAt, proofCloseAt, paused, perPerson, totalCap,
+    linked: countOpen ? linked : 0,
+    done: countOpen ? done : 0,
+    doneSum: countOpen ? doneSum : 0,
+    waiting: countOpen ? waiting : 0,
+    offers, cheers,
     ...(members !== undefined ? { members } : {}),
     ...(students !== undefined ? { students } : {}),
     ...(alumni !== undefined ? { alumni } : {}),

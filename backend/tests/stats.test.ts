@@ -66,3 +66,32 @@ test('가입·탈퇴·미리 돕기 저장/덮어쓰기/매칭/취소 시 원자
   assert.equal(s.alumni, 1)
   assert.equal(s.offerMaxSum, 30000)
 })
+
+test('오픈 시각 전에는 요청·연결을 막고, 공개 집계는 0으로 숨기되 운영 화면과 오픈 후에는 실제 값을 보여 준다', async () => {
+  await resetTable(); await op('PUT /api/admin/settings', window)
+  const stu1 = await joinAs('stu1', 'student', true)
+  const stu2 = await joinAs('stu2', 'student', true)
+  const alu1 = await joinAs('alu1', 'alumni', true)
+  const req1 = await stu1('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 18000, attending: true })
+  const req2 = await stu2('POST /api/requests', { way: 'come', place: '창신역', area: '성북구', estimate: 12000, attending: true })
+  await alu1(`POST /api/requests/${req1.id}/claim`)
+
+  const future = new Date(Date.now() + 2 * 3600e3).toISOString()
+  const closeAt = new Date(Date.now() + 10 * 3600e3).toISOString()
+  const proofCloseAt = new Date(Date.now() + 40 * 3600e3).toISOString()
+  await op('PUT /api/admin/settings', { openAt: future, closeAt, proofCloseAt })
+
+  assert.equal(await stu1('POST /api/requests', { way: 'come', place: '창신역', area: '노원구', estimate: 15000, attending: true }), 'NOT_YET')
+  assert.equal(await alu1(`POST /api/requests/${req2.id}/claim`), 'NOT_YET')
+
+  const pub = await as(null)('GET /api/state')
+  assert.deepEqual([pub.waiting, pub.linked, pub.done, pub.doneSum], [0, 0, 0, 0])
+  assert.equal(pub.members, 3)
+
+  const adm = await op('GET /api/admin')
+  assert.deepEqual([adm.waiting, adm.linked, adm.done, adm.doneSum], [1, 1, 0, 0])
+
+  await op('PUT /api/admin/settings', { openAt: new Date(Date.now() - 60e3).toISOString(), closeAt, proofCloseAt })
+  const opened = await as(null)('GET /api/state')
+  assert.deepEqual([opened.waiting, opened.linked, opened.done, opened.doneSum], [1, 1, 0, 0])
+})

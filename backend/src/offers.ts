@@ -69,7 +69,7 @@ async function each<T>(rows: T[], one: (row: T) => Promise<void>, stop: string[]
   for (const row of rows) {
     try { await settle(() => one(row)); if (once) return } catch (e) {
       if (!(e instanceof Fail)) throw e
-      if (['PAUSED', 'CLOSED', 'TOTAL_FULL', ...stop].includes(e.code)) return
+      if (['PAUSED', 'NOT_YET', 'CLOSED', 'TOTAL_FULL', ...stop].includes(e.code)) return
     }
   }
 }
