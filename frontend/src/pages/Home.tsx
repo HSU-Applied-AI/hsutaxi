@@ -101,7 +101,10 @@ export function Home() {
           <li>투표 내용, 비밀번호, 인증번호를 물으면 신고해 주세요</li>
         </ul>
       </section>
-      <ul className="rows"><li><a href="#/faq"><span><strong>자주 묻는 질문</strong></span></a></li></ul>
+      <ul className="rows">
+        <li><a href="#/faq"><span><strong>자주 묻는 질문</strong></span></a></li>
+        <li><a href="#/inquiries"><span><strong>문의 게시판</strong><small>공개·비밀글로 궁금한 점을 남겨 주세요</small></span></a></li>
+      </ul>
       <InstagramRow />
       <p className="hint fine">학교나 총학생회가 운영하지 않아요. {NAME}는 돈을 받거나 맡지 않아요.</p>
     </>

@@ -10,7 +10,7 @@ export function Faq() {
       ['누가 운영하나요?', `학교나 총학생회가 아니라 개인이 운영해요. ${NAME}는 돈을 받거나 맡지 않아요.`],
       ['안건에 찬성하거나 반대해야 하나요?', '아니요. 찬반이나 투표 여부와 상관없어요. 투표 내용을 묻거나 조건으로 걸면 신고해 주세요.'],
       ['로그인이 안 돼요', `재학생은 @${SCHOOL_DOMAIN} 구글 계정을, 선배는 아무 구글 계정이나 쓰면 돼요. 카카오톡이나 인스타그램에서 열었다면 사파리나 크롬으로 다시 열어 주세요.`],
-      ['문의나 오류 제보는 어디로 하나요?', <>이어부기 공식 <InstagramLink label={`인스타그램(${INSTAGRAM.handle})`} />으로 편하게 DM 보내 주세요.</>],
+      ['문의나 오류 제보는 어디로 하나요?', <>이어부기 <a className="insta-inline" href="#/inquiries">문의 게시판</a>에 공개·비밀글로 남기거나 공식 <InstagramLink label={`인스타그램(${INSTAGRAM.handle})`} />으로 편하게 DM 보내 주세요.</>],
     ]],
     ['재학생', [
       ['얼마까지 받을 수 있나요?', `오는 길과 가는 길 한 번씩, 각각 ${won(s.perPerson)}까지예요. 요금이 더 적으면 낸 만큼만 받아요.`],
@@ -45,6 +45,7 @@ export function Faq() {
       {groups.map(([name, items]) => (
         <section key={name}><h2>{name}</h2><div className="rows faq">{items.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
       ))}
+      <ul className="rows"><li><a href="#/inquiries"><span><strong>문의 게시판</strong><small>공개·비밀글로 질문을 남기고 답변을 받아 보세요</small></span></a></li></ul>
       <InstagramRow title="찾는 답이 없나요?" text="궁금한 점이나 오류·신고는 인스타그램 DM으로 보내 주세요" />
     </>
   )

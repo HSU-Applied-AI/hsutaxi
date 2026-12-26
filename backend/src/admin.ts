@@ -1,5 +1,6 @@
 import { goneId } from './auth.ts'
 import { adminCheers } from './cheers.ts'
+import { waitingCount as waitingInquiries } from './inquiries.ts'
 import { TableName, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
@@ -36,14 +37,14 @@ function progress(r: Report & { listAt: string }, t: Request) {
 }
 
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
-  const [state, s, reports, cheers] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers()])
+  const [state, s, reports, cheers, inquiriesWaiting] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers(), waitingInquiries()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     const proof = t && 'status' in t && photosVisible(t) ? t : undefined
     return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
-  return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers }
+  return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting }
 }
 
 /** 가입해 있는 사람을 막고, 그 사람의 요청·맡은 후배·미리 돕기·합승 방을 정리한다. */

@@ -13,7 +13,7 @@ export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac
 export const isIosChrome = () => isIos() && /CriOS\//i.test(navigator.userAgent)
 
 /** 로그인 뒤 안전하게 돌아갈 수 있는 내부 화면 목록. 외부 주소·허용되지 않은 경로는 차단한다. */
-export const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts', '/me'] as const
+export const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts', '/me', '/inquiries'] as const
 const RETURN_KEY = 'motsun.login.returnTo'
 
 export function safeReturnHash(raw?: string | null): string {

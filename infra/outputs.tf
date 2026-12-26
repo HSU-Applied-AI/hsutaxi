@@ -38,6 +38,12 @@ output "api_function_name" {
   value       = aws_lambda_function.api.function_name
 }
 
+output "admin_api_token" {
+  description = "문의 REST API 전용 운영자 Bearer 토큰(/api/admin/inquiries* 전용)"
+  value       = random_password.admin_api_token.result
+  sensitive   = true
+}
+
 output "purge_function_name" {
   description = "EventBridge 개인정보 정리 Lambda 함수 이름"
   value       = var.enable_purge_cron ? aws_lambda_function.purge[0].function_name : ""

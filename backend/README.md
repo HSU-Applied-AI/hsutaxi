@@ -58,6 +58,17 @@ npm run dev    # http://127.0.0.1:8787, 켤 때마다 가상 데이터로 새로
 - 로그인, 신고 목록 보기, 영수증과 참석 사진 보기, 설정 변경, 신고 처리를 `LOG#`로 남깁니다(`src/audit.ts`). 기록하지 못하면 그 일도 하지 않습니다. 처리를 시도한 기록이라 실패한 것도 남습니다.
 - 기록은 AWS 콘솔에서 `list` 색인의 `listKey = LOG`로 찾습니다. 정보 주인은 되돌릴 수 없는 값으로만 남습니다.
 
+## 문의 게시판 REST API
+
+에이전트·자동화 도구가 운영자 토큰(`ADMIN_API_TOKEN`, Terraform `random_password` 생성·Lambda 주입)으로 문의만 관리할 수 있습니다. 다른 운영자 경로(`/api/admin`, 설정, 신고, 사진)나 사용자 경로에는 사용할 수 없습니다.
+
+- `GET /api/admin/inquiries` (`?status=waiting|answered|all`): 목록·대기 건수 조회 (비밀글 원문 포함, `authorId`·이름·이메일 미포함)
+- `GET /api/admin/inquiries/:id`: 단건 조회
+- `POST /api/admin/inquiries/:id` 또는 `PUT /api/admin/inquiries/:id`: 답변 저장/수정 (`{ "answer": "..." }`, 빈 문자열이면 답변 삭제)
+- `DELETE /api/admin/inquiries/:id`: 문의 삭제 (본문·`Content-Type` 불필요)
+- 인증 헤더: `Authorization: Bearer <ADMIN_API_TOKEN>` (토큰이 32자 이상일 때만 활성, 실패 시 `404`)
+- 감사 로그: 모든 조회·답변·삭제가 `LOG#`에 `who = "api-token"`, `what = "inquiry"`로 기록됩니다(목록 조회는 시간당 1회 중복 억제).
+
 ## 막힌 요청 찾기
 
 가입이나 요청이 안 된다는 말이 오면 CloudWatch의 API 로그에서 `code`를 찾습니다. 4xx는 `{ route, status, code }`만 남고 누구인지, 무엇을 적었는지는 남지 않습니다. 로그인 전 401은 남기지 않습니다. 로그는 14일 보관합니다.

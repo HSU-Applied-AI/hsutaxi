@@ -34,7 +34,11 @@ export type Ride = { id: string; way: Way; area: string; meet: string; departAt:
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host'
   /** 입금 다툼이 있던 요청만. switched: 안 들어왔다고 해서 선배를 바꾼 적이 있다 */
   progress?: { amount: number; status: Req['status']; switched: boolean; sentAt?: string; missingAt?: string; resentAt?: string } }
-export type Admin = Omit<State, 'cheers'> & { used: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[] }
+export type Inquiry = {
+  id: string; secret: boolean; title: string; body?: string; authorLabel: string; createdAt: string
+  answered: boolean; answer?: string; answeredAt?: string; mine: boolean; canDelete: boolean
+}
+export type Admin = Omit<State, 'cheers'> & { used: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[]; inquiriesWaiting?: number }
 
 const MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입해 주세요', BANNED: '이용이 제한된 계정이에요. 운영자에게 문의해 주세요.',
@@ -44,7 +48,7 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_QUITS: '영수증을 본 뒤 연결을 여러 번 끊어서 더 맡을 수 없어요. 운영자에게 문의해 주세요.',
   TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: '송금 전인 후배는 3명까지 맡을 수 있어요', CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',
   NO_PHOTO: '사진을 올리지 못했어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요', CONSENT_REQUIRED: '필수 동의를 확인해 주세요', PAUSED: '서비스를 잠시 멈췄어요', NOT_YET: '아직 열리지 않았어요', CLOSED: '마감됐어요',
-  RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
+  RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고나 문의를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
   NOT_FOUND: '찾을 수 없어요', BUSY: '이용자가 많아요. 잠시 뒤 다시 해 주세요.', NETWORK: '인터넷 연결을 확인해 주세요',
 }
 export class ApiError extends Error {
@@ -52,9 +56,9 @@ export class ApiError extends Error {
   constructor(code: string) { super(MESSAGES[code] ?? '문제가 생겼어요. 잠시 뒤 다시 해 주세요.'); this.code = code }
 }
 
-export async function api<T = void>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (DEMO) return (await import('./demo')).demoApi(method, path, body) as Promise<T>
-  const r = await fetch('/api' + path, method === 'GET' ? undefined : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
+  const r = await fetch('/api' + path, method === 'GET' || method === 'DELETE' ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
   const out = await r.json().catch(() => ({ error: 'SERVER' }))
   if (!r.ok) throw new ApiError(out?.error ?? 'SERVER')
   return out

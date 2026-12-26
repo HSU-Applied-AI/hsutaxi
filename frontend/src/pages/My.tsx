@@ -20,6 +20,7 @@ export function My() {
         {p && <li><span>계정</span><span className="value">{me!.email}</span></li>}
         {p && <li><a href="#/alerts">알림</a></li>}
         <li><a href="#/faq">자주 묻는 질문</a></li>
+        <li><a href="#/inquiries">문의 게시판</a></li>
         <li><a href="#/terms">이용약관</a></li>
         <li><a href="#/privacy">개인정보처리방침</a></li>
       </ul>

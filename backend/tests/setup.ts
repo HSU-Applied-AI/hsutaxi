@@ -3,6 +3,7 @@ process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret'
 process.env.PAY_ENC_KEY = 'test-pay-key-test-pay-key-test-pay-key'
 process.env.GOOGLE_CLIENT_ID = 'test-client'
 process.env.ADMIN_EMAILS = 'op@example.com'
+process.env.ADMIN_API_TOKEN = 'test-admin-token-0123456789abcdef'
 process.env.TABLE_NAME = `t${process.pid}`
 const { SAMPLE } = await import('../dev/photo.ts')
 const { respond, cookie } = await import('../src/handler.ts')
@@ -10,6 +11,7 @@ const { issue } = await import('../src/auth.ts')
 const { db, TableName } = await import('../src/db.ts')
 const { UpdateCommand } = await import('@aws-sdk/lib-dynamodb')
 export const { resetTable } = await import('../dev/table.ts') // 위 환경변수를 정한 뒤에 불러야 한다
+export const ADMIN_TOKEN = process.env.ADMIN_API_TOKEN
 
 export const photos = new Map<string, Buffer>()
 const storage = { ticket: async (k: string) => { photos.set(k, SAMPLE); return { url: 'u', fields: {} } }, read: async (k: string) => photos.get(k) ?? null, write: async (k: string, b: Buffer) => photos.set(k, b), view: async (k: string) => `signed:${k}`, remove: async (k: string) => photos.delete(k) }

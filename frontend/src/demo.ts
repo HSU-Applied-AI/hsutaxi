@@ -1,6 +1,6 @@
 /** 시연 모드: 서버 없이 화면을 눌러 볼 수 있게 가상 인물과 데이터로 답한다. 새로고침하면 처음으로 돌아간다. */
 import { PLACES } from './config'
-import { ApiError, type Me, type Report, type Ride, type Req, type Role, type State } from './api'
+import { ApiError, type Inquiry, type Me, type Report, type Ride, type Req, type Role, type State } from './api'
 
 type Row = Req & { student: string; sponsor?: string }
 type Room = Omit<Ride, 'people' | 'host' | 'joined'> & { hostId: string; members: string[] }
@@ -29,6 +29,17 @@ let rooms: Room[] = [
   { id: uid(), hostId: 'g', way: 'come', area: '노원·도봉 방면', meet: '노원역 3번 출구', departAt: at(1), who: 'any', chat, fare: 23000, members: ['g', 'h'] },
 ]
 let reports: Report[] = [{ id: uid(), target: 'request', targetId: rows[3]!.id, reason: '같은 사람이 다른 이름으로 또 올린 것 같아요.', createdAt: at(-0.5), area: '은평구 불광동', hasPhoto: false, against: 'student' }]
+type DemoInq = Omit<Inquiry, 'mine' | 'canDelete'> & { authorId: string; authorRole: Role; body: string }
+let inquiries: DemoInq[] = [
+  { id: uid(), authorId: 'other', authorRole: 'student', secret: false, title: '영수증은 언제까지 올려야 하나요?', body: '총회 끝나고 바로 못 올리면 어떻게 되나요?', authorLabel: '재학생', createdAt: at(-1.8), answered: true, answer: '영수증 마감 시각(12월 30일 23:59) 전까지 올리시면 돼요.', answeredAt: at(-1.4) },
+  { id: uid(), authorId: 'alumni', authorRole: 'alumni', secret: true, title: '송금 표시 관련 비밀 문의', body: '예시 비밀글 내용이에요.', authorLabel: '18학번 선배', createdAt: at(-0.7), answered: false },
+]
+const viewInq = (x: DemoInq): Inquiry => {
+  const mine = x.authorId === who, admin = who === 'admin', visible = !x.secret || mine || admin
+  return visible
+    ? { id: x.id, secret: x.secret, title: x.title, body: x.body, authorLabel: x.authorLabel, createdAt: x.createdAt, answered: x.answered, answer: x.answer, answeredAt: x.answeredAt, mine, canDelete: mine || admin }
+    : { id: x.id, secret: true, title: '비밀글이에요', authorLabel: x.authorLabel, createdAt: x.createdAt, answered: x.answered, mine: false, canDelete: false }
+}
 
 export const persona = () => who
 export const become = (p: Persona) => { who = p }
@@ -108,9 +119,25 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
     case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, against: b.target === 'ride' ? 'host' : who === 'student' ? 'sponsor' : 'student' }); return null
-    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports], cheers: cheers() }
+    case 'GET /inquiries': return inquiries.map(viewInq)
+    case 'POST /inquiries': {
+      need(people[who], 'PROFILE_REQUIRED')
+      const p = people[who]!, made = uid()
+      inquiries.unshift({ id: made, authorId: who, authorRole: p.role, secret: !!b.secret, title: String(b.title ?? '').trim(), body: String(b.body ?? '').trim(), authorLabel: p.role === 'student' ? '재학생' : p.year ? `${p.year}학번 선배` : '익명의 선배님', createdAt: at(0), answered: false })
+      return { id: made }
+    }
+    case 'POST /inquiries/:id/delete': inquiries = inquiries.filter((x) => x.id !== id || (x.authorId !== who && who !== 'admin')); return null
+    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports], cheers: cheers(), inquiriesWaiting: inquiries.filter((x) => !x.answered).length }
+    case 'GET /admin/inquiries': return { inquiries: inquiries.map(({ authorId: _a, ...x }) => x), waiting: inquiries.filter((x) => !x.answered).length, total: inquiries.length }
     case 'PUT /admin/:id': Object.assign(settings, b); return null
+    case 'DELETE /admin/:id/' + act: if (id === 'inquiries') { inquiries = inquiries.filter((x) => x.id !== act); return null } break
     case 'POST /admin/:id/' + act: {
+      if (id === 'inquiries') {
+        const x = inquiries.find((y) => y.id === act); need(x, 'NOT_FOUND')
+        const ans = String(b.answer ?? '').trim()
+        Object.assign(x, ans ? { answered: true, answer: ans, answeredAt: at(0) } : { answered: false, answer: undefined, answeredAt: undefined })
+        return ans ? { answered: true, answeredAt: x.answeredAt } : { answered: false }
+      }
       if (id === 'cheers') { const x = rows.find((y) => y.id === act); if (x) Object.assign(x, { cheer: undefined, cheerOff: true }); return null }
       const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
   }

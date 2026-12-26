@@ -9,6 +9,12 @@ resource "random_password" "pay_enc" {
   special = false
 }
 
+# 문의 REST API 전용 운영자 토큰(에이전트·자동화용). /api/admin/inquiries* 경로만 허용한다.
+resource "random_password" "admin_api_token" {
+  length  = 48
+  special = false
+}
+
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -84,6 +90,7 @@ resource "aws_lambda_function" "api" {
       RECEIPT_BUCKET   = aws_s3_bucket.receipts.id
       GOOGLE_CLIENT_ID = var.google_client_id
       ADMIN_EMAILS     = join(",", var.admin_emails)
+      ADMIN_API_TOKEN  = random_password.admin_api_token.result
       SESSION_SECRET   = random_password.session.result
       PAY_ENC_KEY      = random_password.pay_enc.result
       MAIL_FROM        = var.mail_from

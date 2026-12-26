@@ -25,6 +25,11 @@ export function Admin() {
       </dl>
 
       <section>
+        <h2>문의 게시판 <span className="count">대기 {d.inquiriesWaiting ?? 0}건</span></h2>
+        <ul className="rows"><li><a href="#/inquiries"><span><strong>문의 확인·답변하기</strong><small>{d.inquiriesWaiting ? `답변을 기다리는 문의가 ${d.inquiriesWaiting}건 있어요` : '새 문의가 올라오면 여기에 표시돼요'}</small></span></a></li></ul>
+      </section>
+
+      <section>
         <h2>신고 <span className="count">{d.reports.length}건</span></h2>
         {d.reports.length === 0 ? <Empty title="처리할 신고가 없어요" /> : <ul className="cards">{d.reports.map((r) => <Item key={r.id} r={r} />)}</ul>}
       </section>

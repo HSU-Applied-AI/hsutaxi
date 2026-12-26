@@ -10,6 +10,7 @@ import { Alerts } from './pages/Alerts'
 import { Alumni } from './pages/Alumni'
 import { Faq } from './pages/Faq'
 import { Home } from './pages/Home'
+import { Inquiries } from './pages/Inquiries'
 import { Join, Login } from './pages/Join'
 import { Privacy, Terms } from './pages/Legal'
 import { My } from './pages/My'
@@ -109,6 +110,7 @@ function Page({ at }: { at: string }) {
     case '/me': return <My />
     case '/alerts': return <Gate><Alerts /></Gate>
     case '/faq': return <Faq />
+    case '/inquiries': return <Inquiries />
     case '/admin': return me?.admin ? <Admin /> : <Empty title="없는 화면이에요"><a href="#/">홈으로</a></Empty>
     case '/terms': return <Terms />
     case '/privacy': return <Privacy />
