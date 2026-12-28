@@ -54,12 +54,11 @@ function WayTile({ way, r, blue, onPick }: { way: Way; r?: Req; blue?: boolean; 
 function Ask({ way }: { way: Way }) {
   const { state: s } = useApp(), { busy, run } = useRun()
   const { data: rides, error } = useGet<Ride[]>('/rides'), ride = rides?.find((x) => x.joined && x.way === way), part = ride?.fare && Math.min(share(ride.fare, ride.people), s.perPerson)
-  const [fill, setFill] = useState(0), [alone, setAlone] = useState(false), w = WAY[way]
+  const [fill, setFill] = useState(0), [asking, setAsking] = useState(way !== 'home'), w = WAY[way]
   // 집에 갈 때는 같이 타기부터 권한다. 이미 방에 있거나 방 목록을 못 읽으면 바로 요청 칸을 보여 준다.
-  if (way === 'home' && !alone && !error) {
-    if (!rides) return <Loading />
-    if (!rides.some((x) => x.joined)) return <Together rooms={rides.filter((x) => x.way === 'home' && x.departAt > s.now && x.people < 4)} onAlone={() => { setAlone(true); scrollTo(0, 0) }} />
-  }
+  // 한 번 연 요청 칸은 닫지 않는다. 적는 사이 방이 닫히거나 목록이 다시 읽혀도 적던 것이 지워지면 안 된다.
+  if (!asking && (error || rides?.some((x) => x.joined))) setAsking(true)
+  if (!asking) return rides ? <Together rooms={rides.filter((x) => x.way === 'home' && x.departAt > s.now && x.people < 4)} onAlone={() => { setAsking(true); scrollTo(0, 0) }} /> : <Loading />
   const place = <Field label={w.place} hint={`다른 곳에서 ${w.did} 택시는 안 돼요`}><PlaceSelect /></Field>
   const area = <Field label={w.area} hint="선배에게 보여요. 동까지만 적어 주세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
   return (
