@@ -4,6 +4,7 @@ import { BANKS } from '../config'
 import { sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
+import { RideTile } from './Rides'
 import { AskButton, Empty, Field, Icon, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
@@ -85,6 +86,8 @@ function Mine({ r }: { r: Req }) {
           <li className="car" style={{ left: `${10 + now * 20}%` }} aria-hidden="true"><svg viewBox="-4 -12 178 98"><g transform="translate(170) scale(-1 1)"><Taxi mirrored /></g></svg></li>
         </ol>
       </section>
+
+      {!come && !r.hasPhoto && (r.status === 'open' || r.status === 'claimed') && <RideTile />}
 
       {r.status === 'open' && (
         <section className="card center">

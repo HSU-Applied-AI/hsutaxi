@@ -97,7 +97,7 @@ export function MoneyInput({ name, value, max }: { name: string; value?: number;
 }
 
 /** 한성대 근처에서만 고른다. */
-export const PlaceSelect = () => <select name="place" required defaultValue=""><option value="" disabled>선택</option>{PLACES.map((s) => <option key={s}>{s}</option>)}</select>
+export const PlaceSelect = ({ value = '' }: { value?: string }) => <select name="place" required defaultValue={value}><option value="" disabled>선택</option>{PLACES.map((s) => <option key={s}>{s}</option>)}</select>
 /** 오는 길과 가는 길을 바꾼다. */
 export const WaySwitch = ({ way, onPick }: { way: Way; onPick: (w: Way) => void }) => <Seg label="어느 길인가요?" value={way} items={{ come: WAY.come.name, home: WAY.home.name }} onPick={onPick} />
 /** 둘 중 하나를 고르는 단추 */

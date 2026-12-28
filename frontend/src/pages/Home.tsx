@@ -4,6 +4,7 @@ import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
 import { sponsorName, todo } from '../notices'
 import { Icon, InstagramRow, useApp } from '../ui'
+import { RideTile } from './Rides'
 
 function Num({ value, unit = '명' }: { value?: number; unit?: string }) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return <span className="unavail">조회 불가</span>
@@ -35,6 +36,7 @@ export function Home() {
       <div className={`tiles ${role ? 'one' : ''}`}>
         {role !== 'alumni' && <a className="tile blue" href="#/request"><Icon name="car" /><strong>{role ? '내 요청' : '택시비 요청'}</strong><span>편도 최대 {won(s.perPerson)}</span></a>}
         {role !== 'student' && <a className="tile" href="#/help"><Icon name="heart" /><strong>후배 돕기</strong><span>원할 때만</span></a>}
+        {role !== 'alumni' && <RideTile />}
       </div>
 
       <section className="card now" aria-label="지금 상황">
@@ -79,12 +81,6 @@ export function Home() {
       </section>
 
       {!!s.cheers?.length && <Cheers all={s.cheers} />}
-
-      {role !== 'alumni' && (
-        <ul className="rows">
-          <li><a href="#/rides"><Icon name="people" /><span><strong>같이 타기</strong><small>같은 방향끼리 최대 4명</small></span></a></li>
-        </ul>
-      )}
 
       {!role && (
         <section>

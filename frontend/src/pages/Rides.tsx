@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, clock, day, share, won, type Ride } from '../api'
-import { AskButton, Empty, Field, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
 import { WAY, type Way } from '../way'
 
 const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
@@ -10,11 +10,26 @@ const nextTime = (hm: string, now: string) => {
   return today > now ? today : new Date(Date.parse(today) + 86400e3).toISOString()
 }
 
+/** 첫 화면과 집에 가는 요청 화면에서 같이 타기로 보내는 큰 단추. 방을 만들 수 있는 동안만 보인다. */
+export function RideTile() {
+  const { me, state: s } = useApp()
+  if (s.paused || s.now < s.openAt || s.now > s.closeAt) return null
+  return <a className="tile wide" href="#/rides"><Icon name="people" /><strong>집에 갈 때 같이 타기</strong><span>같은 방향끼리 최대 4명 · 택시비를 나눠 내요</span>{me?.profile?.role === 'student' && <RideNow />}</a>
+}
+/** 지금 들어갈 수 있는 방. 목록은 재학생만 볼 수 있어서 따로 뗐다. 방이 없으면 아무것도 안 보인다. */
+function RideNow() {
+  const { state: s } = useApp(), all = useGet<Ride[]>('/rides').data?.filter((r) => r.way === 'home' && r.departAt > s.now)
+  const n = all?.filter((r) => r.people < 4).length
+  if (all?.some((r) => r.joined)) return <span className="tag">참여 중인 방이 있어요</span>
+  return n ? <span className="tag">지금 들어갈 수 있는 방 {n}개</span> : null
+}
+
 export function Rides() {
-  const { state: s } = useApp(), { data, error } = useGet<Ride[]>('/rides'), { busy, run } = useRun()
+  const { me, state: s } = useApp(), { data, error } = useGet<Ride[]>('/rides'), { busy, run } = useRun()
   const [making, setMaking] = useState(false), [q, setQ] = useState(''), [picked, setPicked] = useState<Way>(), [time, setTime] = useState('')
   const open = !s.paused && s.now >= s.openAt && s.now <= s.closeAt, mine = data?.find((r) => r.joined), way = picked ?? mine?.way ?? 'home', come = way === 'come', here = data?.filter((r) => r.joined || r.way === way)
   const words = q.trim().split(/\s+/), shown = here?.filter((r) => r.joined || words.every((w) => `${r.area} ${r.meet}`.includes(w)))
+  const asked = me?.requests.find((r) => r.way === way) // 이미 요청한 길이면 적은 동네와 타는 곳을 미리 채운다
   return (
     <>
       <h1>같이 타기</h1>
@@ -25,9 +40,9 @@ export function Rides() {
       {making && !mine && (
         <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { way, area: f.area, meet: come ? f.meet : `${f.place} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim(), fare: digits(f.fare) }), '방을 만들었어요').then((ok) => { if (ok) setMaking(false) }))}>
           <h2>방 만들기</h2>
-          <Field label={come ? '출발 방향' : '가는 방향'}><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
+          <Field label={come ? '출발 방향' : '가는 방향'} hint="다른 학생에게 보여요. 동까지만 적어 주세요."><input key={way} name="area" defaultValue={asked?.area} required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
           {come ? <Field label="만날 곳" hint="집 주소는 적지 마세요"><input name="meet" required minLength={2} maxLength={30} placeholder="예: 노원역 3번 출구" autoComplete="off" /></Field>
-            : <Field label="만날 곳"><PlaceSelect /></Field>}
+            : <Field label="만날 곳"><PlaceSelect value={asked?.place} /></Field>}
           <div className={come ? undefined : 'pair'}>
             {!come && <Field label="자세한 위치"><input name="spot" maxLength={14} placeholder="예: 2번 출구" autoComplete="off" /></Field>}
             <Field label="출발 시각" hint={time ? `예정: ${day(nextTime(time, s.now))}` : '지난 시각은 다음 날로 잡혀요'}><input name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} /></Field>
@@ -39,7 +54,7 @@ export function Rides() {
         </form>
       )}
       {here && here.length > 1 && !making && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="동네 검색" aria-label="동네 검색" enterKeyHint="search" />}
-      {!here || !shown ? <Loading error={error} /> : here.length === 0 ? <Empty title="아직 방이 없어요" /> : shown.length === 0 ? <Empty title="검색 결과가 없어요" /> : (
+      {!here || !shown ? <Loading error={error} /> : here.length === 0 ? <Empty title="아직 방이 없어요">{open && !mine && '첫 방을 만들면 같은 방향 학생이 들어올 수 있어요'}</Empty> : shown.length === 0 ? <Empty title="검색 결과가 없어요" /> : (
         <ul className="cards">{[...shown].sort((a, b) => Number(b.joined) - Number(a.joined)).map((r) => {
           const left = r.departAt <= s.now
           return (
