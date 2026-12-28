@@ -3,9 +3,9 @@ import { config } from './config.ts'
 import { TableName, type Step } from './db.ts'
 
 export type Against = 'student' | 'sponsor' | 'host' | 'guest'
-export type Report = { pk: string; id: string; target: 'request' | 'ride'; targetId: string; /** 두 식별값은 처리가 끝나면 지운다 */ reporterId?: string; againstId?: string; against: Against; reason: string; createdAt: string; resolvedAs?: string }
+export type Report = { pk: string; id: string; target: 'request' | 'ride'; targetId: string; /** 두 식별값은 처리가 끝나면 지운다 */ reporterId?: string; againstId?: string; against: Against; reason: string; createdAt: string; resolvedAs?: string; reply?: string; repliedAt?: string }
 
-export function writeReport(r: Pick<Report, 'target' | 'targetId' | 'against' | 'reason'> & { againstId: string }, id: string = randomUUID()): Step {
+export function writeReport(r: Pick<Report, 'target' | 'targetId' | 'against' | 'reason'> & { againstId: string; reporterId?: string }, id: string = randomUUID()): Step {
   const createdAt = new Date().toISOString()
   return [{ Put: { TableName, Item: { ...r, pk: `REPORT#${id}`, id, createdAt, listKey: 'REPORT', listAt: createdAt, ttl: config.purgeAt } } }, 'CHANGED']
 }

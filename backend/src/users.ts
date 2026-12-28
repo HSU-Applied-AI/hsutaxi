@@ -8,12 +8,12 @@ import { bumpCounts } from './settings.ts'
 
 export type User = {
   id: string; role: 'student' | 'alumni'; name: string; /** 선배가 안 적었으면 한성대를 다니지 않은 후원자이고, 후배에게 '익명의 선배님'으로 보인다 */ studentNo?: string; dept?: string; email: string; school: boolean; univ?: string; consent: string; agreed: string[]; consentAt: string
-  mail: boolean; banned: boolean; banCleaned?: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
+  mail: boolean; away?: boolean; banned: boolean; banCleaned?: boolean; createdAt: string; homeReq?: string; comeReq?: string; rideId?: string; /** 마지막으로 미리 돕기를 올린 시각과 내용 */ offeredAt?: string; offerTag?: string
   /** 그 길의 택시비를 이미 받았다. 탈퇴했다 다시 와도 이어진다. */
   homeGot?: boolean; comeGot?: boolean
   /** 취소한 요청들. 탈퇴할 때 이름표를 떼려고 적어 둔다. */
   past?: Set<string>
-  claims?: Set<string>; /** 영수증을 본 뒤 보내지 않고 끊은 횟수 */ quits?: number; unsent: number; reports: number
+  claims?: Set<string>; /** 영수증을 본 뒤 보내지 않고 끊은 횟수 */ quits?: number; unsent: number; reports: number; reportIds?: Set<string>
   /** 문의게시판 작성 건수와 번호 목록. 탈퇴 시 비밀글 삭제·공개글 익명화에 쓴다. */
   inquiries?: number; inquiryIds?: Set<string>
 }
@@ -86,4 +86,10 @@ export async function join(s: Session | null, b: Body) {
 export async function setMail(u: User, b: Body) {
   check(typeof b.mail === 'boolean', 'BAD_INPUT')
   await tx([[{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET mail = :m', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':m': b.mail } } }, 'PROFILE_REQUIRED']])
+}
+
+/** 선배 활동 상태(자러 감 / 깨어 있음)를 바꾼다. */
+export async function setAway(u: User, b: Body) {
+  check(typeof b.away === 'boolean', 'BAD_INPUT')
+  await tx([[{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'SET away = :a', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':a': b.away } } }, 'PROFILE_REQUIRED']])
 }

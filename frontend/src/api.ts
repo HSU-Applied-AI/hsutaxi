@@ -19,7 +19,7 @@ export type State = {
 export type Cheer = { text: string; /** 학번. 없으면 ‘익명의 선배님’ */ year?: string }
 export type Kind = 'app' | 'other'
 export type Req = {
-  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; hasPhoto: boolean; thanks?: string
+  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; sponsorAway?: boolean; hasPhoto: boolean; thanks?: string
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 이체 내역 */
   kind?: Kind; hasAttend?: boolean
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; autoDone?: boolean; canRematch: boolean; bank?: string; account?: string; holder?: string
@@ -30,7 +30,13 @@ export type Req = {
   /** 내가 선배로서 남긴 한마디, 운영자가 내렸는지 */
   cheer?: string; cheerOff?: boolean
 }
-export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
+export type Me = {
+  email: string; school: boolean; admin: boolean
+  profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean; away?: boolean } | null
+  requests: Req[]; offer?: { max: number; left: number } | null
+  answeredInquiries?: { id: string; title: string; answeredAt: string }[]
+  reportReplies?: { id: string; reply: string; repliedAt: string }[]
+} | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; /** 내가 들어간 방에 쌓인 대화 수 */ talks?: number; fare?: number }
 /** 방 안 대화 한 줄. who는 ‘방장’이나 ‘참여자 1’ */

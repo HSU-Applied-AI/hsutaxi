@@ -28,7 +28,10 @@ export function notes(me: Me): Note[] {
       [r.missingAt, '후배에게 돈이 안 들어왔대요', '계좌와 이체 내역을 다시 확인해 주세요'],
       [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와주셔서 고마워요'],
     ])
-  return all.flatMap(([at, title, text]) => (at ? [{ at, title, text, to }] : [])).sort((a, b) => b.at.localeCompare(a.at))
+  const reqNotes = all.flatMap(([at, title, text]) => (at ? [{ at, title, text, to }] : []))
+  const inqNotes = (me.answeredInquiries ?? []).map((q) => ({ at: q.answeredAt, title: '문의에 답변이 달렸어요', text: q.title, to: '/inquiries' }))
+  const repNotes = (me.reportReplies ?? []).map((r) => ({ at: r.repliedAt, title: '신고에 답변이 왔어요', text: r.reply, to: '/alerts' }))
+  return [...reqNotes, ...inqNotes, ...repNotes].sort((a, b) => b.at.localeCompare(a.at))
 }
 
 /** 지금 내가 눌러야 다음으로 넘어가는 일. 없으면 undefined */

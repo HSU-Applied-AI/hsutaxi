@@ -33,10 +33,12 @@ function App() {
   const [at, setAt] = useState(path)
   const [opened, setOpened] = useState(0)
   const timer = useRef(0)
+  const signedIn = useRef(false)
 
   const reload = useCallback(async () => {
     try {
       const [state, me] = await Promise.all([api<State>('GET', '/state'), api<Me>('GET', '/me')])
+      signedIn.current = !!me
       setData({ state, me }); setError(''); setBusy(false); setTick((n) => n + 1)
       if (me) {
         const back = takeReturnHash()
@@ -56,8 +58,9 @@ function App() {
     void reload()
     const move = () => { setAt(path()); scrollTo(0, 0) }
     const wake = () => { if (document.visibilityState === 'visible' && !isBusy()) void reload() }
+    const poll = () => { if (document.visibilityState === 'visible' && !isBusy() && signedIn.current) void reload() }
     const onPageShow = () => { if (!isBusy()) void reload() } // iOS 크롬·사파리 bfcache 복귀 시 세션 재확인
-    const every = setInterval(wake, 30_000)
+    const every = setInterval(poll, 60_000)
     addEventListener('hashchange', move); document.addEventListener('visibilitychange', wake); addEventListener('pageshow', onPageShow)
     return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake); removeEventListener('pageshow', onPageShow) }
   }, [reload])

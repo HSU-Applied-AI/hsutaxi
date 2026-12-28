@@ -283,7 +283,8 @@ export async function notReceived(u: User, id: unknown) {
   await tx([
     change(r, { missingAt: now(), reportId }),
     ...(await keepPay(r.id, false)), // 다시 보내야 할 수 있으니 해결될 때까지 둔다
-    writeReport({ target: 'request', targetId: r.id, againstId: r.sponsorId!, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
+    writeReport({ target: 'request', targetId: r.id, againstId: r.sponsorId!, reporterId: u.id, against: 'sponsor', reason: r.missedBefore ? '보냈다는데 안 들어왔대요. 이 학생은 두 번째예요.' : '보냈다는데 안 들어왔대요.' }, reportId),
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'ADD reportIds :idSet', ExpressionAttributeValues: { ':idSet': new Set([reportId]) } } }, 'CHANGED'],
   ])
   await notify(r.sponsorId)
 }
@@ -328,6 +329,16 @@ export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
   await finish(r, st, { thanks: text(b.thanks ?? '', 0, 100) || undefined })
+}
+
+/** 학생: 입금 확인(또는 자동 확인) 뒤에 선배에게 한마디를 남긴다. 한 번만 쓸 수 있다. */
+export async function setThanks(u: User, id: unknown, b: Body) {
+  const r = await load(id), thanks = text(b.thanks, 1, 100)
+  check(r.studentId === u.id, 'NOT_FOUND'); check(r.status === 'done', 'CHANGED')
+  if (r.thanks === thanks) return
+  check(!r.thanks, 'CHANGED')
+  await tx([change(r, { thanks })])
+  await notify(r.sponsorId)
 }
 
 /** SENT 목록이 생기기 전에 보냈다고 표시한 건을 목록에 올려 자동 확인을 받게 한다. 송금 누적은 12-28 18:25에 운영 DB에서 이미 맞췄으므로 여기서 더하지 않는다. */
@@ -422,10 +433,15 @@ export async function mine(u: User) {
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
-  return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
-    id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
-    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
-    ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
-    ...(see(r) ? await livePay(r.id) : {}),
-  })))
+  return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => {
+    const activeSponsor = r.studentId === u.id && r.sponsorId && (r.status === 'claimed' || r.status === 'receipt' || r.status === 'sent')
+      ? await get<User>(userKey(r.sponsorId).pk)
+      : undefined
+    return {
+      id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, ...(activeSponsor?.away ? { sponsorAway: true } : {}), kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
+      createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
+      ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
+      ...(see(r) ? await livePay(r.id) : {}),
+    }
+  }))
 }

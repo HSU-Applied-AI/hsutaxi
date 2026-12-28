@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId, isReviewKey, reviewKey } from './auth.ts'
 import { adminCheers } from './cheers.ts'
@@ -6,6 +7,7 @@ import { TableName, db, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
+import { notify } from './mail.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
 import { breakable, cost, dropAll, photo, photosVisible, reopen, withdraw, type Request, type What } from './requests.ts'
@@ -33,9 +35,10 @@ export async function report(u: User, b: Body) {
   // 학생이 자기 요청을 신고하면 상대는 맡은 선배다
   const [against, againstId] = 'hostId' in t ? await accused(u, t, b) : t.studentId === u.id ? ['sponsor', t.sponsorId] as const : ['student', t.studentId] as const
   check(againstId && againstId !== u.id, 'BAD_INPUT')
+  const id = randomUUID()
   await tx([
-    writeReport({ target, targetId, againstId, against, reason: text(b.reason, 2, 200) }),
-    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'ADD reports :one', ConditionExpression: 'reports < :max', ExpressionAttributeValues: { ':one': 1, ':max': MAX_REPORTS } } }, 'TOO_MANY'],
+    writeReport({ target, targetId, againstId, reporterId: u.id, against, reason: text(b.reason, 2, 200) }, id),
+    [{ Update: { TableName, Key: userKey(u.id), UpdateExpression: 'ADD reports :one, reportIds :idSet', ConditionExpression: 'reports < :max', ExpressionAttributeValues: { ':one': 1, ':max': MAX_REPORTS, ':idSet': new Set([id]) } } }, 'TOO_MANY'],
   ])
 }
 
@@ -137,6 +140,7 @@ export async function shut(id: string) {
 /** skip 넘김 · hide 글 내림(같이 타기 방의 참여자면 그 사람만 내보냄) · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
 export async function resolve(id: string, b: Body) {
   const action = oneOf(b.action, ['skip', 'hide', 'ban']), r = await get<Report>(`REPORT#${id}`)
+  const reply = b.reply === undefined || b.reply === null ? '' : text(b.reply, 0, 300)
   check(r, 'NOT_FOUND')
   if (r.resolvedAs) return check(r.resolvedAs === action, 'CHANGED') // 다른 운영자가 먼저 처리했다
   const who = r.againstId!
@@ -152,5 +156,16 @@ export async function resolve(id: string, b: Body) {
   // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다. 화면이 '돈이 안 들어왔으면 신고해 주세요'라고 안내하므로,
   // 보냈다고 한 뒤에 들어온 신고면 '안 들어왔어요'를 누르지 않았어도 끊는다. 입금을 확인한 요청(done)은 그대로 둔다.
   else if (t && same(t.sponsorId) && (breakable(t) || (t.status === 'sent' && r.createdAt >= t.sentAt!))) await reopen(t, true)
-  await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET resolvedAs = :a REMOVE listKey, listAt, reporterId, againstId', ConditionExpression: 'attribute_not_exists(resolvedAs)', ExpressionAttributeValues: { ':a': action } } }, 'CHANGED']])
+  const repliedAt = reply ? new Date().toISOString() : undefined
+  await tx([[{
+    Update: {
+      TableName, Key: { pk: r.pk },
+      UpdateExpression: reply
+        ? 'SET resolvedAs = :a, reply = :reply, repliedAt = :repliedAt REMOVE listKey, listAt, reporterId, againstId'
+        : 'SET resolvedAs = :a REMOVE listKey, listAt, reporterId, againstId',
+      ConditionExpression: 'attribute_not_exists(resolvedAs)',
+      ExpressionAttributeValues: reply ? { ':a': action, ':reply': reply, ':repliedAt': repliedAt } : { ':a': action },
+    },
+  }, 'CHANGED']])
+  if (reply && r.reporterId) await notify(r.reporterId)
 }

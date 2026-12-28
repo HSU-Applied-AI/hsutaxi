@@ -168,7 +168,7 @@ function Mine({ r }: { r: Req }) {
           <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요. 입금을 확인하면 계좌 정보를 삭제하고 {r.hasAttend ? '영수증과 참석 사진을' : '영수증 사진을'} 바로 가린 뒤 삭제해요.</p>
           <p className="hint">선배가 보냈다고 알린 뒤 1시간 동안 ‘안 들어왔어요’나 신고가 없으면 자동으로 입금 확인 처리해요.</p>
           <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), '입금을 확인했고, 계좌와 사진 열람을 막았어요.'))}>
-            <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요"><textarea name="thanks" maxLength={100} rows={2} /></Field>
+            <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요 · 입금 확인 뒤에도 한 번 남길 수 있어요"><textarea name="thanks" maxLength={100} rows={2} placeholder="예: 늦은 시간 도와주셔서 감사합니다!" /></Field>
             <button className="main wide" disabled={busy}>입금 확인</button>
           </form>
           {r.missingAt && <Notice tone="warn" title={r.resentAt ? '선배가 송금을 다시 확인했어요' : '선배에게 다시 확인해 달라고 했어요'}>{
@@ -189,7 +189,12 @@ function Mine({ r }: { r: Req }) {
           <h2>택시비를 받았어요</h2>
           <p>{sponsorDid(r)} {won(r.amount!)}을 보냈어요</p>
           {r.autoDone && <p className="hint">1시간 동안 신고가 없어 자동으로 입금 확인 처리됐어요.</p>}
-          {r.thanks && <blockquote>{r.thanks}</blockquote>}
+          {r.thanks ? <blockquote>{r.thanks}</blockquote> : (
+            <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/thanks`, { thanks: f.thanks }), '선배에게 한마디를 전했어요'))}>
+              <Field label="선배에게 한마디 남기기" hint="한 번만 남길 수 있어요 · 이름이나 연락처는 적지 마세요"><textarea name="thanks" required maxLength={100} rows={2} placeholder="예: 늦은 시간 도와주셔서 감사합니다!" /></Field>
+              <button className="ghost wide" disabled={busy}>한마디 남기기</button>
+            </form>
+          )}
         </section>
       )}
     </>
@@ -197,10 +202,13 @@ function Mine({ r }: { r: Req }) {
 }
 
 const Sponsor = ({ r }: { r: Req }) => (
-  <div className="sponsor">
-    <span className="face"><img src="/hansung-logo.png" alt="" /></span>
-    <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorUniv && `${r.sponsorUniv} (본인 입력)`, r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
-  </div>
+  <>
+    <div className="sponsor">
+      <span className="face"><img src="/hansung-logo.png" alt="" /></span>
+      <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorUniv && `${r.sponsorUniv} (본인 입력)`, r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
+    </div>
+    {r.sponsorAway && <Notice title="매칭된 선배님이 지금은 자러 가셨어요">확인과 송금이 조금 늦어질 수 있으니 걱정하지 말고 잠시 기다려 주세요. 영수증을 올린 뒤 3시간이 지나도 입금이 없으면 다른 선배 찾기도 가능해요.</Notice>}
+  </>
 )
 
 type Shot = { blob: Blob; url: string } | null
