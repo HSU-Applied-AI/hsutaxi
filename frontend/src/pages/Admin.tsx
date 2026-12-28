@@ -4,6 +4,8 @@ import { AskButton, Empty, Field, Loading, MoneyInput, PhotoButton, digits, from
 
 export const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생', guest: '방에 들어온 학생' }
 export const against = (r: Pick<Report, 'against' | 'whom'>) => AGAINST[r.against] + (r.against === 'guest' && r.whom ? ` (${r.whom})` : '')
+/** 신고된 뒤 방장이 바뀔 수 있다. 서버는 지금 방장이면 방을 닫고 아니면 그 사람만 내보내므로, 단추도 지금 역할로 고른다. */
+const role = (r: Report) => (r.target === 'ride' && r.area ? (r.whom === '방장' ? 'host' : 'guest') : r.against)
 /** 신고된 글이나 사람을 치우는 단추: 이름, 묻는 말, 덧붙이는 말 */
 const HIDE = { sponsor: ['연결 끊기', '선배와의 연결을 끊을까요?', '학생은 다른 선배를 다시 기다려요'], guest: ['방에서 내보내기', '이 사람만 방에서 내보낼까요?', '이 방에 쓴 말이 지워지고 다시 못 들어와요. 방은 그대로 있어요.'], student: ['글 내리기', '글을 내릴까요?'], host: ['방 닫기', '방을 닫을까요?', '들어온 사람도 모두 나가고 대화도 지워져요'] }
 
@@ -96,7 +98,7 @@ export function Progress({ p, against }: { p: NonNullable<Report['progress']>; a
 }
 
 function Item({ r }: { r: Report }) {
-  const { busy, run } = useRun(), who = against(r), [hide, askHide, more] = HIDE[r.against]
+  const { busy, run } = useRun(), who = against(r), [hide, askHide, more] = HIDE[role(r)]
   const act = (action: 'skip' | 'hide' | 'ban', done: string) => () => void run(() => api('POST', `/admin/reports/${r.id}`, { action }), done)
   return (
     <li className="card">

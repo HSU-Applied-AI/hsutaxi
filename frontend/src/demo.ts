@@ -137,7 +137,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       if (room?.hostId === who) { if (room.members[0]) room.hostId = room.members[0]; else rooms = rooms.filter((x) => x !== room) }
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
-    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, whom: b.who, against: b.target === 'ride' ? (b.who && b.who !== '방장' ? 'guest' : 'host') : who === 'student' ? 'sponsor' : 'student' }); return null
+    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, whom: b.who ?? (b.target === 'ride' ? '방장' : undefined), against: b.target === 'ride' ? (b.who && b.who !== '방장' ? 'guest' : 'host') : who === 'student' ? 'sponsor' : 'student' }); return null
     case 'GET /inquiries': return inquiries.map(viewInq)
     case 'POST /inquiries': {
       need(people[who], 'PROFILE_REQUIRED')

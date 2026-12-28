@@ -54,3 +54,15 @@ test('방장을 신고하면 전처럼 방이 닫히고, 나를 신고하거나 
   assert.equal(await out('POST /api/reports', { target: 'ride', id, reason: '이상한 방' }), null); const [r] = await reports(); assert.deepEqual([r.against, r.whom], ['host', '방장'])
   assert.equal(await act('hide'), null); assert.equal(await get(`RIDE#${id}`), undefined); assert.equal(await banned('s0'), false)
 })
+
+test('신고된 뒤 방장이 바뀌어도 운영 화면에 뜬 지금 이름(whom)이 실제로 일어날 일과 같다', async () => {
+  // 참여자로 신고됐는데 그사이 방장이 됐으면 방이 닫힌다
+  const a = await room(2); assert.equal(await a.blame(a.S[0]!, '참여자 1'), null); await a.go(a.S[0]!, 'leave')
+  const [x] = await a.reports(); assert.deepEqual([x.against, x.whom], ['guest', '방장'])
+  assert.equal(await a.act('hide'), null); assert.equal(await get(`RIDE#${a.id}`), undefined)
+  await resetTable(); await op('PUT /api/admin/settings', window)
+  // 방장으로 신고됐는데 방을 넘기고 나갔으면 방은 남고 그 사람 말만 지워진다
+  const b = await room(2); assert.equal(await b.blame(b.S[1]!, '방장'), null); await b.go(b.S[0]!, 'leave')
+  const [y] = await b.reports(); assert.deepEqual([y.against, y.whom], ['host', '참여자 1'])
+  assert.equal(await b.act('hide'), null); assert.equal((await get<any>(`RIDE#${b.id}`)).people, 1); assert.deepEqual(await b.saw(b.S[1]!), ['방장: 손님 1'])
+})
