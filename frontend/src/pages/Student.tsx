@@ -5,7 +5,7 @@ import { jump, sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
 import { RideTile, WHO } from './Rides'
-import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, guardTap, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
@@ -259,9 +259,9 @@ function Receipt({ r }: { r: Req }) {
           <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
         </div>
         <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="(?:[\s\-]*\d){8,16}[\s\-]*" defaultValue={r.account} autoComplete="off" onInput={(e) => e.currentTarget.setCustomValidity('')} onInvalid={(e) => { if (!e.currentTarget.validity.valueMissing) e.currentTarget.setCustomValidity('계좌번호는 숫자 8~16자리로 적어 주세요') }} /></Field>
-        <button className="main wide" disabled={busy}>{busy ? '올리는 중…' : '올리기'}</button>
+        <button className="main wide" disabled={busy} onClick={guardTap}>{busy ? '올리는 중…' : '올리기'}</button>
       </form>
-      <dialog ref={confirmBox} aria-label="계좌번호가 정확한가요?" onCancel={() => setPending(null)} onClick={(e) => { if (e.target === confirmBox.current) closeConfirm() }}>
+      <dialog ref={confirmBox} aria-label="계좌번호가 정확한가요?" onCancel={() => setPending(null)} onClick={(e) => { if (e.target === confirmBox.current) { guardTap(e); closeConfirm() } }}>
         <form onSubmit={(e) => { e.preventDefault(); confirmSend() }}>
           <h2>계좌번호가 정확한가요?</h2>
           <p>계좌번호에 오타가 있으면 선배님이 송금할 수 없어요. 마지막으로 한 번만 확인해 주세요.</p>
@@ -273,8 +273,8 @@ function Receipt({ r }: { r: Req }) {
             </div>
           )}
           <div className="row end">
-            <button type="button" className="ghost" onClick={closeConfirm}>다시 고치기</button>
-            <button type="submit" className="main" disabled={busy}>맞아요, 올리기</button>
+            <button type="button" className="ghost" onClick={(e) => { guardTap(e); closeConfirm() }}>다시 고치기</button>
+            <button type="submit" className="main" disabled={busy} onClick={guardTap}>맞아요, 올리기</button>
           </div>
         </form>
       </dialog>

@@ -121,7 +121,7 @@ export function Loading({ error }: { error?: string }) {
 
 /** 창이 바뀐 뒤 같은 자리를 연달아 눌러 뒤쪽 단추까지 누르는 경우만 막는다. */
 let tapGuard: AbortController | undefined
-function guardTap(e: MouseEvent) {
+export function guardTap(e: MouseEvent) {
   tapGuard?.abort()
   const remaining = 350 - (performance.now() - e.timeStamp)
   if (!e.detail || remaining <= 0) return // 키보드나 오래 걸린 사진 요청
