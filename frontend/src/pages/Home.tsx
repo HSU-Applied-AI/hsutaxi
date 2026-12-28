@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { day, won, type Cheer } from '../api'
 import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
@@ -117,6 +117,12 @@ export function Home() {
   )
 }
 
+/** 한마디를 문장마다 묶는다. 한 줄에 다 안 들어가면 문장이 끝난 곳에서 줄을 바꾼다. */
+function Words({ text }: { text: string }) {
+  const lines = text.trim().replace(/([.!?~…]+)\s+/g, '$1\n').split('\n')
+  return <q className="words">{lines.map((l, i) => <Fragment key={i}>{i > 0 && ' '}<span>{l}</span></Fragment>)}</q>
+}
+
 const SLIDE_MS = 4000
 function HeroCheers({ all }: { all: Cheer[] }) {
   const len = all.length
@@ -152,16 +158,13 @@ function HeroCheers({ all }: { all: Cheer[] }) {
       onPointerLeave={() => setPaused(false)}
     >
       <button type="button" className="hero-cheer-track" onClick={scrollToAll} aria-label="선배 한마디 전체 보기">
-        {prev >= 0 && (
-          <span key={`out-${pos.seq}`} className="hero-cheer-item leave" aria-hidden="true">
-            <q>{all[prev]!.text}</q>
-            <small>{sponsorName({ sponsorYear: all[prev]!.year })}</small>
+        {/* 모두 같은 자리에 겹쳐 두면 가장 긴 말에 칸 높이가 맞아, 말이 잘리지도 화면이 흔들리지도 않는다. */}
+        {all.map((c, i) => (
+          <span key={i} className={`hero-cheer-item${i === curr ? (pos.seq > 0 ? ' on enter' : ' on') : i === prev ? ' leave' : ''}`} aria-hidden={i !== curr}>
+            <Words text={c.text} />
+            <small>{sponsorName({ sponsorYear: c.year })}</small>
           </span>
-        )}
-        <span key={`in-${pos.seq}`} className={`hero-cheer-item${pos.seq > 0 ? ' enter' : ''}`}>
-          <q>{all[curr]!.text}</q>
-          <small>{sponsorName({ sponsorYear: all[curr]!.year })}</small>
-        </span>
+        ))}
       </button>
       {len > 1 && len <= 6 && (
         <div className="hero-cheer-dots" aria-label="한마디 이동">
@@ -190,7 +193,7 @@ function Cheers({ all }: { all: Cheer[] }) {
   return (
     <section id="cheers">
       <h2>선배 한마디</h2>
-      <ul className="rows cheers">{(more ? all : all.slice(0, FEW)).map((c, i) => <li key={i}><span><q>{c.text}</q><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
+      <ul className="rows cheers">{(more ? all : all.slice(0, FEW)).map((c, i) => <li key={i}><span><Words text={c.text} /><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
       {!more && all.length > FEW && <button type="button" className="ghost" onClick={() => setMore(true)}>더 보기</button>}
     </section>
   )

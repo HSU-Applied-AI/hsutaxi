@@ -380,7 +380,7 @@ nav a[aria-current] .tab-ic {
   justify-items: stretch;
   overflow: hidden;
   width: 100%;
-  min-height: 3.65rem; /* 두 줄 + 이름. 짧은 말로 넘어가도 칸 높이가 그대로라 아래 화면이 흔들리지 않는다. */
+  min-height: 3.65rem; /* 두 줄 + 이름 */
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -399,12 +399,11 @@ nav a[aria-current] .tab-ic {
   width: 100%;
   min-width: 0;
   white-space: normal;
+  visibility: hidden;
 }
+.hero-cheer-item:is(.on, .leave) { visibility: visible; }
 .hero-cheer-item q {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
   font-size: 0.8125rem;
   font-weight: 650;
   line-height: 1.35;
@@ -651,6 +650,11 @@ button.tile span { font-weight: 450; }
 .rows .time { margin-top: 3px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
 q { quotes: '“' '”'; }
+/* 문장마다 한 덩어리로 두고, 한 문장이 두 줄이면 두 줄 길이를 비슷하게 나눈다. 따옴표는 첫·끝 덩어리 안에 넣어야 혼자 떨어지지 않는다. */
+.words::before, .words::after { content: none; }
+.words > span { display: inline-block; max-width: 100%; text-wrap: balance; }
+.words > span:first-child::before { content: '“'; }
+.words > span:last-child::after { content: '”'; }
 .cheers q { display: block; font-weight: 600; }
 .cheers small { margin-top: 2px; }
 
