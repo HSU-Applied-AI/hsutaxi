@@ -65,11 +65,16 @@ export class ApiError extends Error {
   constructor(code: string) { super(MESSAGES[code] ?? '문제가 생겼어요. 잠시 뒤 다시 해 주세요.'); this.code = code }
 }
 
-export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
+/** 한꺼번에 몰려 서버 앞에서 튕긴 응답(429·503)이면 아무것도 저장되지 않았으므로, 점점 길게, 사람마다 어긋나게 쉬었다가 다시 보낸다. 서버가 이유(error)를 적어 준 응답은 다시 보내지 않는다. again은 다시 보낼 횟수 */
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, again = 4): Promise<T> {
   if (DEMO) return (await import('./demo')).demoApi(method, path, body) as Promise<T>
-  const r = await fetch('/api' + path, method === 'GET' || method === 'DELETE' ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
-  const out = await r.json().catch(() => ({ error: 'SERVER' }))
-  if (!r.ok) throw new ApiError(out?.error ?? 'SERVER')
+  const send = () => fetch('/api' + path, method === 'GET' || method === 'DELETE' ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
+  const read = (x: Response) => x.json().catch(() => ({ error: x.status === 429 || x.status === 503 ? undefined : 'SERVER' }))
+  let r = await send(), out = await read(r)
+  const bounced = () => (r.status === 429 || r.status === 503) && !out?.error
+  for (let i = 0; i < again && bounced(); i++) { await pause(200 + Math.random() * 600 * 2 ** i); r = await send(); out = await read(r) }
+  if (!r.ok) throw new ApiError(out?.error ?? (bounced() ? 'BUSY' : 'SERVER'))
   return out
 }
 

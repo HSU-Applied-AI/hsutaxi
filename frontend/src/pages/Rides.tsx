@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, clock, day, share, won, type Line, type Ride, type Talks } from '../api'
+import { api, clock, day, share, won, type ApiError, type Line, type Ride, type Talks } from '../api'
 import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
 import { WAY, type Way } from '../way'
 
@@ -89,10 +89,11 @@ const readKey = (id: string) => `talk:${id}`
 const readTalks = (id: string) => { try { return Number(localStorage.getItem(readKey(id))) || 0 } catch { return 0 } }
 const markRead = (id: string, n: number) => { try { localStorage.setItem(readKey(id), String(n)) } catch { /* 저장이 막힌 브라우저에서는 표시만 안 맞는다 */ } }
 
-const TALK_MS = 4000
-/** 방에 있는 사람끼리 나누는 대화. 화면이 보이는 동안 4초마다 새로 읽는다. */
+/** 대화가 오가는 동안은 4초마다, 2분 넘게 조용하면 10초마다 읽는다. 여럿이 켜 두어도 서버가 밀리지 않게 한다. */
+const TALK_MS = 4000, QUIET_MS = 10_000, QUIET_AFTER = 120_000
+/** 방에 있는 사람끼리 나누는 대화. 화면이 보이는 동안만 새로 읽는다. */
 function Talk({ id, people }: { id: string; people: number }) {
-  const { say, reload } = useApp(), count = useRef(people), [lines, setLines] = useState<Line[]>(), [text, setText] = useState(''), [busy, setBusy] = useState(false)
+  const { say, reload } = useApp(), count = useRef(people), size = useRef(-1), changed = useRef(0), [lines, setLines] = useState<Line[]>(), [text, setText] = useState(''), [busy, setBusy] = useState(false)
   const box = useRef<HTMLOListElement>(null), asked = useRef(0), shown = useRef(0), follow = useRef(true), sending = useRef(false)
   /** 늦게 온 옛 답이 방금 보낸 말을 지우지 않게, 나중에 물은 답만 받는다. */
   const ask = (job: () => Promise<Talks>) => {
@@ -101,14 +102,21 @@ function Talk({ id, people }: { id: string; people: number }) {
       if (n < shown.current) return
       shown.current = n; const b = box.current
       follow.current = !b || b.scrollHeight - b.scrollTop - b.clientHeight < 48 || !!l.at(-1)?.mine
+      if (l.length !== size.current) { size.current = l.length; changed.current = Date.now() }
       setLines(l); markRead(id, l.length)
       if (now !== count.current) { count.current = now; void reload() } // 누가 들어오거나 나갔다
     })
   }
   useEffect(() => {
-    const read = () => { if (!document.hidden && !sending.current) void ask(() => api<Talks>('GET', `/rides/${id}/talk`)).catch(() => {}) }
-    read(); const t = setInterval(read, TALK_MS); document.addEventListener('visibilitychange', read)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', read) }
+    let turn = 0, timer = 0
+    // 앞의 답이 온 뒤에 다음을 묻는다. 못 읽었으면 다음 차례에 읽으므로 따로 다시 보내지 않는다. 느린 인터넷에서 물음이 쌓이지 않고, 답이 아예 안 오면 10초 뒤에 다시 묻는다.
+    const read = async () => {
+      const mine = ++turn; clearTimeout(timer)
+      if (!document.hidden && !sending.current) await Promise.race([ask(() => api<Talks>('GET', `/rides/${id}/talk`, undefined, 0)), new Promise((ok) => setTimeout(ok, 10_000))]).catch((e: ApiError) => { if (e.code === 'RIDE_GONE') void reload() }) // 방이 닫혔으면 목록에서도 바로 사라진다
+      if (mine === turn) timer = window.setTimeout(read, Date.now() - changed.current < QUIET_AFTER ? TALK_MS : QUIET_MS)
+    }
+    void read(); document.addEventListener('visibilitychange', read)
+    return () => { turn = -1; clearTimeout(timer); document.removeEventListener('visibilitychange', read) }
   }, [id])
   useLayoutEffect(() => { if (box.current && follow.current) box.current.scrollTop = box.current.scrollHeight }, [lines?.length])
   const send = () => {

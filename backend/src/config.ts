@@ -27,7 +27,7 @@ export const HARD = { perPerson: 50_000, totalCap: 9_900_000 }
 export const RIDE_SEATS = 4
 /** 방 하나에 남길 수 있는 대화 수와 한 번에 쓸 수 있는 글자 수. 방 기록 한 줄에 함께 저장하므로 DynamoDB 한도(400KB)를 넘지 않게 둔다. */
 export const TALK = { lines: 300, letters: 200 }
-/** 방 대화가 이만큼 끊겼다가 다시 시작될 때만 알림 메일을 보낸다. */
+/** 방 대화가 이만큼 끊겼다가 다시 시작될 때만, 누가 들어왔다는 소식도 이만큼에 한 번만 알림 메일을 보낸다. */
 export const TALK_MAIL_MINUTES = 10
 /** home: 학교에서 집으로 가는 길, come: 학교로 오는 길 */
 export const WAYS = ['home', 'come'] as const

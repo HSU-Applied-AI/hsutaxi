@@ -42,8 +42,15 @@ test('누가 들어오면 방장에게, 대화가 다시 시작되면 나머지 
   let sent: string[] = []; const [h, m] = await students(2), { id } = await h!('POST /api/rides', ride()), r = room(id)
   mock.method(mailer, 'send', async (to: string) => { sent.push(to.split('@')[0]!) }); const got = () => { const x = sent.sort(); sent = []; return x }
   await m!(r.join); await m!(r.join); assert.deepEqual(got(), ['s0'])
+  for (let i = 0; i < 3; i++) { await m!(r.leave); await m!(r.join) } assert.deepEqual(got(), []) // 들락날락해도 메일은 쌓이지 않는다
   await m!(r.say, { text: '안녕하세요' }); assert.deepEqual(got(), ['s0']); await h!(r.say, { text: '네' }); await m!(r.say, { text: '정문이요' }); assert.deepEqual(got(), [])
   await poke(`RIDE#${id}`, 'talk', [{ by: 's1', at: ago(11), text: '정문이요' }]); await h!(r.say, { text: '나왔어요' }); assert.deepEqual(got(), ['s1'])
+})
+
+test('방을 나온 뒤 탈퇴해도 남긴 말에 식별값이 없고, 다시 들어오면 같은 번호로 이어진다', async () => {
+  const [h, m, z] = await students(3), { id } = await h!('POST /api/rides', ride()), r = room(id); await m!(r.join); await z!(r.join)
+  await m!(r.say, { text: '하나' }); await z!(r.say, { text: '둘' }); await m!(r.leave); await m!(r.join); assert.deepEqual(short(await m!(r.say, { text: '셋' })), ['나/참여자 1: 하나', '참여자 2: 둘', '나/참여자 1: 셋'])
+  await m!(r.leave); assert.equal(await m!('POST /api/leave'), null); assert.ok(!JSON.stringify((await get<any>(`RIDE#${id}`)).talk).includes('"s1"')); assert.equal((await h!(r.talk)).lines.length, 3)
 })
 
 test('탈퇴하면 지금 방에 남긴 말이 지워지고, 남은 사람의 말은 그대로다', async () => {
