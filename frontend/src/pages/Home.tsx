@@ -160,7 +160,7 @@ function HeroCheers({ all }: { all: Cheer[] }) {
       <button type="button" className="hero-cheer-track" onClick={scrollToAll} aria-label="선배 한마디 전체 보기">
         {/* 모두 같은 자리에 겹쳐 두면 가장 긴 말에 칸 높이가 맞아, 말이 잘리지도 화면이 흔들리지도 않는다. */}
         {all.map((c, i) => (
-          <span key={i} className={`hero-cheer-item${i === curr ? (pos.seq > 0 ? ' on enter' : ' on') : i === prev ? ' leave' : ''}`} aria-hidden={i !== curr}>
+          <span key={i} className={`hero-cheer-item${i === curr ? (pos.seq > 0 ? ' is-on is-in' : ' is-on') : i === prev ? ' is-out' : ''}`} aria-hidden={i !== curr}>
             <Words text={c.text} />
             <small>{sponsorName({ sponsorYear: c.year })}</small>
           </span>

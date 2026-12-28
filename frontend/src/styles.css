@@ -401,7 +401,7 @@ nav a[aria-current] .tab-ic {
   white-space: normal;
   visibility: hidden;
 }
-.hero-cheer-item:is(.on, .leave) { visibility: visible; }
+.hero-cheer-item:is(.is-on, .is-out) { visibility: visible; }
 .hero-cheer-item q {
   display: block;
   font-size: 0.8125rem;
@@ -415,8 +415,8 @@ nav a[aria-current] .tab-ic {
   font-weight: 600;
   color: var(--soft);
 }
-.hero-cheer-item.enter { animation: cheer-in 420ms var(--ease) both; }
-.hero-cheer-item.leave { animation: cheer-out 420ms var(--ease) both; pointer-events: none; }
+.hero-cheer-item.is-in { animation: cheer-in 420ms var(--ease) both; }
+.hero-cheer-item.is-out { animation: cheer-out 420ms var(--ease) both; pointer-events: none; }
 @keyframes cheer-in {
   from { transform: translateX(100%); opacity: 0.15; }
   to { transform: translateX(0); opacity: 1; }
@@ -460,8 +460,8 @@ nav a[aria-current] .tab-ic {
   color: var(--blue);
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-cheer-item.enter,
-  .hero-cheer-item.leave { animation: none; }
+  .hero-cheer-item.is-in,
+  .hero-cheer-item.is-out { animation: none; }
 }
 .hero-bg {
   position: absolute;
