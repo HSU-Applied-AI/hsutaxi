@@ -369,7 +369,7 @@ nav a[aria-current] .tab-ic {
   padding: 10px 14px 9px;
   border: 1px solid rgb(255 255 255 / 0.28);
   border-radius: 16px;
-  background: rgb(0 20 66 / 0.42);
+  background: rgb(0 20 66 / 0.56);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 6px 18px rgb(0 14 48 / 0.22);
@@ -381,7 +381,7 @@ nav a[aria-current] .tab-ic {
   bottom: -8px;
   width: 14px;
   height: 8px;
-  background: rgb(255 255 255 / 0.34);
+  background: rgb(255 255 255 / 0.44);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
   pointer-events: none;
 }
