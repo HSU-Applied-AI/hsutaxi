@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, clock, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride, type State } from '../api'
 import { BANKS } from '../config'
-import { sponsorDid, sponsorName } from '../notices'
+import { jump, sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
 import { RideTile, WHO } from './Rides'
@@ -13,7 +13,8 @@ const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 
 export function Student() {
   const { me, state: s } = useApp(), all = me!.requests, of = (w: Way) => all.find((x) => x.way === w)
   // 지금 할 일이 있는 길, 진행 중인 길 순서로 먼저 연다. 없으면 어디로 가는지부터 고른다.
-  const [way, setWay] = useState<Way | null>(() => (all.find((r) => r.status === 'sent' || r.status === 'claimed') ?? all.find((r) => r.status !== 'done'))?.way ?? null)
+  const [way, setWay] = useState<Way | null>(() => jump.way ?? (all.find((r) => r.status === 'sent' || r.status === 'claimed') ?? all.find((r) => r.status !== 'done'))?.way ?? null)
+  useEffect(() => { jump.way = undefined }, [])
   const go = (w: Way | null) => { setWay(w); scrollTo(0, 0) }
   const shut = closed(s)
   if (!way) return <div className="narrow"><h1>택시비 요청</h1>{shut && !all.length ? shut : <Choose of={of} open={!shut} onPick={go} />}</div>
@@ -223,7 +224,8 @@ function Pick({ label, hint, shot, onPick }: { label: string; hint: ReactNode; s
 function Receipt({ r }: { r: Req }) {
   const { say } = useApp(), { busy, run } = useRun(), w = WAY[r.way]
   const [kind, setKind] = useState<Kind>(r.kind ?? 'app'), [photo, setPhoto] = useState<Shot>(null), [attend, setAttend] = useState<Shot>(null)
-  const need = r.way === 'home' || kind === 'other'
+  const need = r.way === 'home' || kind === 'other', form = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (jump.way === r.way) form.current?.scrollIntoView() }, [r.way]) // 알림 창에서 ‘지금 올리기’로 왔다
   const send = async (f: Record<string, FormDataEntryValue>) => {
     if (photo) await uploadPhoto(r.id, 'photo', photo.blob)
     if (need && attend) await uploadPhoto(r.id, 'attend', attend.blob)
@@ -235,7 +237,7 @@ function Receipt({ r }: { r: Req }) {
     else void run(() => send(f), '영수증을 올렸어요')
   }
   return (
-    <form className="card" onSubmit={onSubmit(submit)}>
+    <form ref={form} id="receipt" className="card" onSubmit={onSubmit(submit)}>
       <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
       <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
       <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'

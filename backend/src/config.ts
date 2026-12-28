@@ -41,6 +41,8 @@ export const MAX_QUITS = 3
 export const REMATCH_HOURS = 3
 /** ‘안 들어왔어요’를 누른 뒤 이 시간이 지나도 해결되지 않으면 다른 선배를 찾을 수 있다. */
 export const MISSING_MINUTES = 30
+/** 선배와 연결되고 이 시간이 지나도 영수증이 없으면 학생에게 알림 메일을 한 번 보내고 화면에 창을 띄운다. 화면(frontend/src/config.ts)과 똑같아야 한다. */
+export const NUDGE_HOURS = 1
 /** 선배가 보냈다고 표시한 뒤 이 시간이 지나도 ‘안 들어왔어요’나 신고가 없으면 자동으로 입금 확인 처리한다. 화면 문구(Student·Faq·Legal)와 같아야 한다. */
 export const AUTO_CONFIRM_HOURS = 1
 

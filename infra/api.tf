@@ -31,7 +31,7 @@ data "aws_iam_policy_document" "api" {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:Query"]
     resources = [aws_dynamodb_table.main.arn, "${aws_dynamodb_table.main.arn}/index/listed"]
   }
-  # 운영 화면 단계별 비개인정보 건수·금액 집계(status·estimate·amount만 투영)와 목록에 없는 송금 표시 건 찾기(pk만 투영)에만 쓴다.
+  # 운영 화면 단계별 비개인정보 건수·금액 집계(status·estimate·amount만 투영)와 목록에 없는 송금 표시 건·영수증이 늦은 건 찾기(pk와 연결 시각만 투영)에만 쓴다.
   statement {
     actions   = ["dynamodb:Scan"]
     resources = [aws_dynamodb_table.main.arn]

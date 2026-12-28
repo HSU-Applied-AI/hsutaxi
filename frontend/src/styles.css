@@ -690,7 +690,7 @@ q { quotes: '“' '”'; }
 .words > span { display: inline-block; max-width: 100%; text-wrap: balance; }
 .words > span:first-child::before { content: '“'; }
 .words > span:last-child::after { content: '”'; }
-#cheers { scroll-margin-top: calc(72px + var(--top)); }
+#cheers, #receipt { scroll-margin-top: calc(72px + var(--top)); }
 .cheers q { display: block; font-weight: 600; }
 .cheers small { margin-top: 2px; }
 .cheers-pager {

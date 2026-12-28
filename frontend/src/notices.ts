@@ -1,5 +1,6 @@
-import { won, type Me, type Req } from './api'
-import { WAY } from './way'
+import { won, type Me, type Req, type State } from './api'
+import { NUDGE_HOURS } from './config'
+import { WAY, type Way } from './way'
 
 export type Note = { at: string; title: string; text: string; to: string }
 
@@ -40,6 +41,13 @@ export function todo(me: Me): Omit<Note, 'at'> | undefined {
     if (!student && r.status === 'receipt') return { title: '후배가 영수증을 올렸어요', text: `${r.area} · ${won(r.amount!)}`, to: '/help' }
   }
 }
+
+/** 선배와 연결되고(돌려받았으면 돌려받고) NUDGE_HOURS가 지나도록 영수증을 안 올린 내 요청. 서버의 알림 메일(sweepReceipts)과 조건이 같다. */
+export const lateReceipt = (me: Me, s: State) => me?.profile?.role === 'student' && !me.profile.banned && s.now <= s.proofCloseAt
+  ? me.requests.find((r) => r.status === 'claimed' && Date.parse(s.now) - Date.parse(r.returnedAt ?? r.claimedAt!) >= NUDGE_HOURS * 3600e3)
+  : undefined
+/** 알림 창에서 넘어올 때 먼저 열 길. 요청 화면이 읽고 비운다. */
+export const jump: { way?: Way } = {}
 
 /** 어디까지 봤는지는 이 휴대폰에만 적어 둔다. */
 const key = (me: Me) => `seen:${me?.email}`

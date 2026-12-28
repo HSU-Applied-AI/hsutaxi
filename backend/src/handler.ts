@@ -168,5 +168,5 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
 }
 export const handler = (e: APIGatewayProxyEventV2 | { source?: string }) =>
   'source' in e && e.source === 'aws.events'
-    ? requests.sweepSent(s3Storage)
+    ? Promise.all([requests.sweepSent(s3Storage), requests.sweepReceipts()])
     : respond(e as APIGatewayProxyEventV2, s3Storage)

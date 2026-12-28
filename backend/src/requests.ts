@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId } from './auth.ts'
 import { cheerText, dropCheer, showCheer } from './cheers.ts'
-import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
+import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, NUDGE_HOURS, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, db, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
@@ -30,14 +30,14 @@ export type Request = {
   refused?: Set<string>
   /** 한 번 이어졌던 선배. 미리 돕기로는 다시 잇지 않는다. */
   avoid?: Set<string>
-  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; autoDone?: boolean; listKey?: string; listAt?: string
+  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; /** 영수증을 올려 달라는 메일을 보낸 시각 */ nudgedAt?: string; doneAt?: string; autoDone?: boolean; listKey?: string; listAt?: string
 }
 export type What = 'photo' | 'attend'
 type Money = { used?: number; held?: number; linked?: number; sentCount?: number; sentSum?: number; done?: number; doneSum?: number; offerMaxSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
-const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, nudgedAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
@@ -377,6 +377,40 @@ export async function sweepSent(st: Storage, at = Date.now(), max = 25) {
   }
   console.log(JSON.stringify({ sweep: 'sent', confirmed, skipped }))
   return { confirmed, skipped }
+}
+
+/**
+ * 선배와 연결되고(돌려받았으면 돌려받고) NUDGE_HOURS가 지나도록 영수증을 안 올린 학생에게 알림 메일을 연결마다 한 번만 보낸다.
+ * 함수 제한 시간(10초) 안에 끝나게 budget(ms)만큼만 보내고 나머지는 다음 차례에 잇는다.
+ */
+export async function sweepReceipts(at = Date.now(), budget = 6000) {
+  const began = Date.now(), told = new Set<string>()
+  let nudged = 0
+  if (at > Date.parse((await settings()).proofCloseAt)) return { nudged }
+  const late = (r: Pick<Request, 'claimedAt' | 'returnedAt'>) => at - Date.parse(r.returnedAt ?? r.claimedAt!) >= NUDGE_HOURS * 3600e3
+  const due: string[] = []
+  let start: Record<string, any> | undefined
+  do {
+    const p = await db.send(new ScanCommand({
+      TableName, ExclusiveStartKey: start, ConsistentRead: true, ProjectionExpression: 'pk, claimedAt, returnedAt',
+      FilterExpression: 'begins_with(pk, :p) AND #st = :claimed AND attribute_not_exists(nudgedAt)',
+      ExpressionAttributeNames: { '#st': 'status' }, ExpressionAttributeValues: { ':p': 'REQ#', ':claimed': 'claimed' },
+    }))
+    due.push(...((p.Items ?? []) as Request[]).filter(late).map((r) => r.pk))
+    start = p.LastEvaluatedKey
+  } while (start)
+  for (const pk of due) {
+    if (Date.now() - began >= budget) break
+    await quietly('nudge', () => settle(async () => {
+      const r = await get<Request>(pk)
+      if (r?.status !== 'claimed' || r.nudgedAt || !late(r)) return // 그사이 올렸거나 연결이 풀렸다
+      await tx([change(r, { nudgedAt: now() })])
+      nudged++
+      if (!told.has(r.studentId)) { told.add(r.studentId); await notify(r.studentId) } // 두 길을 다 올린 학생에게도 한 통만
+    }))
+  }
+  if (due.length) console.log(JSON.stringify({ sweep: 'receipt', nudged, left: due.length - nudged }))
+  return { nudged }
 }
 
 export async function myRows(u: User) {

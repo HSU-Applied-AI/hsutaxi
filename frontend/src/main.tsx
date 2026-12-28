@@ -17,6 +17,7 @@ import { My } from './pages/My'
 import { Review } from './pages/Review'
 import { Rides } from './pages/Rides'
 import { Student } from './pages/Student'
+import { ReceiptNudge } from './ReceiptNudge'
 import { AppContext, Empty, Icon, InstagramLink, Notice, useApp } from './ui'
 import { REVIEW, takeReturnHash } from './outside'
 
@@ -29,6 +30,7 @@ function App() {
   const [tick, setTick] = useState(0)
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null)
   const [at, setAt] = useState(path)
+  const [opened, setOpened] = useState(0)
   const timer = useRef(0)
 
   const reload = useCallback(async () => {
@@ -61,8 +63,9 @@ function App() {
       {DemoBar && <Suspense><DemoBar /></Suspense>}
       <Header at={at} />
       {error && <div className="offline" role="alert">{error}</div>}
-      <main className="page" key={at + (data.me?.email ?? '')}><Page at={at} /></main>
+      <main className="page" key={at + (data.me?.email ?? '') + opened}><Page at={at} /></main>
       <Tabs at={at} />
+      <ReceiptNudge at={at} onGo={() => { location.hash = '/request'; setOpened((n) => n + 1) }} />
       <div className={`toast ${toast?.bad ? 'bad' : ''}`} role="status" hidden={!toast}>{toast?.text}</div>
     </AppContext>
   )
