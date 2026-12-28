@@ -361,14 +361,24 @@ function HeroCheers({ all }: { all: Cheer[] }) {
   )
 }
 
-const FEW = 3
+const CHEERS_PER_PAGE = 5
 function Cheers({ all }: { all: Cheer[] }) {
-  const [more, setMore] = useState(false)
+  const [page, setPage] = useState(0)
+  const totalPages = Math.max(1, Math.ceil(all.length / CHEERS_PER_PAGE))
+  const curr = Math.min(page, totalPages - 1)
+  const start = curr * CHEERS_PER_PAGE
+  const items = all.slice(start, start + CHEERS_PER_PAGE)
   return (
     <section id="cheers">
       <h2>선배 한마디</h2>
-      <ul className="rows cheers">{(more ? all : all.slice(0, FEW)).map((c, i) => <li key={i}><span><Words text={c.text} /><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
-      {!more && all.length > FEW && <button type="button" className="ghost" onClick={() => setMore(true)}>더 보기</button>}
+      <ul className="rows cheers">{items.map((c, i) => <li key={start + i}><span><Words text={c.text} /><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
+      {totalPages > 1 && (
+        <div className="cheers-pager" role="navigation" aria-label="선배 한마디 페이지 이동">
+          <button type="button" className="ghost" disabled={curr === 0} onClick={() => setPage(curr - 1)}>이전</button>
+          <span className="cheers-page" aria-live="polite">{curr + 1} / {totalPages}</span>
+          <button type="button" className="ghost" disabled={curr >= totalPages - 1} onClick={() => setPage(curr + 1)}>다음</button>
+        </div>
+      )}
     </section>
   )
 }
