@@ -374,6 +374,28 @@ nav a[aria-current] .tab-ic {
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 6px 18px rgb(0 14 48 / 0.22);
 }
+.hero-cheers.has-nav {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px 9px;
+}
+.hero-cheer-nav {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.12);
+  color: rgb(255 255 255 / 0.9);
+  cursor: pointer;
+}
+.hero-cheer-nav:hover { background: rgb(255 255 255 / 0.22); }
+.hero-cheer-nav:active { background: rgb(255 255 255 / 0.28); }
+.hero-cheer-nav svg { width: 15px; height: 15px; display: block; }
 .hero-cheers::after {
   content: '';
   position: absolute;

@@ -278,29 +278,37 @@ function HeroCheers({ all }: { all: Cheer[] }) {
     }
   }
 
+  const move = (dir: 1 | -1) => {
+    if (len <= 1) return
+    clearSnap()
+    setDrag(null)
+    step(dir, 'swipe', 0)
+  }
+
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (len <= 1) return
     if (e.key === 'ArrowRight') {
       e.preventDefault()
-      clearSnap()
-      setDrag(null)
-      step(1, 'swipe', 0)
+      move(1)
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault()
-      clearSnap()
-      setDrag(null)
-      step(-1, 'swipe', 0)
+      move(-1)
     }
   }
 
   return (
     <div
-      className="hero-cheers"
+      className={`hero-cheers${len > 1 ? ' has-nav' : ''}`}
       role="region"
       aria-label="선배 한마디 슬라이드"
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPaused(true) }}
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPaused(false) }}
     >
+      {len > 1 && (
+        <button type="button" className="hero-cheer-nav" aria-label="이전 선배 한마디" onClick={() => move(-1)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </button>
+      )}
       <button
         type="button"
         className="hero-cheer-track"
@@ -355,6 +363,11 @@ function HeroCheers({ all }: { all: Cheer[] }) {
           )
         })}
       </button>
+      {len > 1 && (
+        <button type="button" className="hero-cheer-nav" aria-label="다음 선배 한마디" onClick={() => move(1)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+      )}
     </div>
   )
 }
