@@ -123,7 +123,7 @@ function Words({ text }: { text: string }) {
   return <q className="words">{lines.map((l, i) => <Fragment key={i}>{i > 0 && ' '}<span>{l}</span></Fragment>)}</q>
 }
 
-const SLIDE_MS = 4000
+const SLIDE_MS = 2500
 const DRAG_LOCK_PX = 8
 const SWIPE_MIN_PX = 42
 const SWIPE_VELOCITY = 0.45
