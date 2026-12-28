@@ -35,7 +35,7 @@ export async function readSession(token: string | undefined): Promise<Session | 
 }
 export const isAdmin = (s: Session | null) => !!s && !s.apiToken && config.admins.includes(s.email)
 
-/** 문의 REST API 전용 Bearer 토큰 확인. 32자 이상 설정됐을 때만 동작하며 고정 시간 비교로 검증한다. */
+/** 문의·긴급 멈춤 전용 Bearer 토큰 확인. 32자 이상 설정됐을 때만 동작하며 고정 시간 비교로 검증한다. */
 export function readAdminToken(authorization: string | undefined): Session | null {
   if (config.adminApiToken.length < 32 || !authorization) return null
   const m = /^Bearer\s+(\S+)$/i.exec(authorization.trim())

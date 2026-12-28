@@ -7,7 +7,7 @@ import { Fail, check } from './errors.ts'
 import type { Body } from './input.ts'
 import * as requests from './requests.ts'
 import * as rides from './rides.ts'
-import { publicState, saveSettings } from './settings.ts'
+import { publicState, saveSettings, setPaused } from './settings.ts'
 import { s3Storage, type Storage } from './storage.ts'
 import { join, needUser, setMail } from './users.ts'
 import { get, settle } from './db.ts'
@@ -99,7 +99,9 @@ const routes: Record<string, Route> = {
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); await note(c, { what: 'report', target: [c.id], about: [(await get<Report>(`REPORT#${c.id}`))?.againstId], detail: String(c.b.action).slice(0, 10) }); return admin.resolve(c.id, c.b) },
   'POST /api/admin/cheers/:id': async (c) => { needAdmin(c); const r = await requests.load(c.id); await note(c, { what: 'cheer', target: [c.id], about: [r.sponsorId] }); return requests.hideCheer(r) },
 
-  // 운영자 쿠키 또는 문의 전용 Bearer 토큰(ADMIN_API_TOKEN)으로 접근하는 문의 REST API
+  // 아래는 운영자 쿠키 또는 Bearer 토큰(ADMIN_API_TOKEN)으로 접근한다. 토큰으로는 긴급 멈춤과 문의만 된다.
+  // 멈추면 새 요청·연결·합승만 막히고, 이미 연결된 건은 그대로 진행된다.
+  'POST /api/admin/pause': async (c) => { needInquiryAdmin(c); await noteAdmin(c, { what: 'settings', detail: JSON.stringify({ paused: c.b.paused, reason: c.b.reason }).slice(0, 400) }); return setPaused(c.b.paused) },
   'GET /api/admin/inquiries': async (c) => { needInquiryAdmin(c); return inquiries.listAdmin(c.q.status, (rows) => noteAdmin(c, { what: 'inquiry', target: rows.map((r) => r.id), about: rows.map((r) => r.authorId), detail: 'list' }, true)) },
   'GET /api/admin/inquiries/:id': async (c) => { needInquiryAdmin(c); const r = await inquiries.load(c.id); await noteAdmin(c, { what: 'inquiry', target: [c.id], about: [r.authorId], detail: 'get' }); return inquiries.toAdminView(r) },
   'POST /api/admin/inquiries/:id': async (c) => { needInquiryAdmin(c); const r = await inquiries.load(c.id); await noteAdmin(c, { what: 'inquiry', target: [c.id], about: [r.authorId], detail: 'answer' }); return inquiries.answer(c.id, c.b) },

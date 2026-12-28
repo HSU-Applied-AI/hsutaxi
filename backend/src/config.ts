@@ -12,7 +12,7 @@ export const config = {
   /** 받을 계좌 암호화 전용 키. SESSION_SECRET과 분리해 관리한다. */
   payEncKey: env('PAY_ENC_KEY'),
   admins: env('ADMIN_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
-  /** 문의 REST API 전용 운영자 토큰(에이전트·자동화용). 32자 이상일 때만 켜지며 /api/admin/inquiries*만 허용한다. */
+  /** 에이전트·자동화용 운영자 토큰. 32자 이상일 때만 켜지며 문의(/api/admin/inquiries*)와 긴급 멈춤(/api/admin/pause)만 허용한다. */
   adminApiToken: env('ADMIN_API_TOKEN'),
   serviceName: env('SERVICE_NAME', '이어부기'),
   /** 알림 메일. 둘 다 있어야 보낸다. */

@@ -79,6 +79,15 @@ export async function publicState(includePreOpen = false) {
   }
 }
 
+/** 긴급 멈춤과 다시 열기. 다른 설정은 건드리지 않는다. rev를 올려, 그 전에 열어 둔 운영자 화면이 옛 값으로 덮어쓰지 못하게 한다. */
+export async function setPaused(paused: unknown) {
+  check(typeof paused === 'boolean', 'BAD_INPUT')
+  if ((await settings()).paused !== paused) await tx([[{ Update: {
+    TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'SET paused = :p ADD rev :one', ExpressionAttributeValues: { ':p': paused, ':one': 1 },
+  } }, 'CHANGED']])
+  return { paused }
+}
+
 /** 보낸 칸만 바꾼다. 화면이 읽을 때 받은 rev를 같이 보내면, 그사이 다른 운영자가 바꿨을 때 덮어쓰지 않고 CHANGED로 알린다. */
 export async function saveSettings(b: Body) {
   const s = await settings(), at = (k: 'openAt' | 'closeAt' | 'proofCloseAt') => (b[k] === undefined ? s[k] : time(b[k]))
