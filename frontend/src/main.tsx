@@ -60,7 +60,7 @@ function App() {
     const wake = () => { if (document.visibilityState === 'visible' && !isBusy()) void reload() }
     const poll = () => { if (document.visibilityState === 'visible' && !isBusy() && signedIn.current) void reload() }
     const onPageShow = () => { if (!isBusy()) void reload() } // iOS 크롬·사파리 bfcache 복귀 시 세션 재확인
-    const every = setInterval(poll, 60_000)
+    const every = setInterval(poll, 20_000)
     addEventListener('hashchange', move); document.addEventListener('visibilitychange', wake); addEventListener('pageshow', onPageShow)
     return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake); removeEventListener('pageshow', onPageShow) }
   }, [reload])

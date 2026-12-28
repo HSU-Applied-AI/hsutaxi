@@ -7,7 +7,7 @@ import type { Report } from './reports.ts'
 import * as requests from './requests.ts'
 import { findUser, reqIds } from './users.ts'
 
-/** 화면이 60초마다 부른다. 그 김에 밀린 일도 한다: 마감이 지난 연결 풀기, 동시에 올라와 서로 못 본 요청과 도움 잇기. */
+/** 화면이 20초마다 부른다. 그 김에 밀린 일도 한다: 마감이 지난 연결 풀기, 동시에 올라와 서로 못 본 요청과 도움 잇기. */
 export async function me(s: Session | null) {
   if (!s) return null
   const id = s.id, u = await findUser(id), base = { email: s.email, school: s.school, admin: isAdmin(s) }
