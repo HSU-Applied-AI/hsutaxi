@@ -224,7 +224,8 @@ function Pick({ label, hint, shot, onPick }: { label: string; hint: ReactNode; s
 function Receipt({ r }: { r: Req }) {
   const { say } = useApp(), { busy, run } = useRun(), w = WAY[r.way]
   const [kind, setKind] = useState<Kind>(r.kind ?? 'app'), [photo, setPhoto] = useState<Shot>(null), [attend, setAttend] = useState<Shot>(null)
-  const need = r.way === 'home' || kind === 'other', form = useRef<HTMLFormElement>(null)
+  const [pending, setPending] = useState<Record<string, FormDataEntryValue> | null>(null)
+  const need = r.way === 'home' || kind === 'other', form = useRef<HTMLFormElement>(null), confirmBox = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (jump.way === r.way) form.current?.scrollIntoView() }, [r.way]) // 알림 창에서 ‘지금 올리기’로 왔다
   const send = async (f: Record<string, FormDataEntryValue>) => {
     if (photo) await uploadPhoto(r.id, 'photo', photo.blob)
@@ -234,23 +235,49 @@ function Receipt({ r }: { r: Req }) {
   const submit = (f: Record<string, FormDataEntryValue>) => {
     if (!photo && !r.hasPhoto) say('영수증 사진을 골라 주세요', true)
     else if (need && !attend && !r.hasAttend) say('총회 참석 사진을 골라 주세요', true)
-    else void run(() => send(f), '영수증을 올렸어요')
+    else { setPending(f); confirmBox.current?.showModal() }
+  }
+  const closeConfirm = () => { confirmBox.current?.close(); setPending(null) }
+  const confirmSend = () => {
+    if (!pending) return
+    const f = pending
+    closeConfirm()
+    void run(() => send(f), '영수증을 올렸어요')
   }
   return (
-    <form ref={form} id="receipt" className="card" onSubmit={onSubmit(submit)}>
-      <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
-      <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
-      <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'
-        ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소와 카드번호는 가려 주세요.</>
-        : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>}</>} />
-      {need && <Pick label="총회 참석 사진" shot={attend} onPick={setAttend} hint={r.hasAttend ? '전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.' : '총회장이나 입장 확인표를 얼굴 없이 찍어 주세요. 입금을 확인하면 지워져요.'} />}
-      <Field label="실제로 낸 택시비" hint={`${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
-      <div className="pair">
-        <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>선택</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
-        <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
-      </div>
-      <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="(?:[\s\-]*\d){8,16}[\s\-]*" defaultValue={r.account} autoComplete="off" onInput={(e) => e.currentTarget.setCustomValidity('')} onInvalid={(e) => { if (!e.currentTarget.validity.valueMissing) e.currentTarget.setCustomValidity('계좌번호는 숫자 8~16자리로 적어 주세요') }} /></Field>
-      <button className="main wide" disabled={busy}>{busy ? '올리는 중…' : '올리기'}</button>
-    </form>
+    <>
+      <form ref={form} id="receipt" className="card" onSubmit={onSubmit(submit)}>
+        <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
+        <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
+        <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'
+          ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소와 카드번호는 가려 주세요.</>
+          : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>}</>} />
+        {need && <Pick label="총회 참석 사진" shot={attend} onPick={setAttend} hint={r.hasAttend ? '전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.' : '총회장이나 입장 확인표를 얼굴 없이 찍어 주세요. 입금을 확인하면 지워져요.'} />}
+        <Field label="실제로 낸 택시비" hint={`${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
+        <div className="pair">
+          <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>선택</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
+          <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>
+        </div>
+        <Field label="계좌번호" hint="맡은 선배에게만 보이고, 입금을 확인하면 지워져요"><input name="account" required inputMode="numeric" pattern="(?:[\s\-]*\d){8,16}[\s\-]*" defaultValue={r.account} autoComplete="off" onInput={(e) => e.currentTarget.setCustomValidity('')} onInvalid={(e) => { if (!e.currentTarget.validity.valueMissing) e.currentTarget.setCustomValidity('계좌번호는 숫자 8~16자리로 적어 주세요') }} /></Field>
+        <button className="main wide" disabled={busy}>{busy ? '올리는 중…' : '올리기'}</button>
+      </form>
+      <dialog ref={confirmBox} aria-label="계좌번호가 정확한가요?" onCancel={() => setPending(null)} onClick={(e) => { if (e.target === confirmBox.current) closeConfirm() }}>
+        <form onSubmit={(e) => { e.preventDefault(); confirmSend() }}>
+          <h2>계좌번호가 정확한가요?</h2>
+          <p>계좌번호에 오타가 있으면 선배님이 송금할 수 없어요. 마지막으로 한 번만 확인해 주세요.</p>
+          {pending && (
+            <div className="confirm-account">
+              <span>{String(pending.bank)} · 예금주 {String(pending.holder)}</span>
+              <strong>{String(pending.account)}</strong>
+              <span>요청 금액 {won(digits(pending.actual))}</span>
+            </div>
+          )}
+          <div className="row end">
+            <button type="button" className="ghost" onClick={closeConfirm}>다시 고치기</button>
+            <button type="submit" className="main" disabled={busy}>맞아요, 올리기</button>
+          </div>
+        </form>
+      </dialog>
+    </>
   )
 }

@@ -1331,6 +1331,17 @@ dialog::backdrop {
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
+.confirm-account {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 2px solid var(--blue);
+  border-radius: var(--r-sm);
+  background: var(--surface-tint);
+  text-align: center;
+}
+.confirm-account span { font-size: var(--text-sm); color: var(--soft); }
+.confirm-account strong { font-size: 1.25rem; color: var(--blue); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 
 .toast {
   position: fixed;

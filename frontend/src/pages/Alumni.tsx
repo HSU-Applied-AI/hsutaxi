@@ -69,7 +69,7 @@ function Offer() {
   )
 }
 
-const reasons = (r: Req) => [...(r.kind === 'other' ? ['날짜나 금액이 안 보여요'] : [`${WAY[r.way].did} 곳이나 시각이 안 보여요`, `한성대 근처에서 ${WAY[r.way].did} 택시가 아니에요`]), ...(r.hasAttend ? ['참석 사진이 총회장이 아닌 것 같아요'] : []), '사진이 흐려요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '계좌로 송금이 안 돼요', '기타']
+const reasons = (r: Req) => ['계좌로 송금이 안 돼요 (계좌번호·예금주 오류)', ...(r.kind === 'other' ? ['날짜나 금액이 안 보여요'] : [`${WAY[r.way].did} 곳이나 시각이 안 보여요`, `한성대 근처에서 ${WAY[r.way].did} 택시가 아니에요`]), ...(r.hasAttend ? ['참석 사진이 총회장이 아닌 것 같아요'] : []), '사진이 흐려요', '금액이 영수증과 달라요', '택시 영수증이 아니에요', '기타']
 
 function Claimed({ r }: { r: Req }) {
   const { say, state: s } = useApp(), { busy, run } = useRun()
@@ -85,6 +85,7 @@ function Claimed({ r }: { r: Req }) {
         <>
           <Notice title="도와주셔서 감사합니다, 선배님">오늘 받은 마음, 언젠가 저희도 후배에게 잇겠습니다.<br />보내시기 전에 영수증만 한번 잘 확인해 주세요.</Notice>
           {bank}
+          {s.now <= s.proofCloseAt && <Notice tone="warn" title="계좌번호가 틀리거나 영수증이 이상한가요?">아래 ‘영수증·계좌 수정 요청’을 누르면 후배에게 바로 메일·알림이 가서 수정할 수 있어요.</Notice>}
           <p>{won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
@@ -96,9 +97,9 @@ function Claimed({ r }: { r: Req }) {
             {r.hasAttend && <PhotoButton id={r.id} what="attend" />}
           </div>
           <div className="row">
-            {s.now <= s.proofCloseAt && <AskButton label="영수증 돌려보내기" kind="quiet" disabled={busy} title="왜 돌려보내나요?" text="후배가 이유를 보고 다시 올려요. 이미 보냈다면 누르지 마세요." yes="돌려보내기" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/return`, { reason: [f.reason, String(f.memo).trim()].filter(Boolean).join(' · ') }), '후배에게 알렸어요')}>
+            {s.now <= s.proofCloseAt && <AskButton label="영수증·계좌 수정 요청" kind="ghost" disabled={busy} title="후배에게 다시 요청할까요?" text="연결은 그대로 유지되고, 후배에게 메일과 사이트 알림이 바로 가요. 이미 보냈다면 누르지 마세요." yes="수정 요청 보내기" onYes={(f) => void run(() => api('POST', `/requests/${r.id}/return`, { reason: [f.reason, String(f.memo).trim()].filter(Boolean).join(' · ') }), '후배에게 알렸어요')}>
               <Field label="이유"><select name="reason">{reasons(r).map((x) => <option key={x}>{x}</option>)}</select></Field>
-              <Field label="덧붙일 말 (선택)"><input name="memo" maxLength={60} autoComplete="off" /></Field>
+              <Field label="덧붙일 말 (선택)"><input name="memo" maxLength={60} placeholder="예: 계좌번호 한 자리가 빠진 것 같아요" autoComplete="off" /></Field>
             </AskButton>}
             {release}<ReportButton target="request" id={r.id} /></div>
         </>
