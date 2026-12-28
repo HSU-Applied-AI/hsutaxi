@@ -18,8 +18,9 @@ export function RideTile() {
 }
 /** 지금 들어갈 수 있는 방. 목록은 재학생만 볼 수 있어서 따로 뗐다. 방이 없으면 아무것도 안 보인다. */
 function RideNow() {
-  const { state: s } = useApp(), all = useGet<Ride[]>('/rides').data?.filter((r) => r.way === 'home' && r.departAt > s.now)
-  const n = all?.filter((r) => r.people < 4).length
+  const { state: s } = useApp(), all = useGet<Ride[]>('/rides').data
+  const n = all?.filter((r) => r.way === 'home' && r.departAt > s.now && r.people < 4).length
+  // 한 사람은 한 방에만 들어간다. 학교로 오는 방이나 막 떠난 방에 있어도 다른 방에는 못 들어간다.
   if (all?.some((r) => r.joined)) return <span className="tag">참여 중인 방이 있어요</span>
   return n ? <span className="tag">지금 들어갈 수 있는 방 {n}개</span> : null
 }
