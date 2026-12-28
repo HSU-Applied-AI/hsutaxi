@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { goneId } from './auth.ts'
 import { cheerText, dropCheer, showCheer } from './cheers.ts'
-import { MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
-import { TableName, get, list, quietly, tx, type Step } from './db.ts'
+import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, REMIND_HOURS, WAYS, config } from './config.ts'
+import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
 import { cleanJpeg } from './jpeg.ts'
@@ -29,14 +29,14 @@ export type Request = {
   refused?: Set<string>
   /** 한 번 이어졌던 선배. 미리 돕기로는 다시 잇지 않는다. */
   avoid?: Set<string>
-  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; listKey?: string; listAt?: string
+  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; remindedAt?: string; doneAt?: string; autoDone?: boolean; listKey?: string; listAt?: string
 }
 export type What = 'photo' | 'attend'
-type Money = { used?: number; held?: number; linked?: number; done?: number; doneSum?: number; offerMaxSum?: number }
+type Money = { used?: number; held?: number; linked?: number; sentCount?: number; sentSum?: number; done?: number; doneSum?: number; offerMaxSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
-const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, remindedAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
@@ -110,16 +110,17 @@ export async function create(u: User, b: Body) {
 export async function withdraw(r: Request, st?: Storage) {
   const { req, got } = SLOT[r.way]
   const nextHeld = r.status === 'sent' ? Math.max(r.held ?? 0, cost(r)) : r.held
+  const wasSent = r.status === 'sent'
   const usedDelta = (nextHeld ?? 0) - reserved(r)
   const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
   const linkedDelta = r.sponsorId ? -1 : 0
-  const markGot = r.missedBefore || r.status === 'sent'
+  const markGot = r.missedBefore || wasSent
   const cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
   await tx([
-    change(r, { status: 'cancelled', photo: undefined, attend: undefined, ...noSponsor, ...(r.status === 'sent' ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
+    change(r, { status: 'cancelled', photo: undefined, attend: undefined, ...noSponsor, ...(wasSent ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
     dropPay(r.id), cleanup.step,
     [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${markGot ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(markGot ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
-    ...(usedDelta || linkedDelta || heldDelta ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta })] : []),
+    ...(usedDelta || linkedDelta || heldDelta || wasSent ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta, ...(wasSent ? { sentCount: -1, sentSum: -cost(r) } : {}) })] : []),
     ...(r.sponsorId ? unlink(r) : []),
   ])
   if (st) await cleanup.remove(st)
@@ -161,10 +162,11 @@ export async function link(r: Request, u: User, s: Settings, more: Step[] = [], 
 /** 연결을 풀고 다시 목록에 올린다. refuse면 그 선배는 이 요청을 다시 맡지 못한다. quit이면 영수증을 보고 스스로 끊은 횟수에 넣는다. */
 export async function reopen(r: Request, refuse = false, tell = true, quit = false) {
   const id = goneId(r.sponsorId!) // 식별값을 그대로 쌓아 두지 않는다
-  const nextHeld = r.status === 'sent' ? Math.max(r.held ?? 0, cost(r)) : r.held
+  const wasSent = r.status === 'sent'
+  const nextHeld = wasSent ? Math.max(r.held ?? 0, cost(r)) : r.held
   const usedDelta = (nextHeld ?? 0) - reserved(r)
   const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(r.status === 'sent' ? { missedBefore: true, held: nextHeld } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: usedDelta, linked: -1, held: heldDelta }), ...(r.status === 'sent' ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(wasSent ? { missedBefore: true, held: nextHeld } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: usedDelta, linked: -1, held: heldDelta, ...(wasSent ? { sentCount: -1, sentSum: -cost(r) } : {}) }), ...(wasSent ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
@@ -266,7 +268,8 @@ export async function markSent(u: User, id: unknown) {
   check(r.sponsorId === u.id, 'NOT_FOUND')
   if (r.status === 'sent' || r.status === 'done') return
   check(r.status === 'receipt', 'CHANGED')
-  await tx([change(r, { status: 'sent', sentAt: now() }), sponsor(u.id, r.id, 'paid'), ...(await keepPay(r.id, true))])
+  const sentAt = now()
+  await tx([change(r, { status: 'sent', sentAt, listKey: 'SENT', listAt: sentAt }), sponsor(u.id, r.id, 'paid'), money({ sentCount: 1, sentSum: cost(r) }), ...(await keepPay(r.id, true))])
   await notify(r.studentId)
 }
 /** 학생: 보냈다는데 안 들어왔다. 우리는 은행 기록을 볼 수 없으므로 선배에게 다시 확인을 청하고 운영자에게도 알린다. */
@@ -304,16 +307,65 @@ export async function setCheer(u: User, id: unknown, b: Body) {
 export async function hideCheer(r: Request) {
   if (r.cheer) await tx([change(r, { cheer: undefined, cheerOff: true }), dropCheer(r.id)])
 }
-/** 입금을 확인하면 계좌와 사진 열람을 끊고 두 사진을 파기한다. */
+/** 입금을 확인하면 계좌와 사진 열람을 끊고 두 사진을 파기한다. 선배 송금 완료 누적(sentCount·sentSum)은 그대로 둔다. */
+async function finish(r: Request, st: Storage, opts: { thanks?: string; autoDone?: boolean } = {}) {
+  const doneAt = now(), cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
+  await tx([
+    change(r, { status: 'done', doneAt, photo: undefined, attend: undefined, held: undefined, listKey: undefined, listAt: undefined, ...(opts.autoDone ? { autoDone: true } : {}), thanks: opts.thanks }),
+    dropPay(r.id), cleanup.step,
+    money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }),
+    ...(r.reportId ? [settleReport(r.reportId)] : []),
+    ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : []),
+  ])
+  await cleanup.remove(st)
+  await (opts.autoDone ? notify(r.studentId, r.sponsorId) : notify(r.sponsorId))
+}
+
 export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   const r = await load(id)
   check(r.studentId === u.id, 'NOT_FOUND')
   if (r.status === 'done') return
   check(r.status === 'sent', 'CHANGED')
-  const doneAt = now(), cleanup = photoRemoval([r.photo, r.attend, uploadKey(r, 'photo'), uploadKey(r, 'attend')])
-  await tx([change(r, { status: 'done', doneAt, photo: undefined, attend: undefined, held: undefined, thanks: text(b.thanks ?? '', 0, 100) || undefined }), dropPay(r.id), cleanup.step, money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }), ...(r.reportId ? [settleReport(r.reportId)] : []), ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : [])])
-  await cleanup.remove(st)
-  await notify(r.sponsorId)
+  await finish(r, st, { thanks: text(b.thanks ?? '', 0, 100) || undefined })
+}
+
+/**
+ * 송금 표시 후 확인이 없는 요청을 훑는다(listed 색인의 SENT만 조회, Scan 없음).
+ * - 12시간 경과 & 미알림: 알림 메일 1회 발송
+ * - 24시간 경과 & '안 들어왔어요'·미처리 선배 신고 없음: 자동 입금 확인 및 계좌·사진 삭제
+ */
+export async function sweepSent(st: Storage, at = Date.now(), max = 25) {
+  const rows = await list<{ id: string; listAt: string }>('SENT', ' ', 500, false)
+  const due = rows.filter((x) => at - Date.parse(x.listAt) >= REMIND_HOURS * 3600e3)
+  let reminded = 0, confirmed = 0, skipped = 0
+  if (!due.length) return { reminded, confirmed, skipped }
+  const openReports = await list<{ target?: string; targetId?: string; against?: string }>('REPORT')
+  const disputed = new Set(openReports.filter((x) => x.target === 'request' && x.against === 'sponsor' && x.targetId).map((x) => x.targetId!))
+  for (const item of due.slice(0, max)) {
+    try {
+      await settle(async () => {
+        const r = await get<Request>(`REQ#${item.id}`)
+        if (!r || r.status !== 'sent' || !r.sentAt || r.missingAt || disputed.has(r.id)) { skipped++; return }
+        const ageMs = at - Date.parse(r.sentAt)
+        if (ageMs >= AUTO_CONFIRM_HOURS * 3600e3) {
+          await finish(r, st, { autoDone: true })
+          confirmed++
+        } else if (ageMs >= REMIND_HOURS * 3600e3 && !r.remindedAt) {
+          await tx([change(r, { remindedAt: new Date(at).toISOString() })])
+          await notify(r.studentId)
+          reminded++
+        } else {
+          skipped++
+        }
+      })
+    } catch (e) {
+      if (e instanceof Fail) skipped++
+      else console.error(JSON.stringify({ sweep: 'sent', error: (e as Error).name }))
+    }
+  }
+  const summary = { sweep: 'sent', reminded, confirmed, skipped }
+  console.log(JSON.stringify(summary))
+  return { reminded, confirmed, skipped }
 }
 
 export async function myRows(u: User) {
@@ -327,7 +379,7 @@ export async function mine(u: User) {
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
   return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
     id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
-    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
+    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
     ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
     ...(see(r) ? await livePay(r.id) : {}),
   })))

@@ -164,4 +164,7 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
     return { statusCode: 500, headers: { ...headers, 'cache-control': 'no-store' }, body: JSON.stringify({ error: 'SERVER' }) }
   }
 }
-export const handler = (e: APIGatewayProxyEventV2) => respond(e, s3Storage)
+export const handler = (e: APIGatewayProxyEventV2 | { source?: string }) =>
+  'source' in e && e.source === 'aws.events'
+    ? requests.sweepSent(s3Storage)
+    : respond(e as APIGatewayProxyEventV2, s3Storage)

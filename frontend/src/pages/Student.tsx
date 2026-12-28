@@ -101,6 +101,7 @@ function Mine({ r }: { r: Req }) {
           <h2>입금을 확인해 주세요</h2>
           <Sponsor r={r} />
           <p>선배가 {won(r.amount!)}을 보냈다고 알렸어요. 입금을 확인하면 계좌 정보를 삭제하고 {r.hasAttend ? '영수증과 참석 사진을' : '영수증 사진을'} 바로 가린 뒤 삭제해요.</p>
+          <p className="hint">보낸 뒤 12시간 안에 확인이 없으면 알림 메일을 보내고, 24시간 동안 ‘안 들어왔어요’나 신고가 없으면 자동으로 입금 확인 처리해요.</p>
           <form onSubmit={onSubmit((f) => void run(() => api('POST', `/requests/${r.id}/confirm`, { thanks: f.thanks }), '입금을 확인했고, 계좌와 사진 열람을 막았어요.'))}>
             <Field label="선배에게 한마디 (선택)" hint="이름이나 연락처는 적지 마세요"><textarea name="thanks" maxLength={100} rows={2} /></Field>
             <button className="main wide" disabled={busy}>입금 확인</button>
@@ -122,6 +123,7 @@ function Mine({ r }: { r: Req }) {
           <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>택시비를 받았어요</h2>
           <p>{sponsorDid(r)} {won(r.amount!)}을 보냈어요</p>
+          {r.autoDone && <p className="hint">24시간 동안 신고가 없어 자동으로 입금 확인 처리됐어요.</p>}
           {r.thanks && <blockquote>{r.thanks}</blockquote>}
         </section>
       )}

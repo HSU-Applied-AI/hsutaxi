@@ -92,3 +92,24 @@ resource "aws_lambda_permission" "purge" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.purge[0].arn
 }
+
+# 송금 표시 후 12시간 알림 메일·24시간 무응답 자동 입금 확인(listed 색인 SENT만 조회)
+resource "aws_cloudwatch_event_rule" "sweep_sent" {
+  name                = "${var.name}-sweep-sent"
+  description         = "송금 표시 12시간 알림 메일 및 24시간 무응답 자동 입금 확인"
+  schedule_expression = "rate(15 minutes)"
+}
+
+resource "aws_cloudwatch_event_target" "sweep_sent" {
+  rule      = aws_cloudwatch_event_rule.sweep_sent.name
+  target_id = "api-lambda-sweep-sent"
+  arn       = aws_lambda_function.api.arn
+}
+
+resource "aws_lambda_permission" "sweep_sent" {
+  statement_id  = "AllowSweepSentFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.sweep_sent.arn
+}

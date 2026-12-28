@@ -7,6 +7,8 @@ export type Status = 'open' | 'claimed' | 'receipt' | 'sent' | 'done'
 export type State = {
   now: string; openAt: string; closeAt: string; proofCloseAt: string; paused: boolean; perPerson: number; totalCap: number
   waiting: number; linked: number; done: number; doneSum: number
+  /** 매칭된 총 누적 금액(분쟁 유보액 제외), 선배가 송금 완료를 누른 누적 건수·금액(입금 확인 건 포함) */
+  matchedSum?: number; sentCount?: number; sentSum?: number
   /** 가입자 현황 (전체 · 학교 인증 재학생 · 선배). 초기값 보정 전에는 undefined */
   members?: number; students?: number; alumni?: number
   /** 미리 돕겠다고 올려 둔 선배 수와 남은 약속 최대 금액 합계 (실제 입금 완료와 분리) */
@@ -20,7 +22,7 @@ export type Req = {
   id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; hasPhoto: boolean; thanks?: string
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 이체 내역 */
   kind?: Kind; hasAttend?: boolean
-  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; canRematch: boolean; bank?: string; account?: string; holder?: string
+  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; autoDone?: boolean; canRematch: boolean; bank?: string; account?: string; holder?: string
   /** 선배가 영수증을 돌려보낸 이유와 시각, 연결이 풀려 다시 찾기 시작한 시각 */
   returned?: string; returnedAt?: string; reopenedAt?: string
   /** 학생이 안 들어왔다고 한 시각, 선배가 다시 확인한 시각, 이 일로 이미 한 번 선배를 바꿨는지 */
@@ -40,7 +42,9 @@ export type Inquiry = {
   id: string; secret: boolean; title: string; body?: string; authorLabel: string; createdAt: string
   answered: boolean; answer?: string; answeredAt?: string; mine: boolean; canDelete: boolean
 }
-export type Admin = Omit<State, 'cheers'> & { used: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[]; inquiriesWaiting?: number }
+export type StageKey = Status | 'cancelled'
+export type StageStat = { count: number; sum: number }
+export type Admin = Omit<State, 'cheers'> & { used: number; held?: number; rev: number; reports: Report[]; cheers: (Cheer & { id: string })[]; inquiriesWaiting?: number; stages?: Record<StageKey, StageStat> }
 
 const MESSAGES: Record<string, string> = {
   LOGIN_REQUIRED: '로그인이 풀렸어요. 다시 로그인해 주세요.', PROFILE_REQUIRED: '먼저 가입해 주세요', BANNED: '이용이 제한된 계정이에요. 운영자에게 문의해 주세요.',

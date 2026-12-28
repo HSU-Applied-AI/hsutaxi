@@ -149,11 +149,11 @@ test('미입금 재배정 후 한도 경계·미송금 포기·취소·반복 �
   await (await import('../src/requests.ts')).withdraw(await row(id1))
   assert.deepEqual(await totals(), [30000, 1, 0]); assert.equal((await op('GET /api/admin')).held, 18000)
 
-  // 정상 정산(s3)은 그대로 입금 확인되고 used·doneSum·done이 맞는다
+  // 정상 정산(s3)은 그대로 입금 확인되고 used·doneSum·done과 sentCount·sentSum이 맞는다
   await upload(s3, id3); await s3(`POST /api/requests/${id3}/receipt`, paper({ actual: 12000 }))
   await a3(`POST /api/requests/${id3}/sent`); await s3(`POST /api/requests/${id3}/confirm`)
   const admin = await op('GET /api/admin')
-  assert.deepEqual([admin.used, admin.held, admin.linked, admin.done, admin.doneSum], [30000, 18000, 1, 1, 12000])
+  assert.deepEqual([admin.used, admin.held, admin.linked, admin.sentCount, admin.sentSum, admin.done, admin.doneSum], [30000, 18000, 1, 1, 12000, 1, 12000])
 })
 
 test('송금 전 일반 취소·포기는 한도를 전액 돌려준다', async () => {

@@ -1,7 +1,8 @@
+import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId, isReviewKey, reviewKey } from './auth.ts'
 import { adminCheers } from './cheers.ts'
 import { waitingCount as waitingInquiries } from './inquiries.ts'
-import { TableName, get, list, tx } from './db.ts'
+import { TableName, db, get, list, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
@@ -69,14 +70,47 @@ export async function reviewPhoto(id: string, key: unknown, what: What, st: Stor
   return photo(null, true, r.targetId, what, st)
 }
 
+/** 운영 화면용 단계별 건수·금액. 개인정보 없이 상태와 금액 칸만 읽는다. */
+type StageKey = Request['status']
+type StageStat = { count: number; sum: number }
+async function stageCounts(): Promise<Record<StageKey, StageStat>> {
+  const out: Record<StageKey, StageStat> = {
+    open: { count: 0, sum: 0 },
+    claimed: { count: 0, sum: 0 },
+    receipt: { count: 0, sum: 0 },
+    sent: { count: 0, sum: 0 },
+    done: { count: 0, sum: 0 },
+    cancelled: { count: 0, sum: 0 },
+  }
+  let start: Record<string, any> | undefined
+  do {
+    const r = await db.send(new ScanCommand({
+      TableName,
+      FilterExpression: 'begins_with(pk, :p)',
+      ProjectionExpression: '#st, estimate, amount',
+      ExpressionAttributeNames: { '#st': 'status' },
+      ExpressionAttributeValues: { ':p': 'REQ#' },
+      ExclusiveStartKey: start,
+    }))
+    for (const item of (r.Items ?? []) as Partial<Request>[]) {
+      if (item.status && item.status in out) {
+        out[item.status].count += 1
+        out[item.status].sum += cost({ estimate: item.estimate ?? 0, amount: item.amount })
+      }
+    }
+    start = r.LastEvaluatedKey
+  } while (start)
+  return out
+}
+
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
-  const [state, s, reports, cheers, inquiriesWaiting] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers(), waitingInquiries()])
+  const [state, s, reports, cheers, inquiriesWaiting, stages] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers(), waitingInquiries(), stageCounts()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
     return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
-  return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting }
+  return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting, stages }
 }
 
 /** 가입해 있는 사람을 막고, 그 사람의 요청·맡은 후배·미리 돕기·합승 방을 정리한다. */

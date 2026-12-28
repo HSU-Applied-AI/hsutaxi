@@ -20,9 +20,25 @@ export function Admin() {
       <dl className="stats">
         <div><dt>기다리는 후배</dt><dd>{d.waiting}명</dd></div>
         <div><dt>연결된 후배</dt><dd>{d.linked}명</dd></div>
+        <div><dt>선배 송금 표시</dt><dd>{d.sentCount ?? 0}건 · {won(d.sentSum ?? 0)}</dd></div>
         <div><dt>입금 확인</dt><dd>{d.done}명 · {won(d.doneSum)}</dd></div>
         <div><dt>맡기로 한 금액</dt><dd>{won(d.used)} / {won(d.totalCap)}</dd><progress max={d.totalCap || 1} value={d.used} aria-label="전체 한도 중 쓴 몫" /></div>
       </dl>
+
+      {d.stages && (
+        <section>
+          <h2>진행 단계별 현황</h2>
+          <dl className="stage-grid card">
+            <div><dt>대기</dt><dd>{d.stages.open.count}건</dd><small>{won(d.stages.open.sum)}</small></div>
+            <div><dt>영수증 대기</dt><dd>{d.stages.claimed.count}건</dd><small>{won(d.stages.claimed.sum)}</small></div>
+            <div><dt>송금 대기</dt><dd>{d.stages.receipt.count}건</dd><small>{won(d.stages.receipt.sum)}</small></div>
+            <div><dt>송금 표시</dt><dd>{d.stages.sent.count}건</dd><small>{won(d.stages.sent.sum)}</small></div>
+            <div><dt>입금 확인</dt><dd>{d.stages.done.count}건</dd><small>{won(d.stages.done.sum)}</small></div>
+            <div><dt>취소됨</dt><dd>{d.stages.cancelled.count}건</dd><small>{won(d.stages.cancelled.sum)}</small></div>
+          </dl>
+          <p className="hint">가입 {d.members ?? '-'}명(재학생 {d.students ?? '-'} · 선배 {d.alumni ?? '-'}) · 미리 돕기 {d.offers ?? 0}건(최대 {won(d.offerMaxSum ?? 0)})</p>
+        </section>
+      )}
 
       <section>
         <h2>문의 게시판 <span className="count">대기 {d.inquiriesWaiting ?? 0}건</span></h2>

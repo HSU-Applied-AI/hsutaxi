@@ -61,7 +61,22 @@ function pair() {
 const taken = () => rows.filter((r) => r.status !== 'open')
 const state = (): State => {
   const done = rows.filter((r) => r.status === 'done')
-  return { now: at(0), ...settings, waiting: rows.length - taken().length, linked: taken().length, done: done.length, doneSum: done.reduce((s, r) => s + cost(r), 0), offers: offers.length, cheers: cheers().map(({ text, year }) => ({ text, year })) }
+  const sentAll = rows.filter((r) => r.status === 'sent' || r.status === 'done')
+  const matchedSum = taken().reduce((s, r) => s + cost(r), 0)
+  return {
+    now: at(0), ...settings,
+    waiting: rows.length - taken().length,
+    linked: taken().length,
+    matchedSum,
+    sentCount: sentAll.length,
+    sentSum: sentAll.reduce((s, r) => s + cost(r), 0),
+    done: done.length,
+    doneSum: done.reduce((s, r) => s + cost(r), 0),
+    members: 100, students: 60, alumni: 40,
+    offers: offers.length,
+    offerMaxSum: offers.reduce((s, o) => s + o.max * o.left, 0),
+    cheers: cheers().map(({ text, year }) => ({ text, year })),
+  }
 }
 const cheers = () => rows.filter((r) => r.status === 'done' && r.cheer).sort((a, b) => b.doneAt!.localeCompare(a.doneAt!)).map((r) => ({ id: r.id, text: r.cheer!, year: r.sponsorYear }))
 
@@ -127,7 +142,10 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       return { id: made }
     }
     case 'POST /inquiries/:id/delete': inquiries = inquiries.filter((x) => x.id !== id || (x.authorId !== who && who !== 'admin')); return null
-    case 'GET /admin': return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), rev: 0, reports: [...reports], cheers: cheers(), inquiriesWaiting: inquiries.filter((x) => !x.answered).length }
+    case 'GET /admin': {
+      const stat = (st: string) => { const list = rows.filter((x) => x.status === st); return { count: list.length, sum: list.reduce((s, x) => s + cost(x), 0) } }
+      return { ...state(), used: taken().reduce((s, x) => s + cost(x), 0), held: 0, rev: 0, reports: [...reports], cheers: cheers(), inquiriesWaiting: inquiries.filter((x) => !x.answered).length, stages: { open: stat('open'), claimed: stat('claimed'), receipt: stat('receipt'), sent: stat('sent'), done: stat('done'), cancelled: { count: 0, sum: 0 } } }
+    }
     case 'GET /admin/inquiries': return { inquiries: inquiries.map(({ authorId: _a, ...x }) => x), waiting: inquiries.filter((x) => !x.answered).length, total: inquiries.length }
     case 'PUT /admin/:id': Object.assign(settings, b); return null
     case 'DELETE /admin/:id/' + act: if (id === 'inquiries') { inquiries = inquiries.filter((x) => x.id !== act); return null } break

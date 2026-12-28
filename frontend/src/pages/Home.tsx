@@ -12,7 +12,9 @@ function Num({ value, unit = '명' }: { value?: number; unit?: string }) {
 
 export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
-  const activeLinked = Math.max(0, s.linked - s.done)
+  const sentCount = s.sentCount ?? 0
+  const activeLinked = Math.max(0, s.linked - sentCount)
+  const reached100 = typeof s.members === 'number' && s.members >= 100
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}부터 택시비 요청과 후배 매칭이 시작돼요`
     : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
@@ -37,7 +39,10 @@ export function Home() {
 
       <section className="card now" aria-label="지금 상황">
         <div className="now-members">
-          <strong className="now-subhead">가입자 현황</strong>
+          <div className="now-head-row">
+            <strong className="now-subhead">가입자 현황</strong>
+            {reached100 && <span className="milestone-badge">100명 돌파!</span>}
+          </div>
           <dl className="sign now-sign">
             <div><dt>전체 가입</dt><dd><Num value={s.members} /></dd></div>
             <div className="accent"><dt>재학생(인증)</dt><dd><Num value={s.students} /></dd></div>
@@ -47,25 +52,29 @@ export function Home() {
         </div>
         <dl className="sign">
           <div><dt>기다리는 후배</dt><dd><Num value={s.waiting} /></dd></div>
-          <div className="accent"><dt>연결됨</dt><dd><Num value={activeLinked} /></dd></div>
-          <div><dt>입금 완료</dt><dd><Num value={s.done} /></dd></div>
+          <div className="accent"><dt>연결됨</dt><dd><Num value={activeLinked} unit="건" /></dd></div>
+          <div><dt>송금 완료</dt><dd><Num value={s.sentCount} unit="건" /></dd></div>
         </dl>
         <div className="money-grid">
-          <div className="money-box promise">
-            <span className="money-label">미리 돕기 약속 <small>(송금 전 최대)</small></span>
+          <div className="money-box matched">
+            <span className="money-label">매칭된 총 누적 금액 <small>(선배 연결 합계)</small></span>
             <div className="money-val">
-              <span>{typeof s.offers === 'number' ? `${s.offers.toLocaleString('ko-KR')}명` : '조회 불가'}</span>
-              <strong><Num value={s.offerMaxSum} unit="원" /></strong>
+              <span>{s.linked.toLocaleString('ko-KR')}건</span>
+              <strong><Num value={s.matchedSum} unit="원" /></strong>
             </div>
           </div>
           <div className="money-box done">
-            <span className="money-label">입금 확인 완료 <small>(실제 입금)</small></span>
+            <span className="money-label">선배 송금 완료 <small>(송금 표시 누적)</small></span>
             <div className="money-val">
-              <span>{s.done.toLocaleString('ko-KR')}명</span>
-              <strong><Num value={s.doneSum} unit="원" /></strong>
+              <span>{sentCount.toLocaleString('ko-KR')}건</span>
+              <strong><Num value={s.sentSum} unit="원" /></strong>
             </div>
           </div>
         </div>
+        <p className="now-note">선배가 ‘송금 완료’를 누른 누적 기준 · 실제 은행 이체와 시차가 있을 수 있어요</p>
+        {typeof s.offers === 'number' && s.offers > 0 && (
+          <p className="offer-line">자동 연결 대기 선배 <strong>{s.offers.toLocaleString('ko-KR')}명</strong> · 조건이 맞는 요청이 올라오면 바로 이어져요</p>
+        )}
         {line && <p className="hint">{line}</p>}
       </section>
 

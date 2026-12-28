@@ -36,6 +36,10 @@ export const MAX_QUITS = 3
 export const REMATCH_HOURS = 3
 /** ‘안 들어왔어요’를 누른 뒤 이 시간이 지나도 해결되지 않으면 다른 선배를 찾을 수 있다. */
 export const MISSING_MINUTES = 30
+/** 선배가 보냈다고 표시한 뒤 학생이 확인하지 않으면 이 시간이 지나서 알림 메일을 보낸다. */
+export const REMIND_HOURS = 12
+/** 선배가 보냈다고 표시한 뒤 이 시간이 지나도 ‘안 들어왔어요’나 신고가 없으면 자동으로 입금 확인 처리한다. */
+export const AUTO_CONFIRM_HOURS = 24
 
 /** 선배가 보냈다고 한 뒤 학생이 확인하지 않아도 이 날수가 지나면 계좌를 지운다. */
 export const ACCOUNT_DAYS = 3

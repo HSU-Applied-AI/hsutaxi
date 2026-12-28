@@ -56,7 +56,7 @@ export async function get<T>(pk: string): Promise<T | undefined> {
  * 시험용 표는 이대로 만든다. 배포 쪽(infra/data.tf)이 전부 복사해도 돌아가지만, 똑같이 줄여야 개인정보가 덜 퍼진다.
  */
 export const LISTED = ['id', 'way', 'place', 'area', 'estimate', 'amount', 'photo', 'refused', 'max', 'target', 'targetId', 'reason', 'against', 'againstId', 'meet', 'who', 'hostId', 'members', 'people', 'fare']
-/** 목록 색인: OPEN(기다리는 요청) · RIDE(합승 방) · REPORT(안 본 신고) · OFFER(미리 돕기) · LOG(운영자 기록) · CHEER(선배 한마디). newest면 최근 것부터 */
+/** 목록 색인: OPEN(기다리는 요청) · SENT(선배 송금 표시 후 확인 대기) · RIDE(합승 방) · REPORT(안 본 신고) · OFFER(미리 돕기) · LOG(운영자 기록) · CHEER(선배 한마디). newest면 최근 것부터 */
 export async function list<T>(listKey: string, from = ' ', max = 500, newest = false): Promise<T[]> {
   const out: T[] = []
   let start: Record<string, any> | undefined

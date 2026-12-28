@@ -26,16 +26,16 @@ function cutIn(fn: () => Promise<unknown>) {
 async function audit(S: number, A: number) {
   const users = await Promise.all([...Array.from({ length: S }, (_, i) => `s${i}`), ...Array.from({ length: A }, (_, i) => `a${i}`)].map((i) => get<any>(`USER#${i}`)))
   const ids = new Set(users.flatMap((u) => [u.homeReq, u.comeReq, ...(u.claims ?? [])]).filter(Boolean)), rows = await Promise.all([...ids].map((i) => get<any>(`REQ#${i}`)))
-  const held = rows.filter((r) => r.sponsorId), done = rows.filter((r) => r.status === 'done'), cost = (r: any) => r.amount ?? r.estimate, sum = (l: any[]) => l.reduce((n, r) => n + cost(r), 0)
+  const held = rows.filter((r) => r.sponsorId), done = rows.filter((r) => r.status === 'done'), sentAll = rows.filter((r) => r.status === 'sent' || r.status === 'done'), cost = (r: any) => r.amount ?? r.estimate, sum = (l: any[]) => l.reduce((n, r) => n + cost(r), 0)
   const s = await get<any>('SETTINGS')
-  assert.deepEqual({ used: s.used, linked: s.linked, done: s.done, doneSum: s.doneSum }, { used: sum(held), linked: held.length, done: done.length, doneSum: sum(done) })
+  assert.deepEqual({ used: s.used, linked: s.linked, sentCount: s.sentCount ?? 0, sentSum: s.sentSum ?? 0, done: s.done, doneSum: s.doneSum }, { used: sum(held), linked: held.length, sentCount: sentAll.length, sentSum: sum(sentAll), done: done.length, doneSum: sum(done) })
   assert.ok(s.used <= s.totalCap)
   for (const u of users) {
     const mine = held.filter((r) => r.sponsorId === u.id)
     assert.deepEqual([...(u.claims ?? [])].sort(), mine.map((r) => r.id).sort()); assert.equal(u.unsent, mine.filter((r) => ['claimed', 'receipt'].includes(r.status)).length); assert.ok(u.unsent <= 3)
     for (const [way, id] of [['home', u.homeReq], ['come', u.comeReq]]) if (id) { const r = rows.find((x) => x.id === id); assert.deepEqual([r.studentId, r.way], [u.id, way]) }
   }
-  for (const r of rows) { assert.equal(!!r.listKey, r.status === 'open'); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); const pay = await get(`PAY#${r.id}`); if (['done', 'cancelled'].includes(r.status)) assert.equal(pay, undefined); if (['receipt', 'sent'].includes(r.status)) assert.ok(pay) }
+  for (const r of rows) { assert.equal(r.listKey, r.status === 'open' ? 'OPEN' : r.status === 'sent' ? 'SENT' : undefined); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); const pay = await get(`PAY#${r.id}`); if (['done', 'cancelled'].includes(r.status)) assert.equal(pay, undefined); if (['receipt', 'sent'].includes(r.status)) assert.ok(pay) }
 }
 
 test('맡는 순간 운영자가 멈추면 한도가 찼다고 하지 않고 멈췄다고 알린다', async () => {
