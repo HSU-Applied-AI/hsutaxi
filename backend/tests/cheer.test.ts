@@ -33,10 +33,10 @@ test('남의 요청이나 보내기 전에는 못 쓰고, 연락처·주소·긴
   assert.equal(await a(`${url}/cheer`, { cheer: '가'.repeat(61) }), 'BAD_INPUT'); assert.equal(await a(`${url}/cheer`, { cheer: '2026년 12월 28일, 18학번이 응원해요!' }), null)
 })
 
-test('최근 것부터 스무 개만 나간다', async () => {
+test('최근 것부터 이백 개만 나간다', async () => {
   const { showCheer } = await import('../src/cheers.ts'), { tx } = await import('../src/db.ts')
-  for (let i = 0; i < 23; i++) await tx([showCheer(`x${i}`, `말${i}`, undefined, new Date(Date.UTC(2026, 11, 28, 0, i)).toISOString())])
-  const c = await shown(); assert.equal(c.length, 20); assert.deepEqual(c[0], { text: '말22' })
+  for (let i = 0; i < 203; i++) await tx([showCheer(`x${i}`, `말${i}`, undefined, new Date(Date.UTC(2026, 11, 28, 0, i)).toISOString())])
+  const c = await shown(); assert.equal(c.length, 200); assert.deepEqual(c[0], { text: '말202' })
 })
 
 test('운영자만 내릴 수 있고, 내린 뒤에는 다시 쓸 수 없다', async () => {
