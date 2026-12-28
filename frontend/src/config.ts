@@ -5,8 +5,6 @@ export const SCHOOL_DOMAIN = 'hansung.ac.kr'
 export const CONSENT_VERSION = '2026-12-26 개정'
 /** 학교 쪽에서 택시를 타거나 내릴 수 있는 곳. 한성대에서 한성대입구역(직선 약 800m)과 창신역(약 500m)까지다. 휴대폰 위치는 쓰지 않는다. 바꾸면 서버 목록도 함께 고친다. */
 export const PLACES = ['한성대 정문', '한성대 후문', '한성대입구역', '창신역', '학교와 두 역 사이 길']
-/** 선배 한 명이 아직 안 보낸 채 동시에 맡을 수 있는 후배 수. 바꾸면 서버(backend/src/config.ts)도 같이 바꾼다. */
-export const MAX_UNSENT_CLAIMS = 5
 /** 선배와 연결되고 이 시간이 지나도 영수증을 안 올렸으면 알림 창을 띄운다. 바꾸면 서버(backend/src/config.ts)도 같이 바꾼다. */
 export const NUDGE_HOURS = 1
 /** 영수증에 적힌 주소를 견줘 볼 동네 이름 */

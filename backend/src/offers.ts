@@ -1,5 +1,5 @@
 import { goneId } from './auth.ts'
-import { MAX_QUITS, MAX_UNSENT_CLAIMS, config } from './config.ts'
+import { HARD, MAX_QUITS, config } from './config.ts'
 import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { won, type Body } from './input.ts'
@@ -19,11 +19,12 @@ export async function mine(u: User) {
 
 export async function save(u: User, b: Body) {
   const s = await settings()
-  const max = won(b.max, 1000, s.perPerson, 'OVER_LIMIT'), left = won(b.count, 1, MAX_UNSENT_CLAIMS), createdAt = new Date().toISOString(), tag = `${max}/${left}`
+  // 사람 수 제한은 없다. 약속한 돈이 전체 한도를 넘을 때만 막는다.
+  const max = won(b.max, 1000, s.perPerson, 'OVER_LIMIT'), left = won(b.count, 1, Math.floor(HARD.totalCap / max)), createdAt = new Date().toISOString(), tag = `${max}/${left}`
   // 두 번 눌러 두 배로 돕게 되는 일을 막는다. 첫 번째 것이 이미 이어져 사라졌어도 같은 클릭이면 다시 올리지 않는다.
   const recent = new Date(Date.now() - SAME_CLICK).toISOString()
   if (u.offerTag === tag && u.offeredAt! > recent) return
-  check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS')
+  check(!s.paused, 'PAUSED'); check(createdAt <= s.proofCloseAt, 'CLOSED'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS')
   const prev = await get<Offer>(key(u.id).pk)
   const delta = max * left - (prev ? prev.max * prev.left : 0)
   const cnt = bumpCounts({ offerMaxSum: delta })
@@ -64,9 +65,13 @@ async function pair(reqId: string, sponsorId: string) {
     : [{ Delete: { TableName, Key: key(sponsorId), ...same, ExpressionAttributeValues: was } }, 'OFFER_GONE']
   await link(r, u, s, [use], { offerMaxSum: -o.max })
 }
-/** 이어졌으면 true. stop에 든 이유면 더 찾지 않는다. */
+/** 한 번에 이만큼(ms)만 잇는다. 여러 명을 약속해도 함수 제한 시간(10초)을 넘지 않고, 나머지는 화면이 30초마다 다시 읽을 때 잇는다. */
+const BUDGET = 5000
+/** 하나씩 잇는다. stop에 든 이유면 더 찾지 않는다. */
 async function each<T>(rows: T[], one: (row: T) => Promise<void>, stop: string[], once: boolean) {
+  const until = Date.now() + BUDGET
   for (const row of rows) {
+    if (Date.now() > until) return
     try { await settle(() => one(row)); if (once) return } catch (e) {
       if (!(e instanceof Fail)) throw e
       if (['PAUSED', 'NOT_YET', 'CLOSED', 'TOTAL_FULL', ...stop].includes(e.code)) return
@@ -85,5 +90,5 @@ export const matchOffer = (sponsorId: string) => quietly('match', async () => {
   const o = await get<Offer>(key(sponsorId).pk)
   if (!o) return
   const fit = (await list<Request>('OPEN')).filter((r) => cost(r) <= o.max)
-  await each(fit, (r) => pair(r.id, sponsorId), ['OFFER_GONE', 'TOO_MANY_CLAIMS', 'TOO_MANY_QUITS'], false)
+  await each(fit, (r) => pair(r.id, sponsorId), ['OFFER_GONE', 'TOO_MANY_QUITS'], false)
 })

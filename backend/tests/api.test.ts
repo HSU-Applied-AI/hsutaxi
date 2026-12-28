@@ -109,13 +109,12 @@ test('여럿이 한꺼번에 맡아도 전체 한도를 넘지 않는다', async
   assert.ok(used <= 100000); assert.equal(used, got.filter((g) => g === null).length * 20000); assert.equal(linked * 20000, used)
 })
 
-test('한 선배가 안 보낸 채 여섯 건을 쥐지 못한다', async () => {
-  const a = await joinAs('a1', 'alumni'), ids: string[] = []
-  for (let i = 0; i < 6; i++) ids.push((await (await joinAs(`s${i}`, 'student'))('POST /api/requests', ask())).id)
-  for (const id of ids.slice(0, 5)) assert.equal(await a(`POST /api/requests/${id}/claim`), null)
-  assert.equal(await a(`POST /api/requests/${ids[5]}/claim`), 'TOO_MANY_CLAIMS')
-  await a(`POST /api/requests/${ids[0]}/release`); assert.equal(await a(`POST /api/requests/${ids[5]}/claim`), null)
-  assert.equal((await op('GET /api/admin')).used, 100000)
+test('한 선배가 안 보낸 채 몇 건이든 맡고, 보낸 만큼 남은 건수가 줄어든다', async () => {
+  const a = await joinAs('a1', 'alumni'), S = await Promise.all(Array.from({ length: 25 }, (_, i) => joinAs(`s${i}`, 'student'))), ids: string[] = []
+  for (const s of S) ids.push((await s('POST /api/requests', ask())).id)
+  for (const id of ids) assert.equal(await a(`POST /api/requests/${id}/claim`), null)
+  assert.equal((await a('GET /api/me')).requests.length, 25); assert.equal((await op('GET /api/admin')).used, 500000)
+  await a(`POST /api/requests/${ids[0]}/release`); assert.equal((await op('GET /api/admin')).used, 480000); assert.equal((await a('GET /api/me')).requests.length, 24)
 })
 
 test('취소와 다른 선배 찾기', async () => {

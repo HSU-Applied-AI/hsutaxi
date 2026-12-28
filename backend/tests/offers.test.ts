@@ -3,7 +3,7 @@ import test, { beforeEach, mock } from 'node:test'
 import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
 import { as, joinAs, op, resetTable, upload, window } from './setup.ts'
 const { db, get } = await import('../src/db.ts')
-const { MAX_UNSENT_CLAIMS: MAX } = await import('../src/config.ts')
+const { HARD } = await import('../src/config.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); await op('PUT /api/admin/settings', window) })
 type Me = Awaited<ReturnType<typeof joinAs>>
@@ -46,13 +46,13 @@ test('미리 돕기도 전체 한도, 정한 사람 수, 일시정지를 지킨�
   assert.equal((await op('GET /api/admin')).used, 100000); for (const i of ['a0', 'a1']) assert.ok((await user(i)).unsent <= 3)
 })
 
-test('안 보낸 요청이 다섯 건이면 올릴 수 없고, 이상한 값은 거절한다', async () => {
-  const S = await students(MAX + 1), [a] = await alumni(1); assert.equal(MAX, 5)
-  for (const [max, count, why] of [[999, 1, 'OVER_LIMIT'], [30001, 1, 'OVER_LIMIT'], ['20000', 1, 'OVER_LIMIT'], [20000, 0, 'BAD_INPUT'], [20000, MAX + 1, 'BAD_INPUT'], [20000, 1.5, 'BAD_INPUT']]) assert.equal(await a!('POST /api/offer', { max, count }), why)
+test('미리 돕기는 몇 명이든 약속할 수 있고, 이미 여럿을 맡았어도 더 올릴 수 있다. 이상한 값은 거절한다', async () => {
+  const S = await students(14), [a] = await alumni(1)
+  for (const [max, count, why] of [[999, 1, 'OVER_LIMIT'], [30001, 1, 'OVER_LIMIT'], ['20000', 1, 'OVER_LIMIT'], [20000, 0, 'BAD_INPUT'], [30000, HARD.totalCap / 30000 + 1, 'BAD_INPUT'], [20000, 1.5, 'BAD_INPUT'], [20000, '3', 'BAD_INPUT']]) assert.equal(await a!('POST /api/offer', { max, count }), why)
   assert.equal(await S[0]!('POST /api/offer', { max: 20000, count: 1 }), 'WRONG_ROLE')
-  await a!('POST /api/offer', { max: 30000, count: MAX }); for (const s of S) await s('POST /api/requests', ask())
-  assert.equal(await a!('POST /api/offer', { max: 30000, count: 1 }), 'TOO_MANY_CLAIMS')
-  assert.equal((await user('a0')).unsent, MAX); assert.equal((await Promise.all(S.map(status))).filter((x) => x === 'open').length, 1)
+  for (const s of S.slice(0, 11)) await s('POST /api/requests', ask()); assert.equal(await a!('POST /api/offer', { max: 30000, count: 12 }), null)
+  assert.equal((await user('a0')).unsent, 11); await S[11]!('POST /api/requests', ask()); await S[12]!('POST /api/requests', ask()); assert.equal((await user('a0')).unsent, 12); assert.equal(await status(S[12]!), 'open') // 약속한 만큼만
+  assert.equal(await a!('POST /api/offer', { max: 30000, count: HARD.totalCap / 30000 }), null); assert.equal((await user('a0')).unsent, 13); await S[13]!('POST /api/requests', ask()); assert.equal((await user('a0')).unsent, 14)
 })
 
 test('두 번 눌러도 약속한 사람 수보다 많이 이어지지 않고, 끄면 더 이어지지 않는다', async () => {

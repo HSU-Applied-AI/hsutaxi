@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId } from './auth.ts'
 import { cheerText, dropCheer, showCheer } from './cheers.ts'
-import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, NUDGE_HOURS, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
+import { AUTO_CONFIRM_HOURS, MAX_QUITS, MISSING_MINUTES, NUDGE_HOURS, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, db, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
@@ -88,7 +88,7 @@ function money(m: Money, guard?: { room: number; cap: number; open: boolean }): 
 /** 선배 쪽 기록: 맡은 목록과 아직 안 보낸 건수 */
 function sponsor(id: string, reqId: string, how: 'take' | 'drop' | 'quit' | 'dropSent' | 'paid'): Step {
   const Key = userKey(id), set = new Set([reqId])
-  if (how === 'take') return [{ Update: { TableName, Key, UpdateExpression: 'ADD claims :s, unsent :n', ConditionExpression: 'unsent < :max AND banned = :no AND (attribute_not_exists(quits) OR quits < :quits)', ExpressionAttributeValues: { ':s': set, ':n': 1, ':max': MAX_UNSENT_CLAIMS, ':quits': MAX_QUITS, ':no': false } } }, 'TOO_MANY_CLAIMS']
+  if (how === 'take') return [{ Update: { TableName, Key, UpdateExpression: 'ADD claims :s, unsent :n', ConditionExpression: 'banned = :no AND (attribute_not_exists(quits) OR quits < :quits)', ExpressionAttributeValues: { ':s': set, ':n': 1, ':quits': MAX_QUITS, ':no': false } } }, 'CHANGED']
   if (how === 'paid') return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n', ExpressionAttributeValues: { ':n': -1 } } }, 'CHANGED']
   if (how === 'dropSent') return [{ Update: { TableName, Key, UpdateExpression: 'DELETE claims :s', ExpressionAttributeValues: { ':s': set } } }, 'CHANGED']
   if (how === 'quit') return [{ Update: { TableName, Key, UpdateExpression: 'ADD unsent :n, quits :one DELETE claims :s', ExpressionAttributeValues: { ':s': set, ':n': -1, ':one': 1 } } }, 'CHANGED']
@@ -149,7 +149,7 @@ export async function claim(u: User, id: unknown) {
 export async function link(r: Request, u: User, s: Settings, more: Step[] = [], extraMoney: Money = {}) {
   const delta = Math.max(cost(r), r.held ?? 0) - reserved(r), at = now()
   check(!r.refused?.has(goneId(u.id)), 'ALREADY_TAKEN')
-  check(!s.paused, 'PAUSED'); check(at >= s.openAt, 'NOT_YET'); check(at <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check(u.unsent < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + delta <= s.totalCap, 'TOTAL_FULL')
+  check(!s.paused, 'PAUSED'); check(at >= s.openAt, 'NOT_YET'); check(at <= s.proofCloseAt, 'CLOSED'); check(r.status === 'open', 'ALREADY_TAKEN'); check((u.quits ?? 0) < MAX_QUITS, 'TOO_MANY_QUITS'); check(s.used + delta <= s.totalCap, 'TOTAL_FULL')
   const ready = !!r.photo && !!(await livePay(r.id)) // 계좌가 이미 지워졌으면 학생이 다시 적어야 한다
   await tx([
     change(r, { status: ready ? 'receipt' : 'claimed', sponsorId: u.id, sponsorSchool: u.school, sponsorYear: u.studentNo, sponsorUniv: u.univ, claimedAt: at, receiptAt: ready ? at : undefined, reopenedAt: undefined, listKey: undefined, listAt: undefined }, 'ALREADY_TAKEN'),
