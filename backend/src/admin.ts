@@ -149,28 +149,31 @@ export async function resolve(id: string, b: Body) {
   const reply = b.reply === undefined || b.reply === null ? '' : text(b.reply, 0, 300)
   check(r, 'NOT_FOUND')
   if (r.resolvedAs) return check(r.resolvedAs === action, 'CHANGED') // 다른 운영자가 먼저 처리했다
-  const who = r.againstId!, to = reply ? reporterOf(r, await find(r)) : undefined
+  const who = r.againstId!, found = await find(r)
+  const rawTo = reply ? reporterOf(r, found) : undefined
+  const to = rawTo && (await get<User>(userKey(rawTo).pk)) ? rawTo : undefined
   if (action === 'ban') {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
     if (!(await get<User>(userKey(who).pk))) await tx([markGone(who, { banned: true })])
     else await shut(who)
   }
-  const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
+  const t = action === 'skip' ? undefined : found, same = (id?: string) => !!id && goneId(id) === goneId(who)
   if (t && 'hostId' in t) await expel(t, who)
   else if (t && same(t.studentId)) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
   // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다. 화면이 '돈이 안 들어왔으면 신고해 주세요'라고 안내하므로,
   // 보냈다고 한 뒤에 들어온 신고면 '안 들어왔어요'를 누르지 않았어도 끊는다. 입금을 확인한 요청(done)은 그대로 둔다.
   else if (t && same(t.sponsorId) && (breakable(t) || (t.status === 'sent' && r.createdAt >= t.sentAt!))) await reopen(t, true)
-  const repliedAt = reply ? new Date().toISOString() : undefined
+  const sendReply = to ? reply : ''
+  const repliedAt = sendReply ? new Date().toISOString() : undefined
   await tx([[{
     Update: {
       TableName, Key: { pk: r.pk },
-      UpdateExpression: reply
+      UpdateExpression: sendReply
         ? 'SET resolvedAs = :a, reply = :reply, repliedAt = :repliedAt REMOVE listKey, listAt, reporterId, againstId'
         : 'SET resolvedAs = :a REMOVE listKey, listAt, reporterId, againstId',
       ConditionExpression: 'attribute_not_exists(resolvedAs)',
-      ExpressionAttributeValues: reply ? { ':a': action, ':reply': reply, ':repliedAt': repliedAt } : { ':a': action },
+      ExpressionAttributeValues: sendReply ? { ':a': action, ':reply': sendReply, ':repliedAt': repliedAt } : { ':a': action },
     },
   }, 'CHANGED'],
   // 신고자를 적기 전의 신고는 신고한 사람 쪽에도 번호가 없어, 이어 줘야 답장이 보인다

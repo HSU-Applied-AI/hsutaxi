@@ -33,7 +33,7 @@ export async function me(s: Session | null) {
     .map((r) => ({ id: r.id, reply: r.reply, repliedAt: r.repliedAt }))
   return {
     ...base,
-    profile: { role: u.role, name: u.name, dept: u.dept, year: u.role === 'alumni' ? u.studentNo : undefined, univ: u.univ, banned: u.banned, mail: u.mail, ...(u.role === 'alumni' ? { away: !!u.away } : {}) },
+    profile: { role: now.role, name: now.name, dept: now.dept, year: now.role === 'alumni' ? now.studentNo : undefined, univ: now.univ, banned: now.banned, mail: now.mail, ...(now.role === 'alumni' ? { away: !!now.away } : {}) },
     requests: rows,
     offer,
     answeredInquiries,
