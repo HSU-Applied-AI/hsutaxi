@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId } from './auth.ts'
 import { cheerText, dropCheer, showCheer } from './cheers.ts'
 import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, REMIND_HOURS, WAYS, config } from './config.ts'
-import { TableName, get, list, quietly, settle, tx, type Step } from './db.ts'
+import { TableName, db, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
 import { cleanJpeg } from './jpeg.ts'
@@ -45,6 +46,8 @@ export const cost = (r: Pick<Request, 'amount' | 'estimate'>) => r.amount ?? r.e
 /** 현재 전체 한도(used)에 잡혀 있는 이 요청의 금액. 송금 표시 후 연결이 풀리면 held를 유지해 잘못 풀리거나 이중 집계되지 않게 한다. */
 export const reserved = (r: Pick<Request, 'sponsorId' | 'amount' | 'estimate' | 'held'>) => r.sponsorId ? Math.max(cost(r), r.held ?? 0) : (r.held ?? 0)
 const now = () => new Date().toISOString()
+/** 송금 누적(sentCount·sentSum)에 이미 넣은 건인가. 집계가 생기기 전에 보냈다고 표시한 건은 목록 표시(SENT)가 없다. */
+const counted = (r: Request) => r.status === 'sent' && r.listKey === 'SENT'
 
 /** 선배 쪽 기록에서 이 요청을 뺀다. 보낸 뒤 탈퇴한 선배는 지울 기록이 없다. */
 const unlink = (r: Request, quit = false) => (r.sponsorId!.startsWith('GONE#') ? [] : [sponsor(r.sponsorId!, r.id, quit ? 'quit' : r.status === 'sent' ? 'dropSent' : 'drop')])
@@ -120,7 +123,7 @@ export async function withdraw(r: Request, st?: Storage) {
     change(r, { status: 'cancelled', photo: undefined, attend: undefined, ...noSponsor, ...(wasSent ? { held: nextHeld } : {}), listKey: undefined, listAt: undefined }),
     dropPay(r.id), cleanup.step,
     [{ Update: { TableName, Key: userKey(r.studentId), UpdateExpression: `${markGot ? `SET ${got} = :y ` : ''}REMOVE ${req} ADD past :r`, ConditionExpression: `${req} = :id`, ExpressionAttributeValues: { ':r': new Set([r.id]), ':id': r.id, ...(markGot ? { ':y': true } : {}) } } }, 'CHANGED'], // 안 들어왔다고 해서 바꾼 적이 있으면 받았을 수도 있으니 새로 요청할 수 없다
-    ...(usedDelta || linkedDelta || heldDelta || wasSent ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta, ...(wasSent ? { sentCount: -1, sentSum: -cost(r) } : {}) })] : []),
+    ...(usedDelta || linkedDelta || heldDelta || wasSent ? [money({ used: usedDelta, linked: linkedDelta, held: heldDelta, ...(counted(r) ? { sentCount: -1, sentSum: -cost(r) } : {}) })] : []),
     ...(r.sponsorId ? unlink(r) : []),
   ])
   if (st) await cleanup.remove(st)
@@ -166,7 +169,7 @@ export async function reopen(r: Request, refuse = false, tell = true, quit = fal
   const nextHeld = wasSent ? Math.max(r.held ?? 0, cost(r)) : r.held
   const usedDelta = (nextHeld ?? 0) - reserved(r)
   const heldDelta = (nextHeld ?? 0) - (r.held ?? 0)
-  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(wasSent ? { missedBefore: true, held: nextHeld } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: usedDelta, linked: -1, held: heldDelta, ...(wasSent ? { sentCount: -1, sentSum: -cost(r) } : {}) }), ...(wasSent ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
+  await tx([change(r, { status: 'open', ...noSponsor, ...noProgress, avoid: new Set([...(r.avoid ?? []), id]), ...(refuse ? { refused: new Set([...(r.refused ?? []), id]) } : {}), ...(wasSent ? { missedBefore: true, held: nextHeld } : {}), reopenedAt: now(), listKey: 'OPEN', listAt: r.createdAt }), ...unlink(r, quit), money({ used: usedDelta, linked: -1, held: heldDelta, ...(counted(r) ? { sentCount: -1, sentSum: -cost(r) } : {}) }), ...(wasSent ? await keepPay(r.id, false) : [])]) // 송금 표시 때 3일로 줄인 계좌 보관을 되돌려 다음 선배가 쓰게 한다
   if (tell) await notify(r.studentId)
 }
 export async function release(u: User, id: unknown) {
@@ -313,7 +316,7 @@ async function finish(r: Request, st: Storage, opts: { thanks?: string; autoDone
   await tx([
     change(r, { status: 'done', doneAt, photo: undefined, attend: undefined, held: undefined, listKey: undefined, listAt: undefined, ...(opts.autoDone ? { autoDone: true } : {}), thanks: opts.thanks }),
     dropPay(r.id), cleanup.step,
-    money({ done: 1, doneSum: cost(r), ...(r.held ? { held: -r.held } : {}) }),
+    money({ done: 1, doneSum: cost(r), ...(counted(r) ? {} : { sentCount: 1, sentSum: cost(r) }), ...(r.held ? { held: -r.held } : {}) }),
     ...(r.reportId ? [settleReport(r.reportId)] : []),
     ...(r.cheer ? [showCheer(r.id, r.cheer, r.sponsorYear, doneAt)] : []),
   ])
@@ -329,19 +332,38 @@ export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   await finish(r, st, { thanks: text(b.thanks ?? '', 0, 100) || undefined })
 }
 
+/** 집계와 SENT 목록이 생기기 전에 보냈다고 표시한 건을 찾아 한 번만 세고 목록에 올린다. */
+async function countOldSent() {
+  let start: Record<string, any> | undefined
+  do {
+    const p = await db.send(new ScanCommand({
+      TableName, ExclusiveStartKey: start, ConsistentRead: true, ProjectionExpression: 'pk',
+      FilterExpression: 'begins_with(pk, :p) AND #st = :sent AND attribute_not_exists(listKey)',
+      ExpressionAttributeNames: { '#st': 'status' }, ExpressionAttributeValues: { ':p': 'REQ#', ':sent': 'sent' },
+    }))
+    for (const { pk } of (p.Items ?? []) as { pk: string }[]) await quietly('sent', () => settle(async () => {
+      const r = await get<Request>(pk)
+      if (r?.status === 'sent' && !counted(r)) await tx([change(r, { listKey: 'SENT', listAt: r.sentAt }), money({ sentCount: 1, sentSum: cost(r) })])
+    }))
+    start = p.LastEvaluatedKey
+  } while (start)
+}
+
 /**
- * 송금 표시 후 확인이 없는 요청을 훑는다(listed 색인의 SENT만 조회, Scan 없음).
+ * 송금 표시 후 확인이 없는 요청을 오래된 것부터 훑는다. 한 번에 max건까지 처리하고 나머지는 다음 차례에 잇는다.
  * - 12시간 경과 & 미알림: 알림 메일 1회 발송
- * - 24시간 경과 & '안 들어왔어요'·미처리 선배 신고 없음: 자동 입금 확인 및 계좌·사진 삭제
+ * - 24시간 경과 & '안 들어왔어요'·처리를 기다리는 신고(어느 쪽이 했든) 없음: 자동 입금 확인 및 계좌·사진 삭제
  */
 export async function sweepSent(st: Storage, at = Date.now(), max = 25) {
+  await countOldSent()
   const rows = await list<{ id: string; listAt: string }>('SENT', ' ', 500, false)
   const due = rows.filter((x) => at - Date.parse(x.listAt) >= REMIND_HOURS * 3600e3)
   let reminded = 0, confirmed = 0, skipped = 0
   if (!due.length) return { reminded, confirmed, skipped }
-  const openReports = await list<{ target?: string; targetId?: string; against?: string }>('REPORT')
-  const disputed = new Set(openReports.filter((x) => x.target === 'request' && x.against === 'sponsor' && x.targetId).map((x) => x.targetId!))
-  for (const item of due.slice(0, max)) {
+  const openReports = await list<{ target?: string; targetId?: string }>('REPORT')
+  const disputed = new Set(openReports.filter((x) => x.target === 'request' && x.targetId).map((x) => x.targetId!))
+  for (const item of due) {
+    if (reminded + confirmed >= max) break // 이미 알렸거나 다투는 건은 세지 않아야 뒤의 건이 밀리지 않는다
     try {
       await settle(async () => {
         const r = await get<Request>(`REQ#${item.id}`)

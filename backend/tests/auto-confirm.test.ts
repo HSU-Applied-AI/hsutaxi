@@ -4,6 +4,8 @@ import { as, joinAs, op, photos, resetTable, upload, window } from './setup.ts'
 const { get } = await import('../src/db.ts')
 const { mailer } = await import('../src/mail.ts')
 const { sweepSent } = await import('../src/requests.ts')
+const { UpdateCommand } = await import('@aws-sdk/lib-dynamodb')
+const { db, TableName } = await import('../src/db.ts')
 
 const storage = {
   ticket: async () => ({ url: 'u', fields: {} }),
@@ -93,4 +95,58 @@ test('안 들어왔어요 버튼이나 선배 신고가 열려 있으면 24시�
   assert.equal((await get<any>(`REQ#${two.id}`)).status, 'sent')
   assert.ok(await get(`PAY#${one.id}`))
   assert.ok(await get(`PAY#${two.id}`))
+})
+
+/** 송금 집계와 SENT 목록이 생기기 전에 선배가 보냈다고 표시한 건처럼 되돌린다. */
+async function beforeCounting(id: string) {
+  await db.send(new UpdateCommand({ TableName, Key: { pk: `REQ#${id}` }, UpdateExpression: 'REMOVE listKey, listAt' }))
+  await db.send(new UpdateCommand({ TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'ADD sentCount :c, sentSum :s', ExpressionAttributeValues: { ':c': -1, ':s': -18000 } }))
+}
+const sentTotal = async () => { const st = await get<any>('SETTINGS'); return [st.sentCount, st.sentSum] }
+
+test('집계가 생기기 전에 보냈다고 표시한 건도 한 번만 세고 12시간 알림·24시간 자동 확인을 한다', async () => {
+  const { id, sentAt } = await toSent('5')
+  await beforeCounting(id)
+  await sweepSent(storage, sentAt + H)
+  assert.deepEqual(await sentTotal(), [1, 18000])
+  assert.deepEqual([(await get<any>(`REQ#${id}`)).listKey, (await get<any>(`REQ#${id}`)).listAt], ['SENT', new Date(sentAt).toISOString()])
+  await sweepSent(storage, sentAt + 2 * H)
+  assert.deepEqual(await sentTotal(), [1, 18000])
+  assert.equal((await sweepSent(storage, sentAt + 12 * H)).reminded, 1)
+  assert.equal((await sweepSent(storage, sentAt + 24 * H)).confirmed, 1)
+  assert.deepEqual(await sentTotal(), [1, 18000])
+})
+
+test('집계 전에 표시한 건을 바로 확인하면 그때 세고, 다른 선배를 찾으면 남의 송금을 빼지 않는다', async () => {
+  const one = await toSent('6'), two = await toSent('7'), three = await toSent('8')
+  await beforeCounting(one.id); await beforeCounting(two.id)
+  assert.deepEqual(await sentTotal(), [1, 18000]) // three만 세어져 있다
+  assert.equal(await one.s(`POST /api/requests/${one.id}/confirm`), null)
+  assert.deepEqual(await sentTotal(), [2, 36000])
+  await two.s(`POST /api/requests/${two.id}/missing`)
+  const report = (await op('GET /api/admin')).reports[0]
+  assert.equal(await op(`POST /api/admin/reports/${report.id}`, { action: 'hide' }), null)
+  assert.equal((await get<any>(`REQ#${two.id}`)).status, 'open')
+  assert.deepEqual(await sentTotal(), [2, 36000])
+  assert.equal((await get<any>(`REQ#${three.id}`)).status, 'sent')
+})
+
+test('한 번에 처리할 수보다 많아도 이미 알렸거나 다투는 건에 막히지 않고 다음 차례로 넘어간다', async () => {
+  const all = [await toSent('10'), await toSent('11'), await toSent('12'), await toSent('13')]
+  await all[0]!.s(`POST /api/requests/${all[0]!.id}/missing`)
+  const at = Math.max(...all.map((x) => x.sentAt)) + 12 * H
+  assert.equal((await sweepSent(storage, at, 2)).reminded, 2)
+  assert.equal((await sweepSent(storage, at, 2)).reminded, 1)
+  assert.equal((await sweepSent(storage, at, 2)).reminded, 0)
+})
+
+test('선배가 학생을 신고해 처리를 기다리는 건은 자동 확인으로 사진을 지우지 않는다', async () => {
+  const { a, id, sentAt } = await toSent('14')
+  assert.equal(await a('POST /api/reports', { target: 'request', id, reason: '영수증이 이상해요' }), null)
+  assert.equal((await sweepSent(storage, sentAt + 25 * H)).confirmed, 0)
+  assert.equal((await get<any>(`REQ#${id}`)).status, 'sent')
+  assert.ok([...photos.keys()].some((k) => k.includes(id)))
+  const report = (await op('GET /api/admin')).reports[0]
+  assert.equal(await op(`POST /api/admin/reports/${report.id}`, { action: 'skip' }), null)
+  assert.equal((await sweepSent(storage, sentAt + 25 * H)).confirmed, 1)
 })
