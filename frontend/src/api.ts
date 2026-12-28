@@ -66,15 +66,38 @@ export class ApiError extends Error {
 }
 
 const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
+let busy = false
+const busyListeners = new Set<() => void>()
+/** 접속 폭주(429·503) 대기 화면 상태. 대기 중에는 자동 폴링과 긴 재시도 루프를 멈춘다. */
+export const isBusy = () => busy
+export const onBusy = (fn: () => void) => { busyListeners.add(fn); return () => { busyListeners.delete(fn) } }
+export const setBusy = (next: boolean) => {
+  if (busy === next) return
+  busy = next
+  busyListeners.forEach((fn) => fn())
+}
+
 /** 한꺼번에 몰려 서버 앞에서 튕긴 응답(429·503)이면 아무것도 저장되지 않았으므로, 점점 길게, 사람마다 어긋나게 쉬었다가 다시 보낸다. 서버가 이유(error)를 적어 준 응답은 다시 보내지 않는다. again은 다시 보낼 횟수 */
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, again = 4): Promise<T> {
   if (DEMO) return (await import('./demo')).demoApi(method, path, body) as Promise<T>
   const send = () => fetch('/api' + path, method === 'GET' || method === 'DELETE' ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).catch(() => { throw new ApiError('NETWORK') })
   const read = (x: Response) => x.json().catch(() => ({ error: x.status === 429 || x.status === 503 ? undefined : 'SERVER' }))
+  const bounced = (x: Response, data: { error?: string } | null) => (x.status === 429 || x.status === 503) && !data?.error
   let r = await send(), out = await read(r)
-  const bounced = () => (r.status === 429 || r.status === 503) && !out?.error
-  for (let i = 0; i < again && bounced(); i++) { await pause(200 + Math.random() * 600 * 2 ** i); r = await send(); out = await read(r) }
-  if (!r.ok) throw new ApiError(out?.error ?? (bounced() ? 'BUSY' : 'SERVER'))
+  // 대기 화면이 이미 떠 있으면 한 번만 확인하고 끝내 서버 부담을 줄인다.
+  const tries = busy ? 0 : again
+  for (let i = 0; i < tries && bounced(r, out); i++) {
+    // 연속 두 번 이상 튕길 때만 대기 화면을 띄워 일시적 한 번 튕김은 조용히 넘긴다.
+    if (i >= 1) setBusy(true)
+    await pause(200 + Math.random() * 600 * 2 ** i)
+    r = await send(); out = await read(r)
+  }
+  if (!r.ok) {
+    if (tries > 0 && bounced(r, out)) setBusy(true)
+    throw new ApiError(out?.error ?? (bounced(r, out) ? 'BUSY' : 'SERVER'))
+  }
+  // /state는 CloudFront 10초 캐시라 서버 회복 근거가 아니다. /me는 reload()가 둘 다 성공했을 때 해제한다.
+  if (busy && path !== '/state' && path !== '/me') setBusy(false)
   return out
 }
 

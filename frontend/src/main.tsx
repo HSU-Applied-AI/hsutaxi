@@ -2,7 +2,7 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './styles.css'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, type Me, type Role, type State } from './api'
+import { api, isBusy, setBusy, type ApiError, type Me, type Role, type State } from './api'
 import { DEMO, NAME, OPERATOR } from './config'
 import { todo, unread } from './notices'
 import { Admin } from './pages/Admin'
@@ -18,6 +18,7 @@ import { Review } from './pages/Review'
 import { Rides } from './pages/Rides'
 import { Student } from './pages/Student'
 import { ReceiptNudge } from './ReceiptNudge'
+import { WaitingScreen } from './Waiting'
 import { AppContext, Empty, Icon, InstagramLink, Notice, useApp } from './ui'
 import { REVIEW, takeReturnHash } from './outside'
 
@@ -36,12 +37,16 @@ function App() {
   const reload = useCallback(async () => {
     try {
       const [state, me] = await Promise.all([api<State>('GET', '/state'), api<Me>('GET', '/me')])
-      setData({ state, me }); setError(''); setTick((n) => n + 1)
+      setData({ state, me }); setError(''); setBusy(false); setTick((n) => n + 1)
       if (me) {
         const back = takeReturnHash()
         if (back && (path() === '/login' || path() === '/')) location.hash = back
       }
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) {
+      const err = e as ApiError
+      if (err.code !== 'BUSY' && isBusy()) setBusy(false)
+      setError(err.message)
+    }
   }, [])
   const say = useCallback((text: string, bad?: boolean) => {
     setToast({ text, bad }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setToast(null), 5000)
@@ -50,14 +55,19 @@ function App() {
   useEffect(() => {
     void reload()
     const move = () => { setAt(path()); scrollTo(0, 0) }
-    const wake = () => { if (document.visibilityState === 'visible') void reload() }
-    const onPageShow = () => { void reload() } // iOS 크롬·사파리 bfcache 복귀 시 세션 재확인
+    const wake = () => { if (document.visibilityState === 'visible' && !isBusy()) void reload() }
+    const onPageShow = () => { if (!isBusy()) void reload() } // iOS 크롬·사파리 bfcache 복귀 시 세션 재확인
     const every = setInterval(wake, 30_000)
     addEventListener('hashchange', move); document.addEventListener('visibilitychange', wake); addEventListener('pageshow', onPageShow)
     return () => { clearInterval(every); removeEventListener('hashchange', move); document.removeEventListener('visibilitychange', wake); removeEventListener('pageshow', onPageShow) }
   }, [reload])
 
-  if (!data) return <main className="page"><h1>{NAME}</h1>{error ? <><Notice tone="warn">{error}</Notice><button className="main" onClick={() => void reload()}>다시 시도</button></> : <p className="loading" role="status">불러오는 중…</p>}</main>
+  if (!data) return (
+    <>
+      <main className="page"><h1>{NAME}</h1>{error ? <><Notice tone="warn">{error}</Notice><button className="main" onClick={() => void reload()}>다시 시도</button></> : <p className="loading" role="status">불러오는 중…</p>}</main>
+      <WaitingScreen onRetry={reload} />
+    </>
+  )
   return (
     <AppContext value={{ ...data, tick, reload, say }}>
       {DemoBar && <Suspense><DemoBar /></Suspense>}
@@ -66,6 +76,7 @@ function App() {
       <main className="page" key={at + (data.me?.email ?? '') + opened}><Page at={at} /></main>
       <Tabs at={at} />
       <ReceiptNudge at={at} onGo={() => { location.hash = '/request'; setOpened((n) => n + 1) }} />
+      <WaitingScreen onRetry={reload} />
       <div className={`toast ${toast?.bad ? 'bad' : ''}`} role="status" hidden={!toast}>{toast?.text}</div>
     </AppContext>
   )

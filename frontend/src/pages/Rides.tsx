@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, clock, day, share, won, type ApiError, type Line, type Ride, type Talks } from '../api'
+import { api, clock, day, isBusy, share, won, type ApiError, type Line, type Ride, type Talks } from '../api'
 import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun, type Whom } from '../ui'
 import { WAY, type Way } from '../way'
 
@@ -113,7 +113,7 @@ function Talk({ id, people, host }: { id: string; people: number; host: boolean 
     // 앞의 답이 온 뒤에 다음을 묻는다. 못 읽었으면 다음 차례에 읽으므로 따로 다시 보내지 않는다. 느린 인터넷에서 물음이 쌓이지 않고, 답이 아예 안 오면 10초 뒤에 다시 묻는다.
     const read = async () => {
       const mine = ++turn; clearTimeout(timer)
-      if (!document.hidden && !sending.current) await Promise.race([ask(() => api<Talks>('GET', `/rides/${id}/talk`, undefined, 0)), new Promise((ok) => setTimeout(ok, 10_000))]).catch((e: ApiError) => { if (e.code === 'RIDE_GONE') void reload() }) // 방이 닫혔으면 목록에서도 바로 사라진다
+      if (!document.hidden && !sending.current && !isBusy()) await Promise.race([ask(() => api<Talks>('GET', `/rides/${id}/talk`, undefined, 0)), new Promise((ok) => setTimeout(ok, 10_000))]).catch((e: ApiError) => { if (e.code === 'RIDE_GONE') void reload() }) // 방이 닫혔으면 목록에서도 바로 사라진다
       if (mine === turn) timer = window.setTimeout(read, Date.now() - changed.current < QUIET_AFTER ? TALK_MS : QUIET_MS)
     }
     void read(); document.addEventListener('visibilitychange', read)
