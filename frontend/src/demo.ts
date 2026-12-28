@@ -4,7 +4,7 @@ import { ApiError, type Inquiry, type Me, type Report, type Ride, type Req, type
 
 type Row = Req & { student: string; sponsor?: string }
 type Room = Omit<Ride, 'people' | 'host' | 'joined'> & { hostId: string; members: string[] }
-type Person = { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail: boolean }
+type Person = { role: Role; name: string; dept?: string; year?: string; banned: boolean; mail: boolean; away?: boolean }
 type Offer = { who: string; max: number; left: number }
 export type Persona = 'student' | 'alumni' | 'admin' | 'new' | 'guest'
 
@@ -125,7 +125,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /requests/:id/resent': need(r?.status === 'sent' && r.missingAt, 'CHANGED'); r.resentAt = at(0); return null
     case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
     case 'POST /requests/:id/thanks': need(r?.status === 'done' && !r.thanks && typeof b.thanks === 'string' && b.thanks.trim(), 'CHANGED'); r.thanks = b.thanks.trim(); return null
-    case 'POST /away': return null
+    case 'POST /away': people[who]!.away = b.away; return null
     case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined, talks: members.includes(who) ? talks.get(x.id)?.length ?? 0 : undefined }))
     case 'GET /rides/:id/talk': need(room && room.members.includes(who), 'RIDE_GONE'); return seeTalk(room)
     case 'POST /rides/:id/say': need(room && room.members.includes(who), 'RIDE_GONE'); talks.set(room.id, [...talks.get(room.id) ?? [], { by: who, at: at(0), text: String(b.text).trim() }]); return seeTalk(room)

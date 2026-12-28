@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
+import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { joinAs, op, resetTable, upload, window } from './setup.ts'
-const { get } = await import('../src/db.ts')
+const { TableName, db, get } = await import('../src/db.ts')
 
 beforeEach(async () => { await resetTable(); await op('PUT /api/admin/settings', window) })
 
@@ -72,4 +73,23 @@ test('선배가 자러 감 상태를 켜면 매칭된 재학생 화면에 표시
   assert.equal(await a('POST /api/away', { away: false }), null)
   assert.equal((await a('GET /api/me')).profile.away, false)
   assert.equal((await s('GET /api/me')).requests[0].sponsorAway, undefined)
+})
+
+test('신고자가 적히기 전에 들어온 신고: 맡은 선배를 신고한 것은 답장이 가고, 누군지 알 수 없는 신고는 답장을 받지 않는다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
+  await a(`POST /api/requests/${id}/claim`)
+  await s('POST /api/reports', { target: 'request', id, reason: '입금이 늦어요' })
+  await a('POST /api/reports', { target: 'request', id, reason: '영수증이 이상해요' })
+  // 12-29 01:14 전의 신고처럼 만든다
+  const drop = (pk: string, field: string) => db.send(new UpdateCommand({ TableName, Key: { pk }, UpdateExpression: `REMOVE ${field}` }))
+  for (const r of (await op('GET /api/admin')).reports) await drop(`REPORT#${r.id}`, 'reporterId')
+  for (const u of ['s1', 'a1']) await drop(`USER#${u}`, 'reportIds')
+  const rows = (await op('GET /api/admin')).reports, bySponsor = rows.find((r: any) => r.against === 'student'), byStudent = rows.find((r: any) => r.against === 'sponsor')
+  assert.equal(byStudent.canReply, true)
+  assert.equal(bySponsor.canReply, false)
+
+  assert.equal(await op(`POST /api/admin/reports/${byStudent.id}`, { action: 'skip', reply: '조금만 기다려 주세요.' }), null)
+  assert.deepEqual((await s('GET /api/me')).reportReplies.map((r: any) => r.reply), ['조금만 기다려 주세요.'])
+  assert.equal(await op(`POST /api/admin/reports/${bySponsor.id}`, { action: 'skip' }), null)
 })

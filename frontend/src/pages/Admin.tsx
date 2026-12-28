@@ -111,9 +111,9 @@ function Item({ r }: { r: Report }) {
       <p>{r.reason}</p>
       <p className="hint">신고 대상: {who}</p>
       {r.progress && <Progress p={r.progress} against={r.against} />}
-      <Field label="신고자에게 답장 (선택)" hint="처리 버튼을 누르면 신고자 알림으로 함께 전달돼요">
+      {r.canReply === false ? <p className="hint">신고한 사람을 알 수 없어 답장을 보낼 수 없어요.</p> : <Field label="신고자에게 답장 (선택)" hint="처리 버튼을 누르면 신고자 알림으로 함께 전달돼요">
         <input value={reply} onChange={(e) => setReply(e.target.value)} maxLength={300} placeholder="예: 안내 감사합니다. 3시간이 지나면 다른 선배 찾기를 눌러 주세요." />
-      </Field>
+      </Field>}
       <div className="row">
         {r.hasPhoto && <PhotoButton id={r.targetId} />}{r.hasAttend && <PhotoButton id={r.targetId} what="attend" />}
         <button className="ghost" disabled={busy} onClick={act('skip', '그대로 뒀어요')}>문제없음</button>

@@ -3,7 +3,7 @@ import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId, isReviewKey, reviewKey } from './auth.ts'
 import { adminCheers } from './cheers.ts'
 import { waitingCount as waitingInquiries } from './inquiries.ts'
-import { TableName, db, get, list, tx } from './db.ts'
+import { TableName, db, get, list, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
@@ -47,6 +47,12 @@ function progress(r: Report & { listAt: string }, t: Request) {
   const same = r.against === 'sponsor' && !!r.againstId && !!t.sponsorId && !!t.sentAt && goneId(t.sponsorId) === goneId(r.againstId) && r.listAt >= t.sentAt
   if (!same && !t.missedBefore) return undefined
   return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
+}
+
+/** 답장을 받을 사람. 신고자를 적기 전에 들어온 신고는 학생이 자기 요청의 선배를 신고한 것만 누군지 안다. 탈퇴했으면 받을 사람이 없다. */
+function reporterOf(r: Report, t: Request | Ride | undefined) {
+  const id = r.reporterId ?? (r.against === 'sponsor' && t && !('hostId' in t) ? t.studentId : undefined)
+  return id?.startsWith('GONE#') ? undefined : id
 }
 
 /** 방 신고면 그 방에서 부르는 이름(방장, 참여자 2) */
@@ -121,7 +127,7 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, whom: whom(r, t), progress: t && !('hostId' in t) ? progress(r, t) : undefined }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, whom: whom(r, t), canReply: !!reporterOf(r, t), progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting, stages }
 }
@@ -143,7 +149,7 @@ export async function resolve(id: string, b: Body) {
   const reply = b.reply === undefined || b.reply === null ? '' : text(b.reply, 0, 300)
   check(r, 'NOT_FOUND')
   if (r.resolvedAs) return check(r.resolvedAs === action, 'CHANGED') // 다른 운영자가 먼저 처리했다
-  const who = r.againstId!
+  const who = r.againstId!, to = reply ? reporterOf(r, await find(r)) : undefined
   if (action === 'ban') {
     // 먼저 막아야 정리하는 사이에 새로 올리거나 맡지 못한다. 중간에 끊겨도 신고가 남아 있어 다시 누르면 이어진다.
     // 이미 탈퇴했으면 다시 가입하지 못하게만 한다.
@@ -166,6 +172,9 @@ export async function resolve(id: string, b: Body) {
       ConditionExpression: 'attribute_not_exists(resolvedAs)',
       ExpressionAttributeValues: reply ? { ':a': action, ':reply': reply, ':repliedAt': repliedAt } : { ':a': action },
     },
-  }, 'CHANGED']])
-  if (reply && r.reporterId) await notify(r.reporterId)
+  }, 'CHANGED'],
+  // 신고자를 적기 전의 신고는 신고한 사람 쪽에도 번호가 없어, 이어 줘야 답장이 보인다
+  ...(to && !r.reporterId ? [[{ Update: { TableName, Key: userKey(to), UpdateExpression: 'ADD reportIds :ids', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':ids': new Set([r.id]) } } }, 'CHANGED'] as Step] : []),
+  ])
+  if (to) await notify(to)
 }
