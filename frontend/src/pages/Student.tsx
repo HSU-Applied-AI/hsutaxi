@@ -269,7 +269,7 @@ function Receipt({ r }: { r: Req }) {
             <div className="confirm-account">
               <span>{String(pending.bank)} · 예금주 {String(pending.holder)}</span>
               <strong>{String(pending.account)}</strong>
-              <span>요청 금액 {won(digits(pending.actual))}</span>
+              <span>요청 금액 {won(Math.min(digits(pending.actual), r.estimate))}</span>
             </div>
           )}
           <div className="row end">
