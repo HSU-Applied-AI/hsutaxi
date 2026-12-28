@@ -15,7 +15,6 @@ export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
   const sentCount = s.sentCount ?? 0
   const activeLinked = Math.max(0, s.linked - sentCount)
-  const reached100 = typeof s.members === 'number' && s.members >= 100
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}부터 택시비 요청과 후배 매칭이 시작돼요`
     : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
@@ -44,7 +43,6 @@ export function Home() {
         <div className="now-members">
           <div className="now-head-row">
             <strong className="now-subhead">가입자 현황</strong>
-            {reached100 && <span className="milestone-badge">100명 돌파!</span>}
           </div>
           <dl className="sign now-sign">
             <div><dt>전체 가입</dt><dd><Num value={s.members} /></dd></div>
