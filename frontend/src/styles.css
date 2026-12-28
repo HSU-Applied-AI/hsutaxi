@@ -1450,7 +1450,7 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: 2px 0;
   border-radius: 10px;
   background: none;
-  color: #fff;
+  color: var(--ink);
   text-align: left;
   white-space: normal;
 }
