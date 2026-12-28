@@ -47,8 +47,9 @@ export function WaitingScreen({ onRetry }: { onRetry: () => Promise<void> }) {
       setLeft(nextWait(0))
       if (!el.open) el.showModal()
       el.querySelector('h2')?.focus()
-    } else if (el.open) {
-      el.close()
+    } else {
+      setLeft(nextWait(0)) // 0인 채로 두면 다음에 다시 몰릴 때 창이 뜨자마자 기다리지 않고 한 번 더 묻는다
+      if (el.open) el.close()
     }
   }, [busy])
 
