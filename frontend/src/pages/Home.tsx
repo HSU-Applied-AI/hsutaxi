@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { day, won, type Cheer } from '../api'
 import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
@@ -124,43 +124,236 @@ function Words({ text }: { text: string }) {
 }
 
 const SLIDE_MS = 4000
+const DRAG_LOCK_PX = 8
+const SWIPE_MIN_PX = 42
+const SWIPE_VELOCITY = 0.45
+
+type SlidePos = {
+  idx: number
+  prev: number
+  seq: number
+  mode: 'idle' | 'auto' | 'swipe'
+  dir: 1 | -1
+  releaseX: number
+}
+type DragState = {
+  x: number
+  dir: 1 | -1
+  phase: 'drag' | 'snap'
+}
+type Gesture = {
+  id: number
+  startX: number
+  startY: number
+  startAt: number
+  lastX: number
+  locked: 'x' | 'y' | null
+  width: number
+}
+
 function HeroCheers({ all }: { all: Cheer[] }) {
   const len = all.length
-  const [pos, setPos] = useState({ idx: 0, prev: -1, seq: 0 })
+  const [pos, setPos] = useState<SlidePos>({ idx: 0, prev: -1, seq: 0, mode: 'idle', dir: 1, releaseX: 0 })
   const [paused, setPaused] = useState(false)
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const gestureRef = useRef<Gesture | null>(null)
+  const suppressClickRef = useRef(false)
+  const snapTimerRef = useRef<number | null>(null)
+
+  const clearSnap = () => {
+    if (snapTimerRef.current !== null) {
+      clearTimeout(snapTimerRef.current)
+      snapTimerRef.current = null
+    }
+  }
+
+  useEffect(() => () => clearSnap(), [])
+
+  const step = (dir: 1 | -1, mode: 'auto' | 'swipe', releaseX = 0) => {
+    if (len <= 1) return
+    setPos((p) => {
+      const curr = ((p.idx % len) + len) % len
+      return {
+        idx: (curr + dir + len) % len,
+        prev: curr,
+        seq: p.seq + 1,
+        mode,
+        dir,
+        releaseX,
+      }
+    })
+  }
 
   useEffect(() => {
-    if (len <= 1 || paused) return
+    if (len <= 1 || paused || drag !== null) return
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const id = setInterval(() => {
-      setPos((p) => {
-        const curr = ((p.idx % len) + len) % len
-        return { idx: (curr + 1) % len, prev: curr, seq: p.seq + 1 }
-      })
+    const id = setTimeout(() => {
+      step(1, 'auto', 0)
     }, SLIDE_MS)
-    return () => clearInterval(id)
-  }, [len, paused])
+    return () => clearTimeout(id)
+  }, [len, paused, drag, pos.seq])
 
   const curr = ((pos.idx % len) + len) % len
   const prev = pos.prev >= 0 && pos.prev < len && pos.prev !== curr ? pos.prev : -1
-  const scrollToAll = () => document.getElementById('cheers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const neighbor = drag !== null && len > 1 ? (curr + drag.dir + len) % len : -1
+  const scrollToAll = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      return
+    }
+    document.getElementById('cheers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    suppressClickRef.current = false
+    if (len <= 1 || (e.pointerType === 'mouse' && e.button !== 0)) return
+    clearSnap()
+    setDrag(null)
+    gestureRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startAt: performance.now(),
+      lastX: 0,
+      locked: null,
+      width: e.currentTarget.clientWidth || 300,
+    }
+  }
+
+  const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const g = gestureRef.current
+    if (!g || g.id !== e.pointerId) return
+    const dx = e.clientX - g.startX
+    const dy = e.clientY - g.startY
+    if (g.locked === null) {
+      if (Math.abs(dx) < DRAG_LOCK_PX && Math.abs(dy) < DRAG_LOCK_PX) return
+      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        g.locked = 'x'
+        suppressClickRef.current = true
+        setPos((p) => (p.prev === -1 && p.mode === 'idle' ? p : { ...p, prev: -1, mode: 'idle', releaseX: 0 }))
+        try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* 캡처 미지원 브라우저는 그대로 진행 */ }
+      } else {
+        g.locked = 'y'
+        return
+      }
+    }
+    if (g.locked !== 'x') return
+    const limit = Math.max(120, g.width)
+    const clamped = Math.max(-limit, Math.min(limit, dx))
+    g.lastX = clamped
+    setDrag({ x: clamped, dir: clamped < 0 ? 1 : -1, phase: 'drag' })
+  }
+
+  const finishGesture = (e: PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+    const g = gestureRef.current
+    if (!g || g.id !== e.pointerId) return
+    gestureRef.current = null
+    if (g.locked !== 'x') return
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch { /* 이미 해제된 경우 무시 */ }
+
+    const dx = g.lastX
+    if (dx === 0) {
+      setDrag(null)
+      return
+    }
+    const dir: 1 | -1 = dx < 0 ? 1 : -1
+    const elapsed = Math.max(1, performance.now() - g.startAt)
+    const threshold = Math.max(SWIPE_MIN_PX, Math.min(76, g.width * 0.16))
+    const shouldSwipe = !cancelled && (Math.abs(dx) >= threshold || (Math.abs(dx) >= 24 && Math.abs(dx) / elapsed >= SWIPE_VELOCITY))
+
+    if (shouldSwipe) {
+      setDrag(null)
+      step(dir, 'swipe', dx)
+    } else {
+      setDrag({ x: 0, dir, phase: 'snap' })
+      clearSnap()
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null
+        setDrag(null)
+      }, 240)
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (len <= 1) return
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      clearSnap()
+      setDrag(null)
+      step(1, 'swipe', 0)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      clearSnap()
+      setDrag(null)
+      step(-1, 'swipe', 0)
+    }
+  }
 
   return (
     <div
       className="hero-cheers"
       role="region"
       aria-label="선배 한마디 슬라이드"
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setPaused(true) }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPaused(false) }}
     >
-      <button type="button" className="hero-cheer-track" onClick={scrollToAll} aria-label="선배 한마디 전체 보기">
+      <button
+        type="button"
+        className="hero-cheer-track"
+        onClick={scrollToAll}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e) => finishGesture(e, false)}
+        onPointerCancel={(e) => finishGesture(e, true)}
+        onKeyDown={onKeyDown}
+        aria-label={len > 1 ? '선배 한마디 전체 보기 (좌우로 밀어 넘기기)' : '선배 한마디 전체 보기'}
+      >
         {/* 모두 같은 자리에 겹쳐 두면 가장 긴 말에 칸 높이가 맞아, 말이 잘리지도 화면이 흔들리지도 않는다. */}
-        {all.map((c, i) => (
-          <span key={i} className={`hero-cheer-item${i === curr ? (pos.seq > 0 ? ' is-on is-in' : ' is-on') : i === prev ? ' is-out' : ''}`} aria-hidden={i !== curr}>
-            <Words text={c.text} />
-            <small>{sponsorName({ sponsorYear: c.year })}</small>
-          </span>
-        ))}
+        {all.map((c, i) => {
+          const isCurr = i === curr
+          const isPrev = drag === null && i === prev
+          const isNeighbor = drag !== null && i === neighbor
+          let cls = 'hero-cheer-item'
+          let style: CSSProperties | undefined
+
+          if (drag !== null) {
+            const dragCls = drag.phase === 'snap' ? ' is-snap' : ' is-drag'
+            if (isCurr) {
+              cls += ` is-on${dragCls}`
+              style = { transform: `translateX(${drag.x}px)` }
+            } else if (isNeighbor) {
+              cls += dragCls
+              style = { transform: `translateX(calc(${drag.dir * 100}% + ${drag.x}px))` }
+            }
+          } else if (isCurr) {
+            cls += ' is-on'
+            if (pos.mode === 'auto' && pos.seq > 0) cls += ' is-in'
+            else if (pos.mode === 'swipe') {
+              cls += ' is-swipe-in'
+              style = { '--cheer-in-from': `calc(${pos.dir * 100}% + ${pos.releaseX}px)` } as CSSProperties
+            }
+          } else if (isPrev) {
+            if (pos.mode === 'auto') cls += ' is-out'
+            else if (pos.mode === 'swipe') {
+              cls += ' is-swipe-out'
+              style = {
+                '--cheer-out-from': `${pos.releaseX}px`,
+                '--cheer-out-to': `${-pos.dir * 100}%`,
+              } as CSSProperties
+            }
+          }
+
+          return (
+            <span key={i} className={cls} style={style} aria-hidden={!isCurr}>
+              <Words text={c.text} />
+              <small>{sponsorName({ sponsorYear: c.year })}</small>
+            </span>
+          )
+        })}
       </button>
     </div>
   )
