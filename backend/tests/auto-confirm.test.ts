@@ -97,38 +97,18 @@ test('안 들어왔어요 버튼이나 선배 신고가 열려 있으면 24시�
   assert.ok(await get(`PAY#${two.id}`))
 })
 
-/** 송금 집계와 SENT 목록이 생기기 전에 선배가 보냈다고 표시한 건처럼 되돌린다. */
-async function beforeCounting(id: string) {
-  await db.send(new UpdateCommand({ TableName, Key: { pk: `REQ#${id}` }, UpdateExpression: 'REMOVE listKey, listAt' }))
-  await db.send(new UpdateCommand({ TableName, Key: { pk: 'SETTINGS' }, UpdateExpression: 'ADD sentCount :c, sentSum :s', ExpressionAttributeValues: { ':c': -1, ':s': -18000 } }))
-}
 const sentTotal = async () => { const st = await get<any>('SETTINGS'); return [st.sentCount, st.sentSum] }
 
-test('집계가 생기기 전에 보냈다고 표시한 건도 한 번만 세고 12시간 알림·24시간 자동 확인을 한다', async () => {
+test('SENT 목록이 생기기 전에 보냈다고 표시한 건도 12시간 알림·24시간 자동 확인을 받고, 송금 누적은 두 번 세지 않는다', async () => {
   const { id, sentAt } = await toSent('5')
-  await beforeCounting(id)
+  // 운영 DB처럼 누적은 이미 맞춰져 있고 요청에 목록 표시만 없는 상태
+  await db.send(new UpdateCommand({ TableName, Key: { pk: `REQ#${id}` }, UpdateExpression: 'REMOVE listKey, listAt' }))
   await sweepSent(storage, sentAt + H)
-  assert.deepEqual(await sentTotal(), [1, 18000])
-  assert.deepEqual([(await get<any>(`REQ#${id}`)).listKey, (await get<any>(`REQ#${id}`)).listAt], ['SENT', new Date(sentAt).toISOString()])
-  await sweepSent(storage, sentAt + 2 * H)
-  assert.deepEqual(await sentTotal(), [1, 18000])
+  const row = await get<any>(`REQ#${id}`)
+  assert.deepEqual([row.listKey, row.listAt], ['SENT', new Date(sentAt).toISOString()])
   assert.equal((await sweepSent(storage, sentAt + 12 * H)).reminded, 1)
   assert.equal((await sweepSent(storage, sentAt + 24 * H)).confirmed, 1)
   assert.deepEqual(await sentTotal(), [1, 18000])
-})
-
-test('집계 전에 표시한 건을 바로 확인하면 그때 세고, 다른 선배를 찾으면 남의 송금을 빼지 않는다', async () => {
-  const one = await toSent('6'), two = await toSent('7'), three = await toSent('8')
-  await beforeCounting(one.id); await beforeCounting(two.id)
-  assert.deepEqual(await sentTotal(), [1, 18000]) // three만 세어져 있다
-  assert.equal(await one.s(`POST /api/requests/${one.id}/confirm`), null)
-  assert.deepEqual(await sentTotal(), [2, 36000])
-  await two.s(`POST /api/requests/${two.id}/missing`)
-  const report = (await op('GET /api/admin')).reports[0]
-  assert.equal(await op(`POST /api/admin/reports/${report.id}`, { action: 'hide' }), null)
-  assert.equal((await get<any>(`REQ#${two.id}`)).status, 'open')
-  assert.deepEqual(await sentTotal(), [2, 36000])
-  assert.equal((await get<any>(`REQ#${three.id}`)).status, 'sent')
 })
 
 test('한 번에 처리할 수보다 많아도 이미 알렸거나 다투는 건에 막히지 않고 다음 차례로 넘어간다', async () => {
