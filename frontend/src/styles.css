@@ -424,55 +424,15 @@ nav a[aria-current] .tab-ic {
   color: #fff;
 }
 .hero-cheer-item small {
-  padding-right: 76px;
   font-size: 0.72rem;
   font-weight: 600;
   color: rgb(220 233 255 / 0.88);
 }
-.hero-cheer-item.is-in { animation: cheer-in 420ms var(--ease) both; }
-.hero-cheer-item.is-out { animation: cheer-out 420ms var(--ease) both; pointer-events: none; }
-@keyframes cheer-in {
-  from { transform: translateX(100%); opacity: 0.15; }
-  to { transform: translateX(0); opacity: 1; }
-}
-@keyframes cheer-out {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(-100%); opacity: 0; }
-}
-.hero-cheer-dots {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.hero-cheer-dots button {
-  display: block;
-  width: 6px;
-  min-width: 0;
-  height: 6px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.38);
-  cursor: pointer;
-  transition: width var(--fast) var(--ease), background-color var(--fast) var(--ease);
-}
-.hero-cheer-dots button.on {
-  width: 14px;
-  background: #ffe9a3;
-}
-.hero-cheer-count {
-  position: absolute;
-  right: 12px;
-  bottom: 8px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: rgb(255 233 163 / 0.95);
-}
+/* 앞말이 희미하게 사라지고, 다음 말이 옆에서 부드럽게 넘어온다 */
+.hero-cheer-item.is-out { animation: cheer-out 520ms ease both; pointer-events: none; }
+.hero-cheer-item.is-in { animation: cheer-in 760ms var(--ease) 380ms both; }
+@keyframes cheer-out { to { opacity: 0; } }
+@keyframes cheer-in { from { opacity: 0; transform: translateX(34px); } }
 @media (prefers-reduced-motion: reduce) {
   .hero-cheer-item.is-in,
   .hero-cheer-item.is-out { animation: none; }

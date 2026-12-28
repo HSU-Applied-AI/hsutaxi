@@ -143,10 +143,6 @@ function HeroCheers({ all }: { all: Cheer[] }) {
 
   const curr = ((pos.idx % len) + len) % len
   const prev = pos.prev >= 0 && pos.prev < len && pos.prev !== curr ? pos.prev : -1
-  const pick = (next: number) => {
-    if (next === curr) return
-    setPos((p) => ({ idx: next, prev: curr, seq: p.seq + 1 }))
-  }
   const scrollToAll = () => document.getElementById('cheers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   return (
@@ -166,23 +162,6 @@ function HeroCheers({ all }: { all: Cheer[] }) {
           </span>
         ))}
       </button>
-      {len > 1 && len <= 6 && (
-        <div className="hero-cheer-dots" aria-label="한마디 이동">
-          {all.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              className={i === curr ? 'on' : undefined}
-              aria-label={`${i + 1}번째 한마디 보기`}
-              aria-current={i === curr ? 'true' : undefined}
-              onClick={() => pick(i)}
-            />
-          ))}
-        </div>
-      )}
-      {len > 6 && (
-        <span className="hero-cheer-count" aria-hidden="true">{curr + 1} / {len}</span>
-      )}
     </div>
   )
 }
