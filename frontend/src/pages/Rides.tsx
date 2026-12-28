@@ -40,7 +40,7 @@ export function Rides() {
       {!open && <Notice>{s.paused ? '잠시 멈췄어요' : s.now < s.openAt ? `${day(s.openAt)}부터 방을 만들 수 있어요` : '방 만들기는 마감됐어요'}</Notice>}
       {open && data && !mine && !making && <button className="main" onClick={() => setMaking(true)}>방 만들기</button>}
       {making && !mine && (
-        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { way, area: f.area, meet: come ? f.meet : `${f.place} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, fare: digits(f.fare) }), '방을 만들었어요').then((ok) => { if (ok) setMaking(false) }))}>
+        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { way, area: f.area, meet: come ? f.meet : `${f.place} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim() || undefined, fare: digits(f.fare) }), '방을 만들었어요').then((ok) => { if (ok) setMaking(false) }))}>
           <h2>방 만들기</h2>
           <Field label={come ? '출발 방향' : '가는 방향'} hint="다른 학생에게 보여요. 동까지만 적어 주세요."><input key={way} name="area" defaultValue={asked?.area} required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
           {come ? <Field label="만날 곳" hint="집 주소는 적지 마세요"><input name="meet" required minLength={2} maxLength={30} placeholder="예: 노원역 3번 출구" autoComplete="off" /></Field>
@@ -51,6 +51,7 @@ export function Rides() {
           </div>
           <Field label="예상 요금" hint="택시 앱에 나온 전체 요금을 적어 주세요"><MoneyInput name="fare" /></Field>
           <Field label="같이 탈 사람"><select name="who" defaultValue="any">{Object.entries(WHO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="오픈채팅 주소 (선택)" hint="없어도 돼요. 방을 만들면 그 안에서 바로 대화할 수 있어요."><input name="chat" type="url" maxLength={199} pattern="https://open\.kakao\.com/.+" title="https://open.kakao.com/ 으로 시작하는 주소" placeholder="https://open.kakao.com/o/…" autoComplete="off" /></Field>
           <div className="row end"><button type="button" className="ghost" onClick={() => setMaking(false)}>닫기</button><button className="main" disabled={busy}>만들기</button></div>
         </form>
       )}
