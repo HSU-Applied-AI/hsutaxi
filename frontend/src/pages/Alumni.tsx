@@ -8,10 +8,21 @@ export function Alumni() {
   const { me, state: s } = useApp(), mine = me!.requests
   const active = mine.filter((r) => r.status !== 'done'), finished = mine.filter((r) => r.status === 'done')
   const { data, error } = useGet<OpenReq[]>('/requests'), { busy, run } = useRun()
-  const beforeOpen = s.now < s.openAt, closed = s.now > s.proofCloseAt
+  const beforeOpen = s.now < s.openAt, closed = s.now > s.proofCloseAt, away = !!me!.profile!.away
   return (
     <>
       <h1>후배 돕기</h1>
+      <ul className="rows">
+        <li>
+          <label className="switch">
+            <span>
+              <strong>{away ? '자러 감 (쉬는 중)' : '깨어 있음'}</strong>
+              <small>{away ? '매칭된 후배에게 자러 갔으니 잠시 기다려 달라고 표시 중이에요' : '자러 가실 때 켜 두면 매칭된 후배가 안심하고 기다릴 수 있어요'}</small>
+            </span>
+            <input type="checkbox" role="switch" checked={away} disabled={busy} onChange={() => void run(() => api('POST', '/away', { away: !away }), away ? '깨어 있음 상태로 바꿨어요' : '자러 감 상태로 바꿨어요')} />
+          </label>
+        </li>
+      </ul>
       {beforeOpen && <Notice title={`${day(s.openAt)}부터 후원할 수 있어요`}>아직 요청이 열리지 않았어요. 미리 돕기를 켜 두시면 시작 시각 이후 맞는 후배와 바로 연결돼요.</Notice>}
       {active.length > 0 && <section><h2>내가 맡은 후배</h2><ul className="cards">{active.map((r) => <Claimed key={r.id} r={r} />)}</ul></section>}
       {!s.paused && !closed && <Offer />}

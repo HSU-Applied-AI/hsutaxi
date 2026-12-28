@@ -57,3 +57,19 @@ test('신고 처리 시 답장을 남기면 신고자에게 전달되고, 처리
   assert.equal(meS.reportReplies[0].reply, '3시간 뒤 다른 선배 찾기를 눌러 주세요.')
   assert.deepEqual(meA.reportReplies, [])
 })
+
+test('선배가 자러 감 상태를 켜면 매칭된 재학생 화면에 표시되고 끄면 사라진다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  assert.equal(await s('POST /api/away', { away: true }), 'WRONG_ROLE')
+  const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
+  await a(`POST /api/requests/${id}/claim`)
+  assert.equal((await s('GET /api/me')).requests[0].sponsorAway, undefined)
+
+  assert.equal(await a('POST /api/away', { away: true }), null)
+  assert.equal((await a('GET /api/me')).profile.away, true)
+  assert.equal((await s('GET /api/me')).requests[0].sponsorAway, true)
+
+  assert.equal(await a('POST /api/away', { away: false }), null)
+  assert.equal((await a('GET /api/me')).profile.away, false)
+  assert.equal((await s('GET /api/me')).requests[0].sponsorAway, undefined)
+})

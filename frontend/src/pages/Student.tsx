@@ -202,10 +202,13 @@ function Mine({ r }: { r: Req }) {
 }
 
 const Sponsor = ({ r }: { r: Req }) => (
-  <div className="sponsor">
-    <span className="face"><img src="/hansung-logo.png" alt="" /></span>
-    <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorUniv && `${r.sponsorUniv} (본인 입력)`, r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
-  </div>
+  <>
+    <div className="sponsor">
+      <span className="face"><img src="/hansung-logo.png" alt="" /></span>
+      <div><strong>{sponsorName(r)}</strong><p className="hint">{[r.sponsorUniv && `${r.sponsorUniv} (본인 입력)`, r.sponsorSchool && '학교 계정으로 로그인', r.sponsorYear ? '학번은 본인이 입력' : !r.sponsorSchool && '학교 밖에서 도와주는 분이에요'].filter(Boolean).join(' · ')}</p></div>
+    </div>
+    {r.sponsorAway && <Notice title="매칭된 선배님이 지금은 자러 가셨어요">확인과 송금이 조금 늦어질 수 있으니 걱정하지 말고 잠시 기다려 주세요. 영수증을 올린 뒤 3시간이 지나도 입금이 없으면 다른 선배 찾기도 가능해요.</Notice>}
+  </>
 )
 
 type Shot = { blob: Blob; url: string } | null

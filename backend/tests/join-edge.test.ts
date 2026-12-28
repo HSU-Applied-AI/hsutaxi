@@ -65,7 +65,7 @@ test('탈퇴하면 다시 가입할 수 있고, 그때는 역할을 새로 고�
 
 test('학교 계정이 아니면 재학생 기능은 주소를 직접 불러도 전부 막힌다', async () => {
   const id = '00000000-0000-4000-8000-000000000000', R = `/api/requests/${id}`, D = `/api/rides/${id}`
-  const only = ['POST /api/requests', ...['cancel', 'upload', 'receipt', 'rematch', 'missing', 'confirm'].map((x) => `POST ${R}/${x}`), 'GET /api/rides', 'POST /api/rides', `GET ${D}/talk`, ...['join', 'say', 'leave', 'close'].map((x) => `POST ${D}/${x}`)]
+  const only = ['POST /api/requests', ...['cancel', 'upload', 'receipt', 'rematch', 'missing', 'confirm', 'thanks'].map((x) => `POST ${R}/${x}`), 'GET /api/rides', 'POST /api/rides', `GET ${D}/talk`, ...['join', 'say', 'leave', 'close'].map((x) => `POST ${D}/${x}`)]
   const src = readFileSync(new URL('../src/handler.ts', import.meta.url), 'utf8')
   assert.equal(only.length, src.match(/await student\(c\)/g)!.length, '재학생 기능이 늘면 이 목록에도 넣는다')
   const out = as('x', { school: false })

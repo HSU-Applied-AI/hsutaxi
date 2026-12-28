@@ -433,10 +433,15 @@ export async function mine(u: User) {
   const open = rows.some(waitedEnough) && now() <= (await settings()).proofCloseAt
   // 계좌는 본인과, 지금 보낼 차례이거나 보낸 선배에게만 보인다. 막힌 사람에게는 보이지 않는다.
   const see = (r: Request) => !u.banned && r.status !== 'done' && r.status !== 'cancelled' && (r.studentId === u.id || r.status === 'receipt' || r.status === 'sent')
-  return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => ({
-    id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
-    createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
-    ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
-    ...(see(r) ? await livePay(r.id) : {}),
-  })))
+  return Promise.all(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(async (r) => {
+    const activeSponsor = r.studentId === u.id && r.sponsorId && (r.status === 'claimed' || r.status === 'receipt' || r.status === 'sent')
+      ? await get<User>(userKey(r.sponsorId).pk)
+      : undefined
+    return {
+      id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, ...(activeSponsor?.away ? { sponsorAway: true } : {}), kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
+      createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
+      ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
+      ...(see(r) ? await livePay(r.id) : {}),
+    }
+  }))
 }

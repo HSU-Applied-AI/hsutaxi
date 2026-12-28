@@ -19,7 +19,7 @@ export type State = {
 export type Cheer = { text: string; /** 학번. 없으면 ‘익명의 선배님’ */ year?: string }
 export type Kind = 'app' | 'other'
 export type Req = {
-  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; hasPhoto: boolean; thanks?: string
+  id: string; way: Way; /** 학교 쪽에서 타거나 내리는 곳 */ place: string; area: string; estimate: number; amount?: number; status: Status; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; sponsorAway?: boolean; hasPhoto: boolean; thanks?: string
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 이체 내역 */
   kind?: Kind; hasAttend?: boolean
   createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; autoDone?: boolean; canRematch: boolean; bank?: string; account?: string; holder?: string
@@ -32,7 +32,7 @@ export type Req = {
 }
 export type Me = {
   email: string; school: boolean; admin: boolean
-  profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null
+  profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean; away?: boolean } | null
   requests: Req[]; offer?: { max: number; left: number } | null
   answeredInquiries?: { id: string; title: string; answeredAt: string }[]
   reportReplies?: { id: string; reply: string; repliedAt: string }[]
