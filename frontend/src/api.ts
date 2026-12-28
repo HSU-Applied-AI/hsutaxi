@@ -30,7 +30,13 @@ export type Req = {
   /** 내가 선배로서 남긴 한마디, 운영자가 내렸는지 */
   cheer?: string; cheerOff?: boolean
 }
-export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
+export type Me = {
+  email: string; school: boolean; admin: boolean
+  profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null
+  requests: Req[]; offer?: { max: number; left: number } | null
+  answeredInquiries?: { id: string; title: string; answeredAt: string }[]
+  reportReplies?: { id: string; reply: string; repliedAt: string }[]
+} | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
 export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; /** 내가 들어간 방에 쌓인 대화 수 */ talks?: number; fare?: number }
 /** 방 안 대화 한 줄. who는 ‘방장’이나 ‘참여자 1’ */

@@ -11,6 +11,7 @@ import { photoRemoval, type Storage } from './storage.ts'
 import { dropPay } from './pay.ts'
 import { SLOT, userKey, type Gone, type User } from './users.ts'
 import type { Inquiry } from './inquiries.ts'
+import type { Report } from './reports.ts'
 
 /** 막힌 사람이나 이미 받은 사람이 탈퇴했다 다시 와도 알아볼 수 있게 남긴다. */
 export const markGone = (id: string, m: Gone): Step => {
@@ -63,8 +64,18 @@ export async function leave(s: Session | null, st: Storage) {
   const inquirySteps: Step[] = inqs.map((r) => r.secret
     ? [{ Delete: { TableName, Key: { pk: r.pk }, ConditionExpression: 'authorId = :u', ExpressionAttributeValues: { ':u': u.id } } }, 'CHANGED']
     : [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET authorId = :gone', ConditionExpression: 'authorId = :u', ExpressionAttributeValues: { ':u': u.id, ':gone': goneId(u.id) } } }, 'CHANGED'])
+  const reps = (await Promise.all([...(u.reportIds ?? [])].map((id) => get<Report>(`REPORT#${id}`))))
+    .filter((r): r is Report => !!r && r.reporterId === u.id)
+  const reportSteps: Step[] = reps.map((r) => [{
+    Update: {
+      TableName, Key: { pk: r.pk },
+      UpdateExpression: 'REMOVE reporterId',
+      ConditionExpression: 'reporterId = :u',
+      ExpressionAttributeValues: { ':u': u.id },
+    },
+  }, 'CHANGED'])
   const got = (w: 'home' | 'come') => u[SLOT[w].got] || now.some((r) => r.studentId === u.id && r.way === w && r.status === 'done')
-  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId', 'claims', 'past', 'inquiryIds'] as const
+  const gone: Gone = { homeGot: got('home'), comeGot: got('come'), banned: u.banned, quits: u.quits }, keys = ['homeReq', 'comeReq', 'rideId', 'claims', 'past', 'inquiryIds', 'reportIds'] as const
   const still = (k: (typeof keys)[number]) => (u[k] ? `${k} = :${k}` : `attribute_not_exists(${k})`)
   const off = u.role === 'alumni' ? await get<{ max: number; left: number; createdAt: string }>(`OFFER#${u.id}`) : undefined
   const cnt = bumpCounts({
@@ -80,6 +91,7 @@ export async function leave(s: Session | null, st: Storage) {
     ...(cnt ? [cnt] : []),
     ...(Object.values(gone).some(Boolean) ? [markGone(u.id, gone)] : []),
     ...inquirySteps,
+    ...reportSteps,
     ...cuts.slice(0, 20).flatMap((r) => r.steps),
   ])
   await Promise.all(cuts.slice(0, 20).map((r) => r.cleanup?.remove(st)))

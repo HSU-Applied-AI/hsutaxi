@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { api, day, won, type Admin as Data, type Report } from '../api'
 import { sponsorName } from '../notices'
 import { AskButton, Empty, Field, Loading, MoneyInput, PhotoButton, digits, fromKst, onSubmit, toKst, useGet, useRun } from '../ui'
@@ -99,13 +100,20 @@ export function Progress({ p, against }: { p: NonNullable<Report['progress']>; a
 
 function Item({ r }: { r: Report }) {
   const { busy, run } = useRun(), who = against(r), [hide, askHide, more] = HIDE[role(r)]
-  const act = (action: 'skip' | 'hide' | 'ban', done: string) => () => void run(() => api('POST', `/admin/reports/${r.id}`, { action }), done)
+  const [reply, setReply] = useState('')
+  const act = (action: 'skip' | 'hide' | 'ban', done: string) => () => {
+    const trimmed = reply.trim()
+    void run(() => api('POST', `/admin/reports/${r.id}`, trimmed ? { action, reply: trimmed } : { action }), done)
+  }
   return (
     <li className="card">
       <div className="head"><strong>{r.area ?? '지워진 글'}</strong><span className="hint">{day(r.createdAt)}</span></div>
       <p>{r.reason}</p>
       <p className="hint">신고 대상: {who}</p>
       {r.progress && <Progress p={r.progress} against={r.against} />}
+      <Field label="신고자에게 답장 (선택)" hint="처리 버튼을 누르면 신고자 알림으로 함께 전달돼요">
+        <input value={reply} onChange={(e) => setReply(e.target.value)} maxLength={300} placeholder="예: 안내 감사합니다. 3시간이 지나면 다른 선배 찾기를 눌러 주세요." />
+      </Field>
       <div className="row">
         {r.hasPhoto && <PhotoButton id={r.targetId} />}{r.hasAttend && <PhotoButton id={r.targetId} what="attend" />}
         <button className="ghost" disabled={busy} onClick={act('skip', '그대로 뒀어요')}>문제없음</button>

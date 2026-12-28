@@ -13,7 +13,7 @@ export type User = {
   homeGot?: boolean; comeGot?: boolean
   /** 취소한 요청들. 탈퇴할 때 이름표를 떼려고 적어 둔다. */
   past?: Set<string>
-  claims?: Set<string>; /** 영수증을 본 뒤 보내지 않고 끊은 횟수 */ quits?: number; unsent: number; reports: number
+  claims?: Set<string>; /** 영수증을 본 뒤 보내지 않고 끊은 횟수 */ quits?: number; unsent: number; reports: number; reportIds?: Set<string>
   /** 문의게시판 작성 건수와 번호 목록. 탈퇴 시 비밀글 삭제·공개글 익명화에 쓴다. */
   inquiries?: number; inquiryIds?: Set<string>
 }

@@ -73,6 +73,7 @@ const routes: Record<string, Route> = {
   'POST /api/requests/:id/rematch': async (c) => requests.rematch(await student(c), c.id),
   'POST /api/requests/:id/missing': async (c) => requests.notReceived(await student(c), c.id),
   'POST /api/requests/:id/confirm': async (c) => requests.confirm(await student(c), c.id, c.b, c.st),
+  'POST /api/requests/:id/thanks': async (c) => requests.setThanks(await student(c), c.id, c.b),
   'POST /api/requests/:id/claim': async (c) => requests.claim(await alumni(c), c.id),
   'POST /api/requests/:id/release': async (c) => requests.release(await alumni(c), c.id),
   'POST /api/requests/:id/return': async (c) => requests.returnReceipt(await alumni(c), c.id, c.b),
