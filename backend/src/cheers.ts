@@ -5,8 +5,8 @@ import { text } from './input.ts'
 
 /** 선배 한마디. 누구나 보는 첫 화면에 나가므로, 후배가 입금을 확인한 것만 올리고 연락처나 주소로 보이는 글은 받지 않는다. */
 export const CHEER_MAX = 60
-/** 첫 화면에 보내는 수. 최근 것부터 */
-const SHOWN = 20
+/** 첫 화면에 보내는 수. 최근 것부터 (운영자 목록과 같은 상한) */
+const SHOWN = 200
 
 /** 비워서 보내면 지운다는 뜻이다. */
 export function cheerText(v: unknown): string | undefined {
