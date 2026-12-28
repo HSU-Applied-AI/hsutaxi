@@ -103,6 +103,12 @@ export function Login({ role }: { role?: Role }) {
           {inTelegram() && <p className="hint">로그인이 안 되면 메뉴에서 사파리나 크롬으로 열어 주세요</p>}
         </>
       )}
+      {role !== 'alumni' && (
+        <Notice title="학교 메일 비밀번호를 잊으셨나요?">
+          <a href="https://mail.hansung.ac.kr/" target="_blank" rel="noopener noreferrer">mail.hansung.ac.kr</a> → 비번찾기 → 웹메일<br />
+          아이디에 학번을 입력하고 이름·휴대폰 인증 후 새 비밀번호를 설정하면 Gmail로 자동 이동해요.
+        </Notice>
+      )}
       <p className="hint login-help">로그인·이용 문의는 <InstagramLink label={`인스타그램 DM (${INSTAGRAM.handle})`} /></p>
     </div>
   )
