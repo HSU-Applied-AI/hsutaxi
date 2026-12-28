@@ -36,6 +36,9 @@ async function login(c: Ctx) {
 /** 아이폰은 구글이 폼을 이 주소로 바로 보낸다. 화면이 아니라 브라우저가 오므로 JSON 대신 다른 주소로 돌려보낸다. */
 const CALLBACK = 'POST /api/auth/google/callback'
 const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts', '/me', '/inquiries']
+/** 신고 확인 링크. 화면(outside.ts)의 REVIEW와 같아야 한다. */
+const REVIEW = /^\/review\/[0-9a-f-]{36}\/[0-9a-f]{40}$/
+const backTo = (to: unknown) => (typeof to === 'string' && (BACK_TO.includes(to) || REVIEW.test(to)) ? to : '/login')
 /** 구글이 심은 쿠키와 폼 값이 같아야 한다. 다른 사이트가 남의 계정으로 로그인시키는 일을 막는다. */
 function sameCsrf(e: APIGatewayProxyEventV2, sent: unknown) {
   const a = Buffer.from(e.cookies?.find((c) => c.startsWith('g_csrf_token='))?.slice(13) ?? ''), b = Buffer.from(typeof sent === 'string' ? sent : '')
@@ -148,7 +151,7 @@ export async function respond(e: APIGatewayProxyEventV2, st: Storage): Promise<A
     const s = await readSession(token), out = await settle(() => run({ s, apiToken, q, b, id, st, cookies, from }))
     // 화면이 저절로 읽는 GET은 쓰는 중으로 치지 않는다. 로그인이 끝나는 때는 늘리지 않는다.
     if (s && isAdmin(s) && method !== 'GET' && !cookies.length) cookies.push(cookie(await issue({ ...s, at: undefined }), Math.max(0, s.until! - Math.floor(Date.now() / 1000))))
-    if (route === CALLBACK) return { statusCode: 303, headers: { ...headers, location: `/#${BACK_TO.includes(b.state as string) ? b.state : '/login'}` }, cookies, body: '' }
+    if (route === CALLBACK) return { statusCode: 303, headers: { ...headers, location: `/#${backTo(b.state)}` }, cookies, body: '' }
     return { statusCode: 200, headers, cookies, body: JSON.stringify(out ?? null) }
   } catch (err) {
     if (err instanceof Fail) {

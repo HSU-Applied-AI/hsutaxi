@@ -24,6 +24,11 @@ test('구글이 폼으로 돌려보내면 로그인하고 보던 화면으로 �
     assert.equal(JSON.parse(me.body!).school, true)
   }
 })
+test('신고 확인 링크에서 로그인하면 그 신고로 돌아가고, 비슷하게 꾸민 주소는 막는다', async () => {
+  const link = `/review/${'0123abcd-'.padEnd(36, 'a')}/${'0123456789abcdef'.repeat(3).slice(0, 40)}`
+  assert.equal((await post({ ...good, state: link })).headers!.location, `/#${link}`)
+  for (const state of [link + '0', link.slice(0, -1), link + '\r\nx: y', link + '\n', '/' + link, `https://evil.com${link}`, link + '/../admin', link.replace('review', 'admin'), link.toUpperCase()]) assert.equal((await post({ ...good, state })).headers!.location, '/#/login', JSON.stringify(state))
+})
 test('정해 둔 화면이 아니면 로그인 화면으로 간다', async () => {
   for (const state of ['', '/admin', '//evil.com', 'https://evil.com', '/help\r\nx: y']) assert.equal((await post({ ...good, state })).headers!.location, '/#/login')
 })
