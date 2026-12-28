@@ -338,7 +338,15 @@ nav a[aria-current] .tab-ic {
   color: #fff;
   box-shadow: 0 14px 30px rgb(0 27 84 / 0.18);
 }
-.hero > .hero-head {
+/* 한마디가 있으면 제목과 택시 사이에 반투명 말풍선으로 넣는다. 아래 여백은 그림 속 택시 높이라서 화면 폭에 맞춰 늘고 준다. */
+.hero:has(> .hero-cheers) {
+  justify-content: flex-start;
+  gap: 10px;
+  aspect-ratio: auto;
+  padding-bottom: 26%;
+}
+.hero > .hero-head,
+.hero > .hero-cheers {
   position: relative;
   z-index: 2;
 }
@@ -358,11 +366,24 @@ nav a[aria-current] .tab-ic {
 .hero-cheers {
   position: relative;
   display: grid;
-  padding: 12px 16px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  padding: 10px 14px 9px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 16px;
+  background: rgb(0 20 66 / 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgb(0 14 48 / 0.22);
+}
+.hero-cheers::after {
+  content: '';
+  position: absolute;
+  right: 33%;
+  bottom: -8px;
+  width: 14px;
+  height: 8px;
+  background: rgb(255 255 255 / 0.34);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
 }
 .hero-cheer-track {
   position: relative;
@@ -378,7 +399,7 @@ nav a[aria-current] .tab-ic {
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--ink);
+  color: #fff;
   text-align: left;
   white-space: normal;
   cursor: pointer;
@@ -400,13 +421,13 @@ nav a[aria-current] .tab-ic {
   font-size: 0.8125rem;
   font-weight: 650;
   line-height: 1.35;
-  color: var(--ink);
+  color: #fff;
 }
 .hero-cheer-item small {
   padding-right: 76px;
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--soft);
+  color: rgb(220 233 255 / 0.88);
 }
 .hero-cheer-item.is-in { animation: cheer-in 420ms var(--ease) both; }
 .hero-cheer-item.is-out { animation: cheer-out 420ms var(--ease) both; pointer-events: none; }
@@ -420,8 +441,8 @@ nav a[aria-current] .tab-ic {
 }
 .hero-cheer-dots {
   position: absolute;
-  right: 16px;
-  bottom: 12px;
+  right: 12px;
+  bottom: 10px;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -435,22 +456,22 @@ nav a[aria-current] .tab-ic {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: rgb(0 56 140 / 0.22);
+  background: rgb(255 255 255 / 0.38);
   cursor: pointer;
   transition: width var(--fast) var(--ease), background-color var(--fast) var(--ease);
 }
 .hero-cheer-dots button.on {
   width: 14px;
-  background: var(--blue);
+  background: #ffe9a3;
 }
 .hero-cheer-count {
   position: absolute;
-  right: 16px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 8px;
   font-size: 0.7rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--blue);
+  color: rgb(255 233 163 / 0.95);
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-cheer-item.is-in,
@@ -462,6 +483,7 @@ nav a[aria-current] .tab-ic {
   z-index: 1;
   display: flex;
   align-items: flex-end;
+  margin-bottom: -3%; /* 택시 그림자 아래 빈 길을 잘라 낸다 */
   pointer-events: none;
 }
 .hero-bg::before {
@@ -1468,7 +1490,7 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: 2px 0;
   border-radius: 10px;
   background: none;
-  color: var(--ink);
+  color: #fff;
   text-align: left;
   white-space: normal;
 }
