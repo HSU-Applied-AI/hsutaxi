@@ -34,9 +34,9 @@ export function Home() {
 
       {due && <ul className="rows due"><li><a href={'#' + due.to}><Icon name="bell" /><span><strong>{due.title}</strong><small>{due.text}</small></span></a></li></ul>}
 
-      <div className={`tiles ${role ? 'one' : ''}`}>
+      <div className={`tiles ${role === 'alumni' ? 'one' : ''}`}>
         {role !== 'alumni' && <a className="tile blue" href="#/request"><Icon name="car" /><strong>{role ? '내 요청' : '택시비 요청'}</strong><span>편도 최대 {won(s.perPerson)}</span></a>}
-        {role !== 'student' && <a className="tile" href="#/help"><Icon name="heart" /><strong>후배 돕기</strong><span>원할 때만</span></a>}
+        <a className="tile" href="#/help"><Icon name="heart" /><strong>후배 돕기</strong><span>{role === 'student' ? '선배 계정으로' : '원할 때만'}</span></a>
         {role !== 'alumni' && <RideTile />}
       </div>
 
