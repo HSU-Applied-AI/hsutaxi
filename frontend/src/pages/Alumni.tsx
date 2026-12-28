@@ -83,7 +83,7 @@ function Claimed({ r }: { r: Req }) {
       {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 영수증을 올리면 계좌가 보여요'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 풀려요</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>
-          <Notice title="도와주셔서 감사합니다">돈을 보내기 전에 영수증을 잘 확인해 주세요</Notice>
+          <Notice title="선배님, 도와주셔서 정말 감사합니다!">덕분에 후배가 {r.way === 'home' ? '집에 편하게 갔어요' : '학교에 편하게 왔어요'}. 보내시기 전에 영수증만 한번 잘 확인해 주세요.</Notice>
           {bank}
           <p>{won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
