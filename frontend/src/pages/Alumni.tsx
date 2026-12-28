@@ -83,8 +83,9 @@ function Claimed({ r }: { r: Req }) {
       {r.status === 'claimed' && <><p>{r.returned ? `영수증을 돌려보냈어요. 이유: ${r.returned}` : '후배가 영수증을 올리면 계좌가 보여요'}</p><p className="hint">{day(s.proofCloseAt)}까지 안 올리면 연결이 풀려요</p><div className="row">{release}</div></>}
       {r.status === 'receipt' && (
         <>
+          <Notice title="도와주셔서 감사합니다">돈을 보내기 전에 영수증을 잘 확인해 주세요</Notice>
           {bank}
-          <p>영수증을 확인하고 {won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
+          <p>{won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
           <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
             <AskButton label="송금 완료" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="송금 완료" onYes={(f) => void run(async () => { await api('POST', `/requests/${r.id}/sent`); if (String(f.cheer).trim()) await api('POST', `/requests/${r.id}/cheer`, { cheer: f.cheer }) }, '후배에게 알렸어요')}>
