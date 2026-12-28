@@ -223,6 +223,8 @@ function HeroCheers({ all }: { all: Cheer[] }) {
   const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     const g = gestureRef.current
     if (!g || g.id !== e.pointerId) return
+    // 가장자리를 누른 채 칸 밖에서 손을 떼면 pointerup이 안 온다. 버튼이 떼져 있으면 밀기를 끝내야 말이 중간에 걸리지 않는다.
+    if (e.pointerType === 'mouse' && e.buttons === 0) { finishGesture(e, true); return }
     const dx = e.clientX - g.startX
     const dy = e.clientY - g.startY
     if (g.locked === null) {
