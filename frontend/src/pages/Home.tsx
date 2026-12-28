@@ -28,9 +28,10 @@ export function Home() {
           <h1>총회 택시비, 도와줄 선배를 찾아요</h1>
           <p className="when">{EVENT.when} · {EVENT.where}</p>
         </div>
-        {!!s.cheers?.length && <HeroCheers all={s.cheers} />}
         <Scene />
       </section>
+
+      {!!s.cheers?.length && <HeroCheers all={s.cheers} />}
 
       {due && <ul className="rows due"><li><a href={'#' + due.to}><Icon name="bell" /><span><strong>{due.title}</strong><small>{due.text}</small></span></a></li></ul>}
 
