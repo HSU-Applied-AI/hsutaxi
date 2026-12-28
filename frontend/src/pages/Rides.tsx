@@ -115,7 +115,8 @@ function Talk({ id, people }: { id: string; people: number }) {
     const t = text.trim()
     if (!t || busy) return
     setBusy(true); sending.current = true // 보내는 사이에 읽으면 방금 쓴 말이 빠진 목록이 올 수 있다
-    ask(() => api<Talks>('POST', `/rides/${id}/say`, { text: t })).then(() => setText(''), (e: Error) => say(e.message, true)).finally(() => { setBusy(false); sending.current = false })
+    setText('') // 답을 기다리는 동안 다음 말을 적을 수 있다. 못 보냈으면 새로 적은 말 앞에 되돌린다
+    ask(() => api<Talks>('POST', `/rides/${id}/say`, { text: t })).catch((e: Error) => { setText((now) => (now ? `${t} ${now}` : t)); say(e.message, true) }).finally(() => { setBusy(false); sending.current = false })
   }
   return (
     <section className="talk" aria-label="방 대화">
