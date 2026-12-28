@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride, type State } from '../api'
+import { api, clock, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride, type State } from '../api'
 import { BANKS } from '../config'
 import { sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
-import { RideTile } from './Rides'
-import { AskButton, Empty, Field, Icon, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
+import { RideTile, WHO } from './Rides'
+import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
@@ -53,8 +53,13 @@ function WayTile({ way, r, blue, onPick }: { way: Way; r?: Req; blue?: boolean; 
 
 function Ask({ way }: { way: Way }) {
   const { state: s } = useApp(), { busy, run } = useRun()
-  const ride = useGet<Ride[]>('/rides').data?.find((x) => x.joined && x.way === way), part = ride?.fare && Math.min(share(ride.fare, ride.people), s.perPerson)
-  const [fill, setFill] = useState(0), w = WAY[way]
+  const { data: rides, error } = useGet<Ride[]>('/rides'), ride = rides?.find((x) => x.joined && x.way === way), part = ride?.fare && Math.min(share(ride.fare, ride.people), s.perPerson)
+  const [fill, setFill] = useState(0), [alone, setAlone] = useState(false), w = WAY[way]
+  // 집에 갈 때는 같이 타기부터 권한다. 이미 방에 있거나 방 목록을 못 읽으면 바로 요청 칸을 보여 준다.
+  if (way === 'home' && !alone && !error) {
+    if (!rides) return <Loading />
+    if (!rides.some((x) => x.joined)) return <Together rooms={rides.filter((x) => x.way === 'home' && x.departAt > s.now && x.people < 4)} onAlone={() => { setAlone(true); scrollTo(0, 0) }} />
+  }
   const place = <Field label={w.place} hint={`다른 곳에서 ${w.did} 택시는 안 돼요`}><PlaceSelect /></Field>
   const area = <Field label={w.area} hint="선배에게 보여요. 동까지만 적어 주세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
   return (
@@ -69,6 +74,25 @@ function Ask({ way }: { way: Way }) {
         <button className="main wide" disabled={busy}>요청하기</button>
       </form>
     </>
+  )
+}
+
+/** 집에 가는 택시비를 적기 전에 같은 방향끼리 타기를 먼저 권한다. 혼자 가도 똑같이 요청할 수 있다. */
+function Together({ rooms, onAlone }: { rooms: Ride[]; onAlone: () => void }) {
+  return (
+    <section className="card together">
+      <Icon name="people" />
+      <h2>같은 방향이면 같이 타요</h2>
+      <p>택시비를 나누면 선배 한 명이 더 많은 후배를 도울 수 있어요.</p>
+      {rooms.length > 0 && (
+        <>
+          <p className="count">지금 들어갈 수 있는 방 {rooms.length}개</p>
+          <ul>{rooms.slice(0, 3).map((r) => <li key={r.id}><strong>{r.area}</strong><span>{r.who !== 'any' && `${WHO[r.who]} · `}{clock(r.departAt)} · {r.people}/4명</span></li>)}</ul>
+        </>
+      )}
+      <a className="button main wide" href="#/rides">{rooms.length ? '같이 탈 방 고르기' : '같이 탈 방 만들기'}</a>
+      <button type="button" className="ghost wide" onClick={onAlone}>혼자 타고 요청하기</button>
+    </section>
   )
 }
 

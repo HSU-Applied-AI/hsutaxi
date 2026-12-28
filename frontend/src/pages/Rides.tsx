@@ -3,7 +3,7 @@ import { api, clock, day, share, won, type Ride } from '../api'
 import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
 import { WAY, type Way } from '../way'
 
-const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
+export const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
 /** 시각만 받아 가장 가까운 앞날로 바꾼다. 자정을 넘겨도 날짜를 고를 필요가 없다. */
 const nextTime = (hm: string, now: string) => {
   const today = fromKst(`${toKst(now).slice(0, 10)}T${hm}`)
@@ -66,6 +66,7 @@ export function Rides() {
               {!!r.fare && <Fare fare={r.fare} people={r.people} joined={r.joined} />}
               <div className="row">
                 {r.chat && <a className="button main" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}
+                {r.joined && open && !me?.requests.some((x) => x.way === r.way) && <a className="button ghost" href="#/request">내 몫 요청하기</a>}
                 {r.joined && <><TaxiButton /><TellButton to={r.way === 'come' ? '한성대' : r.area} /></>}
                 {r.joined && (!r.host || r.people > 1) && <AskButton label="나가기" kind="quiet" disabled={busy} title="방에서 나갈까요?" text={r.host ? '남은 사람 중 한 명이 방장이 돼요. 오픈채팅 방장도 먼저 넘겨 주세요.' : undefined} yes="나가기" onYes={() => void run(() => api('POST', `/rides/${r.id}/leave`), '방에서 나왔어요')} />}
                 {r.host && <AskButton label="방 닫기" kind="quiet" disabled={busy} title="방을 닫을까요?" text={r.people > 1 ? '들어온 사람도 모두 나가게 돼요. 오픈채팅에 먼저 알려 주세요.' : undefined} yes="방 닫기" onYes={() => void run(() => api('POST', `/rides/${r.id}/close`), '방을 닫았어요')} />}

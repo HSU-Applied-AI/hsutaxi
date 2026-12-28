@@ -520,6 +520,14 @@ nav a[aria-current] .tab-ic {
 .tile:hover { background: var(--surface-tint); }
 .tile.wide { grid-column: 1 / -1; min-height: 0; }
 .tile .tag { justify-self: start; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--tint); color: var(--blue); font-weight: 650; }
+.together { display: grid; gap: 8px; }
+.together > .icon { width: 32px; height: 32px; color: var(--blue); }
+.together > .count { margin-top: 6px; font-weight: 700; }
+.together ul { display: grid; gap: 6px; }
+.together li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--fill); }
+.together li strong { font-weight: 650; }
+.together li span { color: var(--soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.together > .button { margin-top: 10px; }
 button.tile { justify-content: stretch; align-items: start; width: 100%; text-align: left; }
 button.tile span { font-weight: 450; }
 .tile.blue {
