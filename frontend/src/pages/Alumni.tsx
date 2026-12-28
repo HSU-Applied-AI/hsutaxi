@@ -1,5 +1,5 @@
 import { ago, api, day, won, type OpenReq, type Req } from '../api'
-import { PLACE_DONGS } from '../config'
+import { MAX_UNSENT_CLAIMS, PLACE_DONGS } from '../config'
 import { AskButton, Empty, Field, Loading, MoneyInput, Notice, PhotoButton, ReportButton, digits, useApp, useGet, useRun } from '../ui'
 import { sponsorName } from '../notices'
 import { WAY } from '../way'
@@ -62,7 +62,7 @@ function Offer() {
         <AskButton label="미리 돕기 켜기" kind="main" disabled={busy} title="얼마까지 도울까요?" text="맞는 후배가 있으면 바로 연결돼요. 돈은 후배가 영수증을 올린 뒤 직접 보내요." yes="켜기"
           onYes={(f) => void run(() => api('POST', '/offer', { max: digits(f.max), count: Number(f.count) }), '미리 돕기를 켰어요')}>
           <Field label="1명당 최대 금액"><MoneyInput name="max" max={s.perPerson} /></Field>
-          <Field label="인원"><select name="count" defaultValue="1">{[1, 2, 3].map((n) => <option key={n} value={n}>{n}명</option>)}</select></Field>
+          <Field label="인원"><select name="count" defaultValue="1">{Array.from({ length: MAX_UNSENT_CLAIMS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}명</option>)}</select></Field>
         </AskButton>
       </div>
     </section>

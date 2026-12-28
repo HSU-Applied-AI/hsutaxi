@@ -1,4 +1,4 @@
-import { DEMO } from './config'
+import { DEMO, MAX_UNSENT_CLAIMS } from './config'
 import { canvasSizes } from './fit'
 import type { Way } from './way'
 
@@ -52,7 +52,7 @@ const MESSAGES: Record<string, string> = {
   BAD_INPUT: '빠졌거나 잘못 적은 칸이 있어요', BAD_CHAT: '카카오톡 오픈채팅 주소(https://open.kakao.com/…)를 넣어 주세요.', BAD_TIME: '시간을 다시 확인해 주세요', NO_CONTACT: '한마디에는 연락처나 주소를 적을 수 없어요', CHEER_OFF: '운영자가 내린 한마디라 다시 쓸 수 없어요',
   OVER_LIMIT: '1인 한도 안에서 적어 주세요', ALREADY_REQUESTED: '이미 올린 요청이 있어요', ALREADY_TAKEN: '방금 다른 선배가 맡았어요',
   TOO_MANY_QUITS: '영수증을 본 뒤 연결을 여러 번 끊어서 더 맡을 수 없어요. 운영자에게 문의해 주세요.',
-  TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: '송금 전인 후배는 3명까지 맡을 수 있어요', CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',
+  TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: `송금 전인 후배는 ${MAX_UNSENT_CLAIMS}명까지 맡을 수 있어요`, CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',
   NO_PHOTO: '사진을 올리지 못했어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요', CONSENT_REQUIRED: '필수 동의를 확인해 주세요', PAUSED: '서비스를 잠시 멈췄어요', NOT_YET: '아직 열리지 않았어요', CLOSED: '마감됐어요',
   RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고나 문의를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
   NOT_FOUND: '찾을 수 없어요', BUSY: '이용자가 많아요. 잠시 뒤 다시 해 주세요.', NETWORK: '인터넷 연결을 확인해 주세요',

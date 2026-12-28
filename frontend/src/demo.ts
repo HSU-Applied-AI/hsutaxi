@@ -1,5 +1,5 @@
 /** 시연 모드: 서버 없이 화면을 눌러 볼 수 있게 가상 인물과 데이터로 답한다. 새로고침하면 처음으로 돌아간다. */
-import { PLACES } from './config'
+import { MAX_UNSENT_CLAIMS, PLACES } from './config'
 import { ApiError, type Inquiry, type Me, type Report, type Ride, type Req, type Role, type State } from './api'
 
 type Row = Req & { student: string; sponsor?: string }
@@ -53,7 +53,7 @@ const unlink = (r: Row) => Object.assign(r, { missedBefore: r.missedBefore || r.
 /** 미리 올려 둔 도움과 기다리는 요청을 오래된 것부터 잇는다. */
 function pair() {
   for (const r of rows.filter((x) => x.status === 'open')) {
-    const o = offers.find((x) => x.left > 0 && x.max >= cost(r) && unsent(x.who) < 3)
+    const o = offers.find((x) => x.left > 0 && x.max >= cost(r) && unsent(x.who) < MAX_UNSENT_CLAIMS)
     if (o) { link(r, o.who); o.left-- }
   }
   offers = offers.filter((o) => o.left > 0)
@@ -98,7 +98,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       need(!rows.some((x) => (x.student === who && ['claimed', 'receipt', 'sent'].includes(x.status)) || (x.sponsor === who && ['claimed', 'receipt'].includes(x.status))), 'STILL_LINKED')
       rows = rows.filter((x) => !(x.student === who && x.status === 'open')); offers = offers.filter((x) => x.who !== who); delete people[who]; who = 'guest'; return null
     case 'POST /offer':
-      need(b.max >= 1000 && b.max <= settings.perPerson, 'OVER_LIMIT'); need(unsent(who) < 3, 'TOO_MANY_CLAIMS')
+      need(b.max >= 1000 && b.max <= settings.perPerson, 'OVER_LIMIT'); need(unsent(who) < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS')
       offers = [...offers.filter((x) => x.who !== who), { who, max: b.max, left: b.count }]; pair(); return null
     case 'POST /offer/:id': offers = offers.filter((x) => x.who !== who); return null
     case 'GET /requests': return rows.filter((x) => x.status === 'open').map((x) => ({ id: x.id, way: x.way, place: x.place, area: x.area, amount: cost(x), arrived: x.hasPhoto, createdAt: x.createdAt }))
@@ -107,7 +107,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       need(PLACES.includes(b.place), 'BAD_INPUT'); rows.push(row(b.area, b.estimate, 0, { student: who, way: b.way, place: b.place })); pair(); return null
     case 'POST /requests/:id/cancel': rows = rows.filter((x) => x !== r); return null
     case 'POST /requests/:id/claim':
-      need(r?.status === 'open', 'ALREADY_TAKEN'); need(unsent(who) < 3, 'TOO_MANY_CLAIMS')
+      need(r?.status === 'open', 'ALREADY_TAKEN'); need(unsent(who) < MAX_UNSENT_CLAIMS, 'TOO_MANY_CLAIMS')
       link(r, who); return null
     case 'POST /requests/:id/release': case 'POST /requests/:id/rematch': need(r, 'CHANGED'); unlink(r); return null
     case 'POST /requests/:id/return': need(r?.status === 'receipt', 'CHANGED'); Object.assign(r, { status: 'claimed', returned: b.reason, returnedAt: at(0), receiptAt: undefined }); return null

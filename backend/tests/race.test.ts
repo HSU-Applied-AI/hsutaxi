@@ -3,6 +3,7 @@ import test, { beforeEach, mock } from 'node:test'
 import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { agreed, as, joinAs, op, poke, resetTable, upload, window } from './setup.ts'
 const { db, get, list } = await import('../src/db.ts')
+const { MAX_UNSENT_CLAIMS } = await import('../src/config.ts')
 
 beforeEach(async () => { mock.restoreAll(); await resetTable(); assert.equal(await op('PUT /api/admin/settings', window), null) })
 type Me = Awaited<ReturnType<typeof joinAs>>
@@ -32,7 +33,7 @@ async function audit(S: number, A: number) {
   assert.ok(s.used <= s.totalCap)
   for (const u of users) {
     const mine = held.filter((r) => r.sponsorId === u.id)
-    assert.deepEqual([...(u.claims ?? [])].sort(), mine.map((r) => r.id).sort()); assert.equal(u.unsent, mine.filter((r) => ['claimed', 'receipt'].includes(r.status)).length); assert.ok(u.unsent <= 3)
+    assert.deepEqual([...(u.claims ?? [])].sort(), mine.map((r) => r.id).sort()); assert.equal(u.unsent, mine.filter((r) => ['claimed', 'receipt'].includes(r.status)).length); assert.ok(u.unsent <= MAX_UNSENT_CLAIMS)
     for (const [way, id] of [['home', u.homeReq], ['come', u.comeReq]]) if (id) { const r = rows.find((x) => x.id === id); assert.deepEqual([r.studentId, r.way], [u.id, way]) }
   }
   for (const r of rows) { assert.equal(r.listKey, r.status === 'open' ? 'OPEN' : r.status === 'sent' ? 'SENT' : undefined); assert.equal(!!r.sponsorId, !['open', 'cancelled'].includes(r.status)); const pay = await get(`PAY#${r.id}`); if (['done', 'cancelled'].includes(r.status)) assert.equal(pay, undefined); if (['receipt', 'sent'].includes(r.status)) assert.ok(pay) }

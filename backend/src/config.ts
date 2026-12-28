@@ -29,7 +29,8 @@ export const RIDE_SEATS = 4
 export const WAYS = ['home', 'come'] as const
 /** 학교 쪽에서 타거나 내리는 곳. 이 목록 밖이면 돕지 않는다. 화면(frontend/src/config.ts)과 똑같아야 한다. */
 export const PLACES = ['한성대 정문', '한성대 후문', '한성대입구역', '창신역', '학교와 두 역 사이 길'] as const
-export const MAX_UNSENT_CLAIMS = 3
+/** 선배 한 명이 아직 안 보낸 채 동시에 맡을 수 있는 후배 수. 화면(frontend/src/config.ts)과 똑같아야 한다. */
+export const MAX_UNSENT_CLAIMS = 5
 /** 영수증과 계좌를 본 뒤 보내지 않고 연결을 끊을 수 있는 횟수. 넘으면 새로 맡지 못한다. 계좌만 차례로 열어 보는 일을 막는다. */
 export const MAX_QUITS = 3
 /** 영수증을 올린 뒤 이 시간이 지나도 선배가 안 보내면 다른 선배를 찾을 수 있다. */
