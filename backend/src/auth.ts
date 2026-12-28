@@ -45,5 +45,9 @@ export function readAdminToken(authorization: string | undefined): Session | nul
     : null
 }
 
+/** 신고 확인 링크의 열쇠. 단톡방에 올린 링크로만 열리고, 신고 번호를 알아도 맞힐 수 없다. */
+export const reviewKey = (id: string) => createHmac('sha256', secret()).update(`review:${id}`).digest('hex').slice(0, 40)
+export const isReviewKey = (id: string, key: unknown) => typeof key === 'string' && key.length < 100 && timingSafeEqual(sha256(key), sha256(reviewKey(id)))
+
 /** 탈퇴한 사람을 가리키는 표시. 비밀 값 없이는 구글 식별값으로 되돌리거나 맞혀 볼 수 없다. */
 export const goneId = (id: string) => (id.startsWith('GONE#') ? id : `GONE#${createHmac('sha256', secret()).update(`gone:${id}`).digest('hex')}`)

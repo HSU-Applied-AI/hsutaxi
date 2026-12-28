@@ -14,10 +14,11 @@ import { Inquiries } from './pages/Inquiries'
 import { Join, Login } from './pages/Join'
 import { Privacy, Terms } from './pages/Legal'
 import { My } from './pages/My'
+import { Review } from './pages/Review'
 import { Rides } from './pages/Rides'
 import { Student } from './pages/Student'
 import { AppContext, Empty, Icon, InstagramLink, Notice, useApp } from './ui'
-import { takeReturnHash } from './outside'
+import { REVIEW, takeReturnHash } from './outside'
 
 const DemoBar = DEMO ? lazy(() => import('./DemoBar')) : null
 const path = () => location.hash.replace(/^#/, '') || '/'
@@ -100,7 +101,8 @@ function Gate({ role, children }: { role?: Role; children: ReactNode }) {
 }
 
 function Page({ at }: { at: string }) {
-  const { me } = useApp()
+  const { me } = useApp(), link = REVIEW.exec(at)
+  if (link) return me ? <Review id={link[1]!} code={link[2]!} /> : <Login />
   switch (at) {
     case '/': return <Home />
     case '/login': return <Gate><Empty title="이미 로그인했어요"><a href={me?.profile?.role === 'alumni' ? '#/help' : '#/request'}>계속하기</a></Empty></Gate>

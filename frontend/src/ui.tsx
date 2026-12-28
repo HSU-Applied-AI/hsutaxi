@@ -190,7 +190,7 @@ export function TellButton({ to }: { to: string }) {
   )
 }
 
-export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo' | 'attend' }) {
+export function PhotoButton({ id, what = 'photo', load }: { id: string; what?: 'photo' | 'attend'; /** 신고 확인 링크처럼 다른 길로 사진 주소를 받을 때 */ load?: () => Promise<{ url: string }> }) {
   const name = what === 'photo' ? '영수증' : '참석 사진'
   const { say } = useApp()
   const [url, setUrl] = useState('')
@@ -200,7 +200,7 @@ export function PhotoButton({ id, what = 'photo' }: { id: string; what?: 'photo'
     if (loading || box.current?.open) return
     setLoading(true)
     try {
-      const r = await api<{ url: string }>('GET', `/requests/${id}/${what}`)
+      const r = await (load ? load() : api<{ url: string }>('GET', `/requests/${id}/${what}`))
       if (!box.current || box.current.open) return
       box.current.showModal()
       setUrl(r.url)

@@ -1,4 +1,4 @@
-import { goneId } from './auth.ts'
+import { goneId, isReviewKey, reviewKey } from './auth.ts'
 import { adminCheers } from './cheers.ts'
 import { waitingCount as waitingInquiries } from './inquiries.ts'
 import { TableName, get, list, tx } from './db.ts'
@@ -7,9 +7,10 @@ import { oneOf, text, type Body } from './input.ts'
 import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
-import { breakable, cost, dropAll, photosVisible, reopen, withdraw, type Request } from './requests.ts'
+import { breakable, cost, dropAll, photo, photosVisible, reopen, withdraw, type Request, type What } from './requests.ts'
 import { close, evict, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
+import type { Storage } from './storage.ts'
 import { userKey, type User } from './users.ts'
 
 const MAX_REPORTS = 10
@@ -36,13 +37,44 @@ function progress(r: Report & { listAt: string }, t: Request) {
   return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
 }
 
+const proofOf = (t: Request | Ride | undefined) => { const p = t && !('hostId' in t) && photosVisible(t) ? t : undefined; return { hasPhoto: !!p?.photo, hasAttend: !!p?.attend } }
+
+/** 단톡방에 알릴 새 신고. 이름·신고 내용·사진은 싣지 않고, 로그인해야 열리는 확인 링크의 열쇠만 준다. */
+export async function reportAlerts(seen: (reports: Report[]) => Promise<void>) {
+  const reports = await list<Report & { listAt: string }>('REPORT')
+  await seen(reports)
+  return { reports: await Promise.all(reports.map(async (r) => {
+    const t = await find(r), q = t && !('hostId' in t) ? t : undefined
+    return { id: r.id, key: reviewKey(r.id), target: r.target, against: r.against, createdAt: r.listAt, way: t?.way, amount: q && cost(q), kind: q?.kind, status: q?.status, missing: !!q?.missingAt, ...proofOf(t) }
+  })) }
+}
+
+/** 링크를 받은 팀원이 신고 하나를 본다. 로그인한 사람만, 처리가 끝나지 않은 신고만 열리고 볼 때마다 기록한다. 계좌와 이름은 싣지 않는다. */
+async function openReview(id: string, key: unknown) {
+  check(isReviewKey(id, key), 'NOT_FOUND')
+  const r = await get<Report & { listAt: string }>(`REPORT#${id}`)
+  check(r && !r.resolvedAs, 'NOT_FOUND')
+  return { r, t: await find(r) }
+}
+type See = (about: (string | undefined)[], targetId: string) => Promise<void>
+export async function review(id: string, key: unknown, seen: See) {
+  const { r, t } = await openReview(id, key), q = t && !('hostId' in t) ? t : undefined
+  await seen([r.againstId], r.id)
+  return { id: r.id, target: r.target, against: r.against, reason: r.reason, createdAt: r.listAt, area: t?.area, way: t?.way, place: q?.place, estimate: q?.estimate, amount: q?.amount, kind: q?.kind, status: q?.status, receiptAt: q?.receiptAt, returned: q?.returned, ...proofOf(t), progress: q ? progress(r, q) : undefined }
+}
+export async function reviewPhoto(id: string, key: unknown, what: What, st: Storage, seen: See) {
+  const { r, t } = await openReview(id, key)
+  check(t && !('hostId' in t), 'NOT_FOUND')
+  await seen([t.studentId], t.id)
+  return photo(null, true, r.targetId, what, st)
+}
+
 export async function overview(seen: (reports: Report[]) => Promise<void>) {
   const [state, s, reports, cheers, inquiriesWaiting] = await Promise.all([publicState(true), settings(), list<Report & { listAt: string }>('REPORT'), adminCheers(), waitingInquiries()])
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    const proof = t && 'status' in t && photosVisible(t) ? t : undefined
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, hasPhoto: !!proof?.photo, hasAttend: !!proof?.attend, against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting }
 }

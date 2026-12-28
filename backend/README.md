@@ -67,6 +67,7 @@ npm run dev    # http://127.0.0.1:8787, 켤 때마다 가상 데이터로 새로
 - `POST /api/admin/inquiries/:id` 또는 `PUT /api/admin/inquiries/:id`: 답변 저장/수정 (`{ "answer": "..." }`, 빈 문자열이면 답변 삭제)
 - `DELETE /api/admin/inquiries/:id`: 문의 삭제 (본문·`Content-Type` 불필요)
 - `POST /api/admin/pause`: 긴급 멈춤과 다시 열기 (`{ "paused": true, "reason": "..." }`). 새 요청·연결·합승만 막고 이미 연결된 건은 그대로 둔다. 다른 설정은 바꾸지 못하며, 이유와 함께 접속 기록에 남는다
+- `GET /api/admin/reports`: 처리 안 된 신고 알림. 신고 시각·길·금액·영수증 종류·신고 대상과 확인 링크의 열쇠만 주고, 이름·신고한 글·사진·계좌는 주지 않는다. 링크는 `#/review/<신고 번호>/<열쇠>`이고 로그인해야 열린다(`POST /api/reports/:id/view`, `/photo`). 누가 봤는지 `LOG#`에 남고, 신고 처리가 끝나면 닫힌다.
 - 인증 헤더: `Authorization: Bearer <ADMIN_API_TOKEN>` (토큰이 32자 이상일 때만 활성, 실패 시 `404`)
 - 감사 로그: 모든 조회·답변·삭제가 `LOG#`에 `who = "api-token"`, `what = "inquiry"`로 기록됩니다(목록 조회는 시간당 1회 중복 억제).
 

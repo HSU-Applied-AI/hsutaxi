@@ -34,6 +34,8 @@ export type Ride = { id: string; way: Way; area: string; meet: string; departAt:
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host'
   /** 입금 다툼이 있던 요청만. switched: 안 들어왔다고 해서 선배를 바꾼 적이 있다 */
   progress?: { amount: number; status: Req['status']; switched: boolean; sentAt?: string; missingAt?: string; resentAt?: string } }
+/** 신고 확인 링크로 보는 신고 하나 */
+export type Review = Omit<Report, 'targetId'> & { way?: Way; place?: string; estimate?: number; amount?: number; kind?: Kind; status?: Status; receiptAt?: string; returned?: string }
 export type Inquiry = {
   id: string; secret: boolean; title: string; body?: string; authorLabel: string; createdAt: string
   answered: boolean; answer?: string; answeredAt?: string; mine: boolean; canDelete: boolean

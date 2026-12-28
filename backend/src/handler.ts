@@ -4,7 +4,7 @@ import * as admin from './admin.ts'
 import { audit, type Seen } from './audit.ts'
 import { isAdmin, issue, readAdminToken, readSession, verifyGoogle, type Session } from './auth.ts'
 import { Fail, check } from './errors.ts'
-import type { Body } from './input.ts'
+import { oneOf, type Body } from './input.ts'
 import * as requests from './requests.ts'
 import * as rides from './rides.ts'
 import { publicState, saveSettings, setPaused } from './settings.ts'
@@ -85,6 +85,9 @@ const routes: Record<string, Route> = {
   'POST /api/rides/:id/leave': async (c) => rides.leave(await student(c), c.id),
   'POST /api/rides/:id/close': async (c) => rides.closeMine(await student(c), c.id),
   'POST /api/reports': async (c) => admin.report(await needUser(c.s), c.b),
+  // 신고 확인 링크. 단톡방에 올린 열쇠와 로그인이 둘 다 있어야 하고, 누가 봤는지 남긴다. 보기만 되고 처리는 운영 화면에서 한다.
+  'POST /api/reports/:id/view': async (c) => { check(c.s, 'LOGIN_REQUIRED'); return admin.review(c.id, c.b.key, (about, id) => note(c, { what: 'report', target: [id], about, detail: 'view' })) },
+  'POST /api/reports/:id/photo': async (c) => { check(c.s, 'LOGIN_REQUIRED'); const what = oneOf(c.b.what, ['photo', 'attend']); return admin.reviewPhoto(c.id, c.b.key, what, c.st, (about, id) => note(c, { what, target: [id], about, detail: 'review' })) },
 
   'GET /api/inquiries': (c) => inquiries.listInquiries(c.s?.id, isAdmin(c.s)),
   'POST /api/inquiries': async (c) => inquiries.create(await needUser(c.s), c.b),
@@ -99,9 +102,10 @@ const routes: Record<string, Route> = {
   'POST /api/admin/reports/:id': async (c) => { needAdmin(c); await note(c, { what: 'report', target: [c.id], about: [(await get<Report>(`REPORT#${c.id}`))?.againstId], detail: String(c.b.action).slice(0, 10) }); return admin.resolve(c.id, c.b) },
   'POST /api/admin/cheers/:id': async (c) => { needAdmin(c); const r = await requests.load(c.id); await note(c, { what: 'cheer', target: [c.id], about: [r.sponsorId] }); return requests.hideCheer(r) },
 
-  // 아래는 운영자 쿠키 또는 Bearer 토큰(ADMIN_API_TOKEN)으로 접근한다. 토큰으로는 긴급 멈춤과 문의만 된다.
+  // 아래는 운영자 쿠키 또는 Bearer 토큰(ADMIN_API_TOKEN)으로 접근한다. 토큰으로는 긴급 멈춤과 문의, 새 신고 알림만 된다.
   // 멈추면 새 요청·연결·합승만 막히고, 이미 연결된 건은 그대로 진행된다.
   'POST /api/admin/pause': async (c) => { needInquiryAdmin(c); await noteAdmin(c, { what: 'settings', detail: JSON.stringify({ paused: c.b.paused, reason: c.b.reason }).slice(0, 400) }); return setPaused(c.b.paused) },
+  'GET /api/admin/reports': async (c) => { needInquiryAdmin(c); return admin.reportAlerts((l) => noteAdmin(c, { what: 'overview', target: l.map((r) => r.id), about: l.map((r) => r.againstId), detail: 'alert' }, true)) },
   'GET /api/admin/inquiries': async (c) => { needInquiryAdmin(c); return inquiries.listAdmin(c.q.status, (rows) => noteAdmin(c, { what: 'inquiry', target: rows.map((r) => r.id), about: rows.map((r) => r.authorId), detail: 'list' }, true)) },
   'GET /api/admin/inquiries/:id': async (c) => { needInquiryAdmin(c); const r = await inquiries.load(c.id); await noteAdmin(c, { what: 'inquiry', target: [c.id], about: [r.authorId], detail: 'get' }); return inquiries.toAdminView(r) },
   'POST /api/admin/inquiries/:id': async (c) => { needInquiryAdmin(c); const r = await inquiries.load(c.id); await noteAdmin(c, { what: 'inquiry', target: [c.id], about: [r.authorId], detail: 'answer' }); return inquiries.answer(c.id, c.b) },

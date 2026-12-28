@@ -2,7 +2,7 @@ import { api, day, won, type Admin as Data, type Report } from '../api'
 import { sponsorName } from '../notices'
 import { AskButton, Empty, Field, Loading, MoneyInput, PhotoButton, digits, fromKst, onSubmit, toKst, useGet, useRun } from '../ui'
 
-const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생' }
+export const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생' }
 
 export function Admin() {
   const { data: d, error } = useGet<Data>('/admin'), { busy, run } = useRun()
@@ -62,7 +62,7 @@ export function Admin() {
 }
 
 /** 은행 기록이 아니라 두 사람이 누른 시각이다. */
-function Progress({ p, against }: { p: NonNullable<Report['progress']>; against: Report['against'] }) {
+export function Progress({ p, against }: { p: NonNullable<Report['progress']>; against: Report['against'] }) {
   return (
     <>
       <p>금액 {won(p.amount)}</p>

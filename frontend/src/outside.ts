@@ -14,11 +14,13 @@ export const isIosChrome = () => isIos() && /CriOS\//i.test(navigator.userAgent)
 
 /** 로그인 뒤 안전하게 돌아갈 수 있는 내부 화면 목록. 외부 주소·허용되지 않은 경로는 차단한다. */
 export const BACK_TO = ['/request', '/rides', '/help', '/login', '/alerts', '/me', '/inquiries'] as const
+/** 신고 확인 링크: /review/<신고 번호>/<열쇠> */
+export const REVIEW = /^\/review\/([0-9a-f-]{36})\/([0-9a-f]{40})$/
 const RETURN_KEY = 'motsun.login.returnTo'
 
 export function safeReturnHash(raw?: string | null): string {
   const clean = (raw ?? '').replace(/^#/, '')
-  return (BACK_TO as readonly string[]).includes(clean) ? clean : ''
+  return (BACK_TO as readonly string[]).includes(clean) || REVIEW.test(clean) ? clean : ''
 }
 export function saveReturnHash(raw?: string | null) {
   const target = safeReturnHash(raw)
