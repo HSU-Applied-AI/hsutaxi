@@ -1040,6 +1040,10 @@ form.card, .card.form-card { padding: 22px 18px; gap: 18px; }
   line-height: 1.5;
 }
 .notice strong { display: block; margin-bottom: 4px; color: var(--ink); font-weight: 700; }
+.notice p + p { margin-top: 2px; }
+.notice b { color: var(--ink); font-weight: 650; }
+.center .notice { justify-self: stretch; margin-block: 4px; text-align: left; }
+.center .notice p { text-wrap: pretty; }
 .notice.warn {
   background: var(--bad-bg);
   color: var(--bad-ink);

@@ -63,7 +63,7 @@ function Ask({ way }: { way: Way }) {
         {way === 'home' ? <>{place}{area}</> : <>{area}{place}</>}
         <Field label="예상 택시비" hint="택시 앱의 예상 요금을 적어 주세요. 이 금액까지만 받을 수 있어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
         {!!part && fill !== part && <button type="button" className="ghost" onClick={() => setFill(part)}>같이 타기 내 몫 {won(part)} 넣기</button>}
-        <Notice title={way === 'home' ? '총회 참석 사진이 필요해요' : '카카오 T로 타면 간편해요'}>{way === 'home' ? '총회장에서 찍어 두고, 영수증과 함께 올려 주세요' : '이용기록 캡처만 올리면 돼요. 종이 영수증은 총회 참석 사진도 필요해요.'}</Notice>
+        <Bring way={way} />
         <label className="check"><input type="checkbox" required /><span>{w.promise}</span></label>
         <p className="hint">안건 찬반과 상관없어요. 투표 내용은 묻지 않아요.</p>
         <button className="main wide" disabled={busy}>요청하기</button>
@@ -71,6 +71,15 @@ function Ask({ way }: { way: Way }) {
     </>
   )
 }
+
+/** 택시에서 내린 뒤 올릴 것. 요청하기 전과 선배를 기다리는 동안 보여 준다. 올리는 칸은 선배와 연결돼야 나온다. */
+const Bring = ({ way, waiting }: { way: Way; waiting?: boolean }) => (
+  <Notice title="택시에서 내리면 영수증을 꼭 올려 주세요">
+    <p>{waiting ? '선배와 연결되면 여기에 올리는 칸이 나와요.' : '영수증을 올려야 선배가 택시비를 보낼 수 있어요.'}</p>
+    <p>카카오&nbsp;T 이용기록 캡처가 가장 좋아요.</p>
+    <p>{way === 'home' ? <><b>총회 참석 사진</b>도 필요해요. 총회장에서 찍어 두세요.</> : <>종이 영수증이면 <b>총회 참석 사진</b>도 필요해요.</>}</p>
+  </Notice>
+)
 
 function Mine({ r }: { r: Req }) {
   const { state: s } = useApp(), { busy, run } = useRun(), now = stepOf(r), w = WAY[r.way], come = r.way === 'come'
@@ -94,6 +103,7 @@ function Mine({ r }: { r: Req }) {
           <img className="bugi" src="/hansung-logo.png" alt="" />
           <h2>{r.reopenedAt ? '다른 선배를 찾고 있어요' : '선배를 찾고 있어요'}</h2>
           <p>{r.hasPhoto ? '올린 영수증은 그대로 있어요' : come ? '연결이 안 될 수도 있어요' : '연결이 안 될 수도 있어요. 막차가 있다면 먼저 타세요.'}</p>
+          {!r.hasPhoto && <Bring way={r.way} waiting />}
           {r.hasPhoto && !afterProof ? <p className="hint">영수증 마감 뒤에 취소할 수 있어요</p> : cancel}
         </section>
       )}
