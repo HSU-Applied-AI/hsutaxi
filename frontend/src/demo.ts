@@ -30,7 +30,8 @@ let rooms: Room[] = [
   { id: uid(), hostId: 'e', way: 'home', area: '강서·양천 방면', meet: '창신역 4번 출구', departAt: at(2.5), who: 'any', chat, members: ['e', 'f'] },
   { id: uid(), hostId: 'g', way: 'come', area: '노원·도봉 방면', meet: '노원역 3번 출구', departAt: at(1), who: 'any', chat, fare: 23000, members: ['g', 'h'] },
 ]
-let reports: Report[] = [{ id: uid(), target: 'request', targetId: rows[3]!.id, reason: '같은 사람이 다른 이름으로 또 올린 것 같아요.', createdAt: at(-0.5), area: '은평구 불광동', hasPhoto: false, against: 'student' }]
+let reports: (Report & { reporter?: string })[] = [{ id: uid(), target: 'request', targetId: rows[3]!.id, reason: '같은 사람이 다른 이름으로 또 올린 것 같아요.', createdAt: at(-0.5), area: '은평구 불광동', hasPhoto: false, against: 'student', canReply: false }]
+let reportReplies: { id: string; to: string; reply: string; repliedAt: string }[] = []
 type DemoInq = Omit<Inquiry, 'mine' | 'canDelete'> & { authorId: string; authorRole: Role; body: string }
 let inquiries: DemoInq[] = [
   { id: uid(), authorId: 'other', authorRole: 'student', secret: false, title: '영수증은 언제까지 올려야 하나요?', body: '총회 끝나고 바로 못 올리면 어떻게 되나요?', authorLabel: '재학생', createdAt: at(-1.8), answered: true, answer: '영수증 마감 시각(12월 30일 23:59) 전까지 올리시면 돼요.', answeredAt: at(-1.4) },
@@ -90,7 +91,15 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'GET /me': {
       if (who === 'guest') return null
       const p = people[who]
-      return { email: `${who}@example.com`, school: who !== 'alumni', admin: who === 'admin', profile: p ?? null, requests: rows.filter((x) => x.student === who || x.sponsor === who).map((x) => ({ ...x })), offer: offers.find((x) => x.who === who) ?? null } satisfies Me
+      const myReqs = rows.filter((x) => x.student === who || x.sponsor === who).map((x) => ({
+        ...x,
+        ...(x.student === who && x.sponsor && ['claimed', 'receipt', 'sent'].includes(x.status) && people[x.sponsor]?.away ? { sponsorAway: true } : {}),
+      }))
+      return {
+        email: `${who}@example.com`, school: who !== 'alumni', admin: who === 'admin', profile: p ?? null, requests: myReqs, offer: offers.find((x) => x.who === who) ?? null,
+        answeredInquiries: inquiries.filter((x) => x.authorId === who && x.answered && x.answeredAt).map((x) => ({ id: x.id, title: x.title, answeredAt: x.answeredAt! })),
+        reportReplies: reportReplies.filter((x) => x.to === who).map(({ id: rid, reply, repliedAt }) => ({ id: rid, reply, repliedAt })),
+      } satisfies Me
     }
     case 'POST /auth/:id': case 'POST /auth/:id/': who = 'guest'; return null
     case 'POST /profile': people[who] = { role: b.role, name: b.name, dept: b.dept, year: b.role === 'alumni' ? b.studentNo : undefined, banned: false, mail: true }; return null
@@ -124,7 +133,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /requests/:id/missing': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { missingAt: at(0), canRematch: !r.missedBefore }); return null // 시연에서는 30분을 기다리지 않는다
     case 'POST /requests/:id/resent': need(r?.status === 'sent' && r.missingAt, 'CHANGED'); r.resentAt = at(0); return null
     case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
-    case 'POST /requests/:id/thanks': need(r?.status === 'done' && !r.thanks && typeof b.thanks === 'string' && b.thanks.trim(), 'CHANGED'); r.thanks = b.thanks.trim(); return null
+    case 'POST /requests/:id/thanks': need(r?.status === 'done' && !r.thanks && typeof b.thanks === 'string' && b.thanks.trim(), 'CHANGED'); Object.assign(r, { thanks: b.thanks.trim(), thanksAt: at(0) }); return null
     case 'POST /away': people[who]!.away = b.away; return null
     case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined, talks: members.includes(who) ? talks.get(x.id)?.length ?? 0 : undefined }))
     case 'GET /rides/:id/talk': need(room && room.members.includes(who), 'RIDE_GONE'); return seeTalk(room)
@@ -138,7 +147,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       if (room?.hostId === who) { if (room.members[0]) room.hostId = room.members[0]; else rooms = rooms.filter((x) => x !== room) }
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
-    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, whom: b.who ?? (b.target === 'ride' ? '방장' : undefined), against: b.target === 'ride' ? (b.who && b.who !== '방장' ? 'guest' : 'host') : who === 'student' ? 'sponsor' : 'student' }); return null
+    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, whom: b.who ?? (b.target === 'ride' ? '방장' : undefined), against: b.target === 'ride' ? (b.who && b.who !== '방장' ? 'guest' : 'host') : who === 'student' ? 'sponsor' : 'student', canReply: true, reporter: who }); return null
     case 'GET /inquiries': return inquiries.map(viewInq)
     case 'POST /inquiries': {
       need(people[who], 'PROFILE_REQUIRED')
@@ -162,7 +171,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
         return ans ? { answered: true, answeredAt: x.answeredAt } : { answered: false }
       }
       if (id === 'cheers') { const x = rows.find((y) => y.id === act); if (x) Object.assign(x, { cheer: undefined, cheerOff: true }); return null }
-      const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); if (rep.against !== 'guest') rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
+      const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); if (rep.against !== 'guest') rooms = rooms.filter((x) => x.id !== rep.targetId) } if (rep?.reporter && typeof b.reply === 'string' && b.reply.trim()) reportReplies.push({ id: rep.id, to: rep.reporter, reply: b.reply.trim(), repliedAt: at(0) }); reports = reports.filter((x) => x !== rep); return null }
   }
   throw new ApiError('NOT_FOUND')
 }

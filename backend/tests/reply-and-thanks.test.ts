@@ -19,8 +19,13 @@ test('입금 확인 뒤에도 선배에게 한마디를 한 번 남길 수 있�
   assert.equal((await a('GET /api/me')).requests[0].thanks, undefined)
 
   assert.equal(await s(`POST /api/requests/${id}/thanks`, { thanks: '늦은 시간 감사합니다!' }), null)
-  assert.equal((await s('GET /api/me')).requests[0].thanks, '늦은 시간 감사합니다!')
-  assert.equal((await a('GET /api/me')).requests[0].thanks, '늦은 시간 감사합니다!')
+  const reqS = (await s('GET /api/me')).requests[0], reqA = (await a('GET /api/me')).requests[0]
+  assert.equal(reqS.thanks, '늦은 시간 감사합니다!')
+  assert.equal(reqA.thanks, '늦은 시간 감사합니다!')
+  assert.ok(reqA.thanksAt)
+  // 다른 학생은 남의 요청에 한마디를 달 수 없다
+  const s2 = await joinAs('s2', 'student')
+  assert.equal(await s2(`POST /api/requests/${id}/thanks`, { thanks: '타인 시도' }), 'NOT_FOUND')
   // 같은 내용 재전송은 통과, 다른 내용으로 수정은 불가
   assert.equal(await s(`POST /api/requests/${id}/thanks`, { thanks: '늦은 시간 감사합니다!' }), null)
   assert.equal(await s(`POST /api/requests/${id}/thanks`, { thanks: '바꾸기 시도' }), 'CHANGED')
@@ -91,5 +96,24 @@ test('신고자가 적히기 전에 들어온 신고: 맡은 선배를 신고한
 
   assert.equal(await op(`POST /api/admin/reports/${byStudent.id}`, { action: 'skip', reply: '조금만 기다려 주세요.' }), null)
   assert.deepEqual((await s('GET /api/me')).reportReplies.map((r: any) => r.reply), ['조금만 기다려 주세요.'])
-  assert.equal(await op(`POST /api/admin/reports/${bySponsor.id}`, { action: 'skip' }), null)
+  // 신고자를 알 수 없는 신고에 답장을 보내도 처리 자체는 성공하고 고아 답장은 저장하지 않는다
+  assert.equal(await op(`POST /api/admin/reports/${bySponsor.id}`, { action: 'skip', reply: '갈 곳 없는 답장' }), null)
+  assert.equal((await get<any>(`REPORT#${bySponsor.id}`)).reply, undefined)
+})
+
+test('신고자가 이미 탈퇴했거나 차단된 선배의 상태 변경은 안전하게 막힌다', async () => {
+  const s = await joinAs('s1', 'student'), a = await joinAs('a1', 'alumni')
+  const { id } = await s('POST /api/requests', { way: 'home', place: '창신역', area: '노원구', estimate: 20000, attending: true })
+  await a(`POST /api/requests/${id}/claim`); await upload(s, id)
+  await s(`POST /api/requests/${id}/receipt`, paper)
+  await a(`POST /api/requests/${id}/sent`)
+  await s(`POST /api/requests/${id}/confirm`)
+  await s('POST /api/reports', { target: 'request', id, reason: '확인 부탁드려요' })
+  const [rep] = (await op('GET /api/admin')).reports
+  await s('POST /api/leave')
+  // 신고자가 탈퇴한 뒤에도 답장을 적어 처리하면 오류 없이 정리되고 답장은 남기지 않는다
+  assert.equal(await op(`POST /api/admin/reports/${rep.id}`, { action: 'ban', reply: '확인했습니다.' }), null)
+  assert.equal((await get<any>(`REPORT#${rep.id}`)).reply, undefined)
+  // 차단된 선배는 활동 상태를 바꿀 수 없다
+  assert.equal(await a('POST /api/away', { away: true }), 'BANNED')
 })

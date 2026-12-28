@@ -19,7 +19,7 @@ export type Request = {
   pk: string; id: string; version: number; status: 'open' | 'claimed' | 'receipt' | 'sent' | 'done' | 'cancelled'
   studentId: string; sponsorId?: string; sponsorSchool?: boolean; sponsorYear?: string; sponsorUniv?: string; way: 'home' | 'come'; /** 학교 쪽에서 타거나(home) 내리는(come) 곳 */ place: string; area: string; estimate: number; amount?: number
   /** app: 타고 내린 곳이 보이는 택시 앱 기록, other: 장소가 없는 종이 영수증이나 친구에게 보낸 이체 내역 */
-  kind?: 'app' | 'other'; photo?: string; /** 총회 참석 사진. 입금을 확인하면 지운다. */ attend?: string; thanks?: string
+  kind?: 'app' | 'other'; photo?: string; /** 총회 참석 사진. 입금을 확인하면 지운다. */ attend?: string; thanks?: string; thanksAt?: string
   /** 선배가 남긴 한마디. 입금을 확인하면 첫 화면에도 올린다. cheerOff: 운영자가 내려서 다시 쓸 수 없다 */
   cheer?: string; cheerOff?: boolean
   /** 선배가 영수증을 돌려보낸 이유와 시각. waitFrom: 처음 영수증을 올린 시각(돌려보내도 다시 기다리지 않게) */
@@ -337,7 +337,7 @@ export async function setThanks(u: User, id: unknown, b: Body) {
   check(r.studentId === u.id, 'NOT_FOUND'); check(r.status === 'done', 'CHANGED')
   if (r.thanks === thanks) return
   check(!r.thanks, 'CHANGED')
-  await tx([change(r, { thanks })])
+  await tx([change(r, { thanks, thanksAt: now() })])
   await notify(r.sponsorId)
 }
 
@@ -438,7 +438,7 @@ export async function mine(u: User) {
       ? await get<User>(userKey(r.sponsorId).pk)
       : undefined
     return {
-      id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, ...(activeSponsor?.away ? { sponsorAway: true } : {}), kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks,
+      id: r.id, way: r.way, place: r.status === 'done' && r.sponsorId === u.id ? '' : r.place, area: r.status === 'done' && r.sponsorId === u.id ? '' : r.area, estimate: r.estimate, amount: r.amount, status: r.status, sponsorSchool: r.sponsorSchool, sponsorYear: r.sponsorYear, sponsorUniv: r.sponsorUniv, ...(activeSponsor?.away ? { sponsorAway: true } : {}), kind: r.kind, hasPhoto: photosVisible(r) && !!r.photo, hasAttend: photosVisible(r) && !!r.attend, thanks: r.thanks, thanksAt: r.thanksAt,
       createdAt: r.createdAt, claimedAt: r.claimedAt, receiptAt: r.receiptAt, sentAt: r.sentAt, doneAt: r.doneAt, autoDone: r.autoDone, returned: r.returned, returnedAt: r.returnedAt, reopenedAt: r.reopenedAt, missingAt: r.missingAt, resentAt: r.resentAt, canRematch: r.studentId === u.id && open && waitedEnough(r), missedBefore: r.studentId === u.id ? r.missedBefore : undefined,
       ...(r.sponsorId === u.id ? { cheer: r.cheer, cheerOff: r.cheerOff } : {}),
       ...(see(r) ? await livePay(r.id) : {}),

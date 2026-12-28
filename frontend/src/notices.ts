@@ -26,7 +26,8 @@ export function notes(me: Me): Note[] {
       [r.claimedAt, '후배와 연결됐어요', `${r.area} · ${won(r.estimate)}`],
       [r.receiptAt, '후배가 영수증을 올렸어요', `${r.area} · ${won(r.amount ?? r.estimate)}`],
       [r.missingAt, '후배에게 돈이 안 들어왔대요', '계좌와 이체 내역을 다시 확인해 주세요'],
-      [r.doneAt, '후배가 입금을 확인했어요', r.thanks ?? '도와주셔서 고마워요'],
+      [r.doneAt, '후배가 입금을 확인했어요', r.thanksAt ? '도와주셔서 고마워요' : (r.thanks ?? '도와주셔서 고마워요')],
+      [r.thanksAt, '후배가 감사 한마디를 남겼어요', r.thanks ?? ''],
     ])
   const reqNotes = all.flatMap(([at, title, text]) => (at ? [{ at, title, text, to }] : []))
   const inqNotes = (me.answeredInquiries ?? []).map((q) => ({ at: q.answeredAt, title: '문의에 답변이 달렸어요', text: q.title, to: '/inquiries' }))
