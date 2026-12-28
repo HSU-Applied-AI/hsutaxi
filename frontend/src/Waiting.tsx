@@ -78,6 +78,7 @@ export function WaitingScreen({ onRetry }: { onRetry: () => Promise<void> }) {
       aria-label="접속 대기 중"
       aria-live="polite"
       onCancel={(e) => { if (busy) e.preventDefault() }}
+      onClose={() => { if (isBusy() && !box.current?.open) box.current?.showModal() }} // 뒤로 가기를 연달아 누르면 브라우저가 onCancel을 건너뛰고 닫으므로, 아직 대기 중이면 다시 띄운다
     >
       <div className="wait-inner">
         <div className="wait-brand"><img src="/hansung-logo.png" alt="" width="40" height="35" /><span>{NAME}</span></div>
