@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { day, won, type Cheer } from '../api'
 import { EVENT, NAME } from '../config'
 import { Scene } from '../Scene'
@@ -24,10 +24,11 @@ export function Home() {
   return (
     <>
       <section className="hero">
-        <div>
-          <h1>총회 택시비,<br />도와줄 선배를 찾아요</h1>
+        <div className="hero-head">
+          <h1>총회 택시비, 도와줄 선배를 찾아요</h1>
           <p className="when">{EVENT.when} · {EVENT.where}</p>
         </div>
+        {!!s.cheers?.length && <HeroCheers all={s.cheers} />}
         <Scene />
       </section>
 
@@ -116,11 +117,78 @@ export function Home() {
   )
 }
 
+const SLIDE_MS = 4000
+function HeroCheers({ all }: { all: Cheer[] }) {
+  const len = all.length
+  const [pos, setPos] = useState({ idx: 0, prev: -1, seq: 0 })
+  const [paused, setPaused] = useState(false)
+
+  useEffect(() => {
+    if (len <= 1 || paused) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const id = setInterval(() => {
+      setPos((p) => {
+        const curr = ((p.idx % len) + len) % len
+        return { idx: (curr + 1) % len, prev: curr, seq: p.seq + 1 }
+      })
+    }, SLIDE_MS)
+    return () => clearInterval(id)
+  }, [len, paused])
+
+  const curr = ((pos.idx % len) + len) % len
+  const prev = pos.prev >= 0 && pos.prev < len && pos.prev !== curr ? pos.prev : -1
+  const pick = (next: number) => {
+    if (next === curr) return
+    setPos((p) => ({ idx: next, prev: curr, seq: p.seq + 1 }))
+  }
+  const scrollToAll = () => document.getElementById('cheers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  return (
+    <div
+      className="hero-cheers"
+      role="region"
+      aria-label="선배 한마디 슬라이드"
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+    >
+      <button type="button" className="hero-cheer-track" onClick={scrollToAll} aria-label="선배 한마디 전체 보기">
+        {prev >= 0 && (
+          <span key={`out-${pos.seq}`} className="hero-cheer-item leave" aria-hidden="true">
+            <q>{all[prev]!.text}</q>
+            <small>{sponsorName({ sponsorYear: all[prev]!.year })}</small>
+          </span>
+        )}
+        <span key={`in-${pos.seq}`} className={`hero-cheer-item${pos.seq > 0 ? ' enter' : ''}`}>
+          <q>{all[curr]!.text}</q>
+          <small>{sponsorName({ sponsorYear: all[curr]!.year })}</small>
+        </span>
+      </button>
+      {len > 1 && len <= 6 && (
+        <div className="hero-cheer-dots" aria-label="한마디 이동">
+          {all.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={i === curr ? 'on' : undefined}
+              aria-label={`${i + 1}번째 한마디 보기`}
+              aria-current={i === curr ? 'true' : undefined}
+              onClick={() => pick(i)}
+            />
+          ))}
+        </div>
+      )}
+      {len > 6 && (
+        <span className="hero-cheer-count" aria-hidden="true">{curr + 1} / {len}</span>
+      )}
+    </div>
+  )
+}
+
 const FEW = 3
 function Cheers({ all }: { all: Cheer[] }) {
   const [more, setMore] = useState(false)
   return (
-    <section>
+    <section id="cheers">
       <h2>선배 한마디</h2>
       <ul className="rows cheers">{(more ? all : all.slice(0, FEW)).map((c, i) => <li key={i}><span><q>{c.text}</q><small>{sponsorName({ sponsorYear: c.year })}</small></span></li>)}</ul>
       {!more && all.length > FEW && <button type="button" className="ghost" onClick={() => setMore(true)}>더 보기</button>}
