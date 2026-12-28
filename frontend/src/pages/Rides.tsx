@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { api, clock, day, share, won, type Ride } from '../api'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api, clock, day, share, won, type Line, type Ride, type Talks } from '../api'
 import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
 import { WAY, type Way } from '../way'
 
@@ -21,7 +21,8 @@ function RideNow() {
   const { state: s } = useApp(), all = useGet<Ride[]>('/rides').data
   const n = all?.filter((r) => r.way === 'home' && r.departAt > s.now && r.people < 4).length
   // 한 사람은 한 방에만 들어간다. 학교로 오는 방이나 막 떠난 방에 있어도 다른 방에는 못 들어간다.
-  if (all?.some((r) => r.joined)) return <span className="tag">참여 중인 방이 있어요</span>
+  const mine = all?.find((r) => r.joined)
+  if (mine) return <span className="tag">{(mine.talks ?? 0) > readTalks(mine.id) ? '참여 중인 방에 새 대화가 있어요' : '참여 중인 방이 있어요'}</span>
   return n ? <span className="tag">지금 들어갈 수 있는 방 {n}개</span> : null
 }
 
@@ -39,7 +40,7 @@ export function Rides() {
       {!open && <Notice>{s.paused ? '잠시 멈췄어요' : s.now < s.openAt ? `${day(s.openAt)}부터 방을 만들 수 있어요` : '방 만들기는 마감됐어요'}</Notice>}
       {open && data && !mine && !making && <button className="main" onClick={() => setMaking(true)}>방 만들기</button>}
       {making && !mine && (
-        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { way, area: f.area, meet: come ? f.meet : `${f.place} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim(), fare: digits(f.fare) }), '방을 만들었어요').then((ok) => { if (ok) setMaking(false) }))}>
+        <form className="card narrow" onSubmit={onSubmit((f) => void run(() => api('POST', '/rides', { way, area: f.area, meet: come ? f.meet : `${f.place} ${String(f.spot).trim()}`.trim(), departAt: nextTime(String(f.time), s.now), who: f.who, chat: String(f.chat).trim() || undefined, fare: digits(f.fare) }), '방을 만들었어요').then((ok) => { if (ok) setMaking(false) }))}>
           <h2>방 만들기</h2>
           <Field label={come ? '출발 방향' : '가는 방향'} hint="다른 학생에게 보여요. 동까지만 적어 주세요."><input key={way} name="area" defaultValue={asked?.area} required minLength={2} maxLength={20} placeholder="예: 노원·도봉 방면" autoComplete="off" /></Field>
           {come ? <Field label="만날 곳" hint="집 주소는 적지 마세요"><input name="meet" required minLength={2} maxLength={30} placeholder="예: 노원역 3번 출구" autoComplete="off" /></Field>
@@ -50,7 +51,7 @@ export function Rides() {
           </div>
           <Field label="예상 요금" hint="택시 앱에 나온 전체 요금을 적어 주세요"><MoneyInput name="fare" /></Field>
           <Field label="같이 탈 사람"><select name="who" defaultValue="any">{Object.entries(WHO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-          <Field label="오픈채팅 주소" hint="카카오톡 오픈채팅방 주소예요. 들어온 사람에게만 보여요."><input name="chat" type="url" required maxLength={199} pattern="https://open\.kakao\.com/.+" title="https://open.kakao.com/ 으로 시작하는 주소" placeholder="https://open.kakao.com/o/…" autoComplete="off" /></Field>
+          <Field label="오픈채팅 주소 (선택)" hint="없어도 돼요. 방을 만들면 그 안에서 바로 대화할 수 있어요."><input name="chat" type="url" maxLength={199} pattern="https://open\.kakao\.com/.+" title="https://open.kakao.com/ 으로 시작하는 주소" placeholder="https://open.kakao.com/o/…" autoComplete="off" /></Field>
           <div className="row end"><button type="button" className="ghost" onClick={() => setMaking(false)}>닫기</button><button className="main" disabled={busy}>만들기</button></div>
         </form>
       )}
@@ -64,12 +65,13 @@ export function Rides() {
               <p>{r.joined && `${WAY[r.way].name} · `}{r.meet} · {WHO[r.who]}{r.joined && (r.host ? ' · 내가 만든 방' : ' · 참여 중')}</p>
               <p className="seats" aria-label={`네 자리 중 ${r.people}명`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < r.people ? 'on' : ''} />)}<span>{r.people}/4명</span></p>
               {!!r.fare && <Fare fare={r.fare} people={r.people} joined={r.joined} />}
+              {r.joined && <Talk id={r.id} people={r.people} />}
               <div className="row">
-                {r.chat && <a className="button main" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}
-                {r.joined && open && !me?.requests.some((x) => x.way === r.way) && <a className="button ghost" href="#/request">내 몫 요청하기</a>}
+                {r.chat && <a className="button ghost" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}
+                {r.joined && open && !me?.requests.some((x) => x.way === r.way) && <a className="button main" href="#/request">내 몫 요청하기</a>}
                 {r.joined && <><TaxiButton /><TellButton to={r.way === 'come' ? '한성대' : r.area} /></>}
-                {r.joined && (!r.host || r.people > 1) && <AskButton label="나가기" kind="quiet" disabled={busy} title="방에서 나갈까요?" text={r.host ? '남은 사람 중 한 명이 방장이 돼요. 오픈채팅 방장도 먼저 넘겨 주세요.' : undefined} yes="나가기" onYes={() => void run(() => api('POST', `/rides/${r.id}/leave`), '방에서 나왔어요')} />}
-                {r.host && <AskButton label="방 닫기" kind="quiet" disabled={busy} title="방을 닫을까요?" text={r.people > 1 ? '들어온 사람도 모두 나가게 돼요. 오픈채팅에 먼저 알려 주세요.' : undefined} yes="방 닫기" onYes={() => void run(() => api('POST', `/rides/${r.id}/close`), '방을 닫았어요')} />}
+                {r.joined && (!r.host || r.people > 1) && <AskButton label="나가기" kind="quiet" disabled={busy} title="방에서 나갈까요?" text={r.host ? `남은 사람 중 한 명이 방장이 돼요.${r.chat ? ' 오픈채팅 방장도 먼저 넘겨 주세요.' : ''}` : undefined} yes="나가기" onYes={() => void run(() => api('POST', `/rides/${r.id}/leave`), '방에서 나왔어요')} />}
+                {r.host && <AskButton label="방 닫기" kind="quiet" disabled={busy} title="방을 닫을까요?" text={r.people > 1 ? '들어온 사람도 모두 나가고 대화도 지워져요. 방 대화에 먼저 알려 주세요.' : undefined} yes="방 닫기" onYes={() => void run(() => api('POST', `/rides/${r.id}/close`), '방을 닫았어요')} />}
                 {!r.joined && <button className="ghost" disabled={busy || !open || !!mine || left || r.people >= 4} onClick={() => void run(() => api('POST', `/rides/${r.id}/join`), '방에 들어왔어요')}>{left ? '출발함' : r.people >= 4 ? '마감' : '참여하기'}</button>}
                 {!r.host && <ReportButton target="ride" id={r.id} />}
               </div>
@@ -79,6 +81,59 @@ export function Rides() {
       )}
       <p className="hint">성별은 확인하지 않아요. 불편하면 타지 말고 신고해 주세요. 위험하면 112에 전화하세요.</p>
     </>
+  )
+}
+
+/** 이 기기에서 어디까지 읽었는지. 새 대화가 있는지 첫 화면에 알려 줄 때만 쓴다. */
+const readKey = (id: string) => `talk:${id}`
+const readTalks = (id: string) => { try { return Number(localStorage.getItem(readKey(id))) || 0 } catch { return 0 } }
+const markRead = (id: string, n: number) => { try { localStorage.setItem(readKey(id), String(n)) } catch { /* 저장이 막힌 브라우저에서는 표시만 안 맞는다 */ } }
+
+const TALK_MS = 4000
+/** 방에 있는 사람끼리 나누는 대화. 화면이 보이는 동안 4초마다 새로 읽는다. */
+function Talk({ id, people }: { id: string; people: number }) {
+  const { say, reload } = useApp(), count = useRef(people), [lines, setLines] = useState<Line[]>(), [text, setText] = useState(''), [busy, setBusy] = useState(false)
+  const box = useRef<HTMLOListElement>(null), asked = useRef(0), shown = useRef(0), follow = useRef(true), sending = useRef(false)
+  /** 늦게 온 옛 답이 방금 보낸 말을 지우지 않게, 나중에 물은 답만 받는다. */
+  const ask = (job: () => Promise<Talks>) => {
+    const n = ++asked.current
+    return job().then(({ people: now, lines: l }) => {
+      if (n < shown.current) return
+      shown.current = n; const b = box.current
+      follow.current = !b || b.scrollHeight - b.scrollTop - b.clientHeight < 48 || !!l.at(-1)?.mine
+      setLines(l); markRead(id, l.length)
+      if (now !== count.current) { count.current = now; void reload() } // 누가 들어오거나 나갔다
+    })
+  }
+  useEffect(() => {
+    const read = () => { if (!document.hidden && !sending.current) void ask(() => api<Talks>('GET', `/rides/${id}/talk`)).catch(() => {}) }
+    read(); const t = setInterval(read, TALK_MS); document.addEventListener('visibilitychange', read)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', read) }
+  }, [id])
+  useLayoutEffect(() => { if (box.current && follow.current) box.current.scrollTop = box.current.scrollHeight }, [lines?.length])
+  const send = () => {
+    const t = text.trim()
+    if (!t || busy) return
+    setBusy(true); sending.current = true // 보내는 사이에 읽으면 방금 쓴 말이 빠진 목록이 올 수 있다
+    ask(() => api<Talks>('POST', `/rides/${id}/say`, { text: t })).then(() => setText(''), (e: Error) => say(e.message, true)).finally(() => { setBusy(false); sending.current = false })
+  }
+  return (
+    <section className="talk" aria-label="방 대화">
+      <h3>방 대화</h3>
+      {lines?.length ? (
+        <ol ref={box} aria-live="polite" tabIndex={0}>{lines.map((l, i) => (
+          <li key={i} className={l.mine ? 'me' : undefined}>
+            {!l.mine && lines[i - 1]?.who !== l.who && <strong>{l.who}</strong>}
+            <p>{l.text}</p><time dateTime={l.at}>{clock(l.at)}</time>
+          </li>
+        ))}</ol>
+      ) : <p className="hint">{lines ? '아직 대화가 없어요. 어디서 만날지 먼저 적어 보세요.' : '대화를 불러오고 있어요'}</p>}
+      <form onSubmit={(e) => { e.preventDefault(); send() }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() }} maxLength={200} placeholder="예: 정문 앞이에요" aria-label="보낼 말" autoComplete="off" enterKeyHint="send" />
+        <button className="main" disabled={busy || !text.trim()}>보내기</button>
+      </form>
+      <p className="hint">이 방에 들어온 사람만 봐요. 나중에 들어온 사람도 앞의 대화를 볼 수 있어요. 계좌나 집 주소는 적지 마세요.</p>
+    </section>
   )
 }
 

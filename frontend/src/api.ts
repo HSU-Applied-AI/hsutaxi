@@ -32,12 +32,15 @@ export type Req = {
 }
 export type Me = { email: string; school: boolean; admin: boolean; profile: { role: Role; name: string; dept?: string; year?: string; univ?: string; banned: boolean; mail?: boolean } | null; requests: Req[]; offer?: { max: number; left: number } | null } | null
 export type OpenReq = { id: string; way: Way; place: string; area: string; amount: number; arrived: boolean; createdAt: string }
-export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; fare?: number }
+export type Ride = { id: string; way: Way; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; people: number; host: boolean; joined: boolean; chat?: string; /** 내가 들어간 방에 쌓인 대화 수 */ talks?: number; fare?: number }
+/** 방 안 대화 한 줄. who는 ‘방장’이나 ‘참여자 1’ */
+export type Line = { who: string; mine: boolean; at: string; text: string }
+export type Talks = { people: number; lines: Line[] }
 export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host'
   /** 입금 다툼이 있던 요청만. switched: 안 들어왔다고 해서 선배를 바꾼 적이 있다 */
   progress?: { amount: number; status: Req['status']; switched: boolean; sentAt?: string; missingAt?: string; resentAt?: string } }
 /** 신고 확인 링크로 보는 신고 하나 */
-export type Review = Omit<Report, 'targetId'> & { way?: Way; place?: string; estimate?: number; amount?: number; kind?: Kind; status?: Status; receiptAt?: string; returned?: string }
+export type Review = Omit<Report, 'targetId'> & { way?: Way; place?: string; estimate?: number; amount?: number; kind?: Kind; status?: Status; receiptAt?: string; returned?: string; /** 방 신고면 그 방의 최근 대화 */ talk?: Omit<Line, 'mine'>[] }
 export type Inquiry = {
   id: string; secret: boolean; title: string; body?: string; authorLabel: string; createdAt: string
   answered: boolean; answer?: string; answeredAt?: string; mine: boolean; canDelete: boolean
@@ -54,7 +57,7 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_QUITS: '영수증을 본 뒤 연결을 여러 번 끊어서 더 맡을 수 없어요. 운영자에게 문의해 주세요.',
   TOTAL_FULL: '전체 후원 한도가 찼어요', TOO_MANY_CLAIMS: `송금 전인 후배는 ${MAX_UNSENT_CLAIMS}명까지 맡을 수 있어요`, CHANGED: '그사이 상태가 바뀌었어요. 다시 확인해 주세요.',
   NO_PHOTO: '사진을 올리지 못했어요. 다시 올려 주세요.', NO_ATTEND: '참석 사진도 올려 주세요', CONSENT_REQUIRED: '필수 동의를 확인해 주세요', PAUSED: '서비스를 잠시 멈췄어요', NOT_YET: '아직 열리지 않았어요', CLOSED: '마감됐어요',
-  RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고나 문의를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
+  RIDE_FULL: '4명이 다 찼어요', RIDE_GONE: '출발했거나 없어진 방이에요', TALK_FULL: '대화가 가득 차서 더 쓸 수 없어요', ALREADY_RIDING: '이미 들어간 방이 있어요. 먼저 나와 주세요.', TOO_MANY: '신고나 문의를 너무 많이 보냈어요', STILL_LINKED: '진행 중인 요청이 끝나면 탈퇴할 수 있어요',
   NOT_FOUND: '찾을 수 없어요', BUSY: '이용자가 많아요. 잠시 뒤 다시 해 주세요.', NETWORK: '인터넷 연결을 확인해 주세요',
 }
 export class ApiError extends Error {

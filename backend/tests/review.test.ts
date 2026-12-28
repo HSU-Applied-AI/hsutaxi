@@ -59,11 +59,13 @@ test('신고 확인 링크: 안 들어왔어요와 같이 타기 신고도 알�
   await s2(`POST /api/requests/${id}/receipt`, { kind: 'app', actual: 18000, bank: '국민은행', account: '123-456-789012', holder: '홍길동' })
   await a2(`POST /api/requests/${id}/sent`); await s2(`POST /api/requests/${id}/missing`)
   const ride = await s2('POST /api/rides', { way: 'home', area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 })
+  await s2(`POST /api/rides/${ride.id}/say`, { text: '이상한 말' })
   assert.equal(await s3('POST /api/reports', { target: 'ride', id: ride.id, reason: '이상한 방이에요' }), null)
   const { reports } = (await alerts(ADMIN_TOKEN)).body, money = reports.find((x: any) => x.target === 'request'), room = reports.find((x: any) => x.target === 'ride')
   assert.equal(money.missing, true); assert.equal(money.against, 'sponsor'); assert.equal(room.against, 'host'); assert.equal(room.hasPhoto, false)
   assert.ok((await team(`POST /api/reports/${money.id}/view`, { key: money.key })).progress.missingAt)
-  assert.equal((await team(`POST /api/reports/${room.id}/view`, { key: room.key })).reason, '이상한 방이에요')
+  const seen = await team(`POST /api/reports/${room.id}/view`, { key: room.key }); assert.equal(seen.reason, '이상한 방이에요')
+  assert.deepEqual(seen.talk.map((x: any) => [Object.keys(x).sort().join(), x.who, x.text]), [['at,text,who', '방장', '이상한 말']]) // 누구인지는 방장·참여자 번호로만
   assert.equal(await team(`POST /api/reports/${room.id}/photo`, { key: room.key, what: 'photo' }), 'NOT_FOUND')
   // 입금을 확인하면 신고가 풀리고 링크도 닫힌다
   await s2(`POST /api/requests/${id}/confirm`)

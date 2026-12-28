@@ -520,6 +520,17 @@ nav a[aria-current] .tab-ic {
 .tile:hover { background: var(--surface-tint); }
 .tile.wide { grid-column: 1 / -1; min-height: 0; }
 .tile .tag { justify-self: start; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--tint); color: var(--blue); font-weight: 650; }
+.talk { display: grid; gap: 10px; margin: 6px 0 14px; padding: 14px; border-radius: var(--r-sm); background: var(--surface-tint); border: 1px solid var(--border); }
+.talk h3 { margin: 0; font-size: var(--text-body); font-weight: 700; }
+.talk ol { display: grid; gap: 6px; margin: 0; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; padding: 0; list-style: none; }
+.talk li { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: end; gap: 2px 6px; }
+.talk li strong { grid-column: 1 / -1; margin-top: 4px; color: var(--soft); font-size: var(--text-sm); font-weight: 650; }
+.talk li p { padding: 8px 12px; border-radius: 14px; background: var(--fill); color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
+.talk li time { color: var(--soft); font-size: 0.72rem; white-space: nowrap; }
+.talk li.me { grid-template-columns: auto minmax(0, auto); justify-content: end; }
+.talk li.me p { order: 1; background: var(--blue); color: #fff; }
+.talk form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.talk-log { display: grid; gap: 6px; padding: 0; list-style: none; }
 .together { display: grid; gap: 8px; }
 .together > .icon { width: 32px; height: 32px; color: var(--blue); }
 .together > .count { margin-top: 6px; font-weight: 700; }

@@ -25,6 +25,10 @@ export const config = {
 /** 운영자도 넘길 수 없는 한도. 전체 한도는 기부금품 등록 기준(1천만 원)보다 낮게 둔다. */
 export const HARD = { perPerson: 50_000, totalCap: 9_900_000 }
 export const RIDE_SEATS = 4
+/** 방 하나에 남길 수 있는 대화 수와 한 번에 쓸 수 있는 글자 수. 방 기록 한 줄에 함께 저장하므로 DynamoDB 한도(400KB)를 넘지 않게 둔다. */
+export const TALK = { lines: 300, letters: 200 }
+/** 방 대화가 이만큼 끊겼다가 다시 시작될 때만 알림 메일을 보낸다. */
+export const TALK_MAIL_MINUTES = 10
 /** home: 학교에서 집으로 가는 길, come: 학교로 오는 길 */
 export const WAYS = ['home', 'come'] as const
 /** 학교 쪽에서 타거나 내리는 곳. 이 목록 밖이면 돕지 않는다. 화면(frontend/src/config.ts)과 똑같아야 한다. */

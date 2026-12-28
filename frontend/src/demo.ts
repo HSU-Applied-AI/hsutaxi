@@ -22,6 +22,8 @@ let rows: Row[] = [
   row('고양시 화정동', 30000, -2.8, { status: 'done', amount: 28800, sponsor: 'x', sponsorYear: '09', doneAt: at(-1.2), cheer: '늦은 밤까지 고생했어요. 조심히 들어가요!' }), row('관악구 신림동', 22000, -2.7, { status: 'done', amount: 20900, sponsor: 'x', doneAt: at(-1.9), cheer: '후배님들 고마워요' }),
 ]
 const chat = 'https://open.kakao.com/o/example'
+const talks = new Map<string, { by: string; at: string; text: string }[]>()
+const seeTalk = (r: Room) => { const l = talks.get(r.id) ?? [], guests = [...new Set(l.map((x) => x.by))].filter((x) => x !== r.hostId); return { people: r.members.length, lines: l.map((x) => ({ who: x.by === r.hostId ? '방장' : `참여자 ${guests.indexOf(x.by) + 1}`, mine: x.by === who, at: x.at, text: x.text })) } }
 let rooms: Room[] = [
   { id: uid(), hostId: 'a', way: 'home', area: '노원·도봉 방면', meet: '한성대 정문 버스정류장', departAt: at(1.5), who: 'any', chat, fare: 24000, members: ['a', 'b', 'c'] },
   { id: uid(), hostId: 'd', way: 'home', area: '은평·고양 방면', meet: '한성대입구역 2번 출구', departAt: at(2), who: 'women', chat, fare: 31000, members: ['d'] },
@@ -123,9 +125,11 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
     case 'POST /requests/:id/missing': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { missingAt: at(0), canRematch: !r.missedBefore }); return null // 시연에서는 30분을 기다리지 않는다
     case 'POST /requests/:id/resent': need(r?.status === 'sent' && r.missingAt, 'CHANGED'); r.resentAt = at(0); return null
     case 'POST /requests/:id/confirm': need(r?.status === 'sent', 'CHANGED'); Object.assign(r, { status: 'done', doneAt: at(0), hasAttend: false, bank: undefined, account: undefined, holder: undefined, thanks: b.thanks || undefined }); return null
-    case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined }))
+    case 'GET /rides': return rooms.map(({ hostId, members, chat: c, ...x }) => ({ ...x, people: members.length, host: hostId === who, joined: members.includes(who), chat: members.includes(who) ? c : undefined, talks: members.includes(who) ? talks.get(x.id)?.length ?? 0 : undefined }))
+    case 'GET /rides/:id/talk': need(room && room.members.includes(who), 'RIDE_GONE'); return seeTalk(room)
+    case 'POST /rides/:id/say': need(room && room.members.includes(who), 'RIDE_GONE'); talks.set(room.id, [...talks.get(room.id) ?? [], { by: who, at: at(0), text: String(b.text).trim() }]); return seeTalk(room)
     case 'POST /rides':
-      need(/^https:\/\/open\.kakao\.com\//.test(b.chat), 'BAD_CHAT'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); need(b.departAt > at(0) && b.departAt < settings.closeAt, 'BAD_TIME')
+      need(!b.chat || /^https:\/\/open\.kakao\.com\//.test(b.chat), 'BAD_CHAT'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); need(b.departAt > at(0) && b.departAt < settings.closeAt, 'BAD_TIME')
       rooms.push({ id: uid(), hostId: who, way: b.way, area: b.area, meet: b.meet, departAt: b.departAt, who: b.who, chat: b.chat, fare: b.fare, members: [who] }); return null
     case 'POST /rides/:id/join': need(room, 'RIDE_GONE'); need(room.members.length < 4, 'RIDE_FULL'); need(!rooms.some((x) => x.members.includes(who)), 'ALREADY_RIDING'); room.members.push(who); return null
     case 'POST /rides/:id/leave':

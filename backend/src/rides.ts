@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { PLACES, RIDE_SEATS, WAYS, config } from './config.ts'
-import { TableName, get, list as query, tx, type Step } from './db.ts'
+import { PLACES, RIDE_SEATS, TALK, TALK_MAIL_MINUTES, WAYS, config } from './config.ts'
+import { TableName, get, list as query, settle, tx, type Step } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, time, won, type Body } from './input.ts'
+import { notify } from './mail.ts'
 import { needOpen, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
-export type Ride = { pk: string; id: string; hostId: string; way: 'home' | 'come'; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; chat: string; fare?: number; members: Set<string>; people: number }
+export type Ride = { pk: string; id: string; hostId: string; way: 'home' | 'come'; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; /** 카카오톡 오픈채팅 주소. 없어도 된다. */ chat?: string; fare?: number; members: Set<string>; people: number
+  /** 방 안 대화. 목록 색인에는 복사되지 않고, 방을 닫으면 함께 지워진다. */ talk?: Line[] }
+type Line = { by: string; at: string; text: string }
 const GONE = 30 * 60e3
 const gone = (r: Ride) => Date.parse(r.departAt) < Date.now() - GONE
 
@@ -22,10 +25,10 @@ async function seat(u: User, rideId: string): Promise<Step> {
 
 export async function list(u: User) {
   const rows = await query<Ride & { listAt: string }>('RIDE', new Date(Date.now() - GONE).toISOString())
-  // 오픈채팅 주소는 목록 색인에 없다. 들어간 방 것만 따로 읽는다.
+  // 오픈채팅 주소와 대화는 목록 색인에 없다. 들어간 방 것만 따로 읽는다.
   return Promise.all(rows.map(async (r) => {
-    const joined = r.members.has(u.id), chat = joined ? (await get<Ride>(`RIDE#${r.id}`))?.chat : undefined
-    return { id: r.id, way: r.way, area: r.area, meet: r.meet, departAt: r.listAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat, fare: r.fare }
+    const joined = r.members.has(u.id), full = joined ? await get<Ride>(`RIDE#${r.id}`) : undefined
+    return { id: r.id, way: r.way, area: r.area, meet: r.meet, departAt: r.listAt, who: r.who, people: r.people, host: r.hostId === u.id, joined, chat: full?.chat, talks: full && (full.talk?.length ?? 0), fare: r.fare }
   }))
 }
 
@@ -36,9 +39,10 @@ export async function create(u: User, b: Body) {
   const way = oneOf(b.way, WAYS), meet = text(b.meet, 2, 30)
   // 집으로 가는 방은 학교 근처에서만 모인다. 학교로 오는 방은 각자 동네에서 모이므로 묶지 않는다.
   check(way === 'come' || PLACES.some((p) => meet === p || meet.startsWith(p + ' ')), 'BAD_INPUT')
-  check(typeof b.chat === 'string' && b.chat.length < 200 && /^https:\/\/open\.kakao\.com\/[\w/?=&-]+$/.test(b.chat), 'BAD_CHAT')
+  const chat = b.chat === undefined || b.chat === '' ? undefined : b.chat
+  check(chat === undefined || typeof chat === 'string' && chat.length < 200 && /^https:\/\/open\.kakao\.com\/[\w/?=&-]+$/.test(chat), 'BAD_CHAT')
   await tx([
-    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, way, area: text(b.area, 2, 20), meet, departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat: b.chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
+    [{ Put: { TableName, Item: { pk: `RIDE#${id}`, id, hostId: u.id, way, area: text(b.area, 2, 20), meet, departAt, who: oneOf(b.who, ['any', 'women', 'men']), chat, fare: won(b.fare, 1000, 1_000_000), members: new Set([u.id]), people: 1, listKey: 'RIDE', listAt: departAt, ttl: config.purgeAt } } }, 'CHANGED'],
     await seat(u, id),
   ])
   return { id }
@@ -52,7 +56,37 @@ export async function join(u: User, id: string) {
     [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'ADD members :m, people :one', ConditionExpression: 'attribute_exists(pk) AND people < :max', ExpressionAttributeValues: { ':m': new Set([u.id]), ':one': 1, ':max': RIDE_SEATS } } }, 'RIDE_FULL'],
     await seat(u, id),
   ])
+  await notify(r.hostId)
 }
+
+/** 방에 있는 사람에게 보이는 대화. 이름이나 학번 대신 방장과 참여자 번호로만 적는다. 번호는 말을 꺼낸 순서다. */
+export function lines(r: Ride, me?: string) {
+  const guests = [...new Set((r.talk ?? []).map((l) => l.by))].filter((by) => by !== r.hostId)
+  return (r.talk ?? []).map((l) => ({ who: l.by === r.hostId ? '방장' : `참여자 ${guests.indexOf(l.by) + 1}`, mine: l.by === me, at: l.at, text: l.text }))
+}
+async function inside(u: User, id: string) {
+  const r = await get<Ride>(`RIDE#${id}`)
+  check(r && r.members.has(u.id) && !gone(r), 'RIDE_GONE')
+  return r
+}
+/** 인원도 함께 준다. 그사이 누가 들어오거나 나갔으면 화면이 방 목록을 다시 읽는다. */
+export const talk = async (u: User, id: string) => { const r = await inside(u, id); return { people: r.people, lines: lines(r, u.id) } }
+export async function say(u: User, id: string, b: Body) {
+  const line: Line = { by: u.id, at: new Date().toISOString(), text: text(b.text, 1, TALK.letters) }, r = await inside(u, id), last = r.talk?.at(-1)
+  check((r.talk?.length ?? 0) < TALK.lines, 'TALK_FULL')
+  await tx([[{ Update: {
+    TableName, Key: { pk: r.pk }, UpdateExpression: 'SET #talk = list_append(if_not_exists(#talk, :none), :line)', ConditionExpression: 'contains(members, :u) AND (attribute_not_exists(#talk) OR size(#talk) < :max)',
+    ExpressionAttributeNames: { '#talk': 'talk' }, ExpressionAttributeValues: { ':none': [], ':line': [line], ':u': u.id, ':max': TALK.lines },
+  } }, 'RIDE_GONE']])
+  if (!last || Date.parse(last.at) < Date.now() - TALK_MAIL_MINUTES * 60e3) await notify(...[...r.members].filter((m) => m !== u.id))
+  return talk(u, id)
+}
+/** 탈퇴하거나 막힌 사람이 지금 방에 남긴 말을 지운다. */
+export const hush = (u: User, id: string) => settle(async () => {
+  const r = await get<Ride>(`RIDE#${id}`), keep = r?.talk?.filter((l) => l.by !== u.id)
+  if (!r?.talk || !keep || keep.length === r.talk.length) return
+  await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET #talk = :keep', ConditionExpression: 'size(#talk) = :n', ExpressionAttributeNames: { '#talk': 'talk' }, ExpressionAttributeValues: { ':keep': keep, ':n': r.talk.length } } }, 'CHANGED']])
+})
 
 export const close = (r: Ride) => tx([[{ Delete: { TableName, Key: { pk: r.pk } } }, 'CHANGED']])
 /** 방장만 닫을 수 있다. 이미 닫힌 방이면 그대로 둔다. */
@@ -65,7 +99,8 @@ export async function closeMine(u: User, id: string) {
 /** 막힌 사람을 방에서 뺀다. 방장이었으면 닫는다. 오픈채팅이 그 사람 것이라 남은 사람에게 넘기면 안 된다. */
 export async function evict(u: User) {
   const r = u.rideId ? await get<Ride>(`RIDE#${u.rideId}`) : undefined
-  if (r) await (r.hostId === u.id ? close(r) : leave(u, r.id))
+  if (r?.hostId === u.id) await close(r)
+  else if (r) { await hush(u, r.id); await leave(u, r.id) }
 }
 /** 방장이 나가면 남은 사람 중 하나가 방장이 된다. 혼자였으면 닫는다. */
 export async function leave(u: User, id: string) {

@@ -34,7 +34,7 @@ export async function leave(s: Session | null, st: Storage) {
   check(!rows.some((r) => linked(r) && !canWithdraw(r)), 'STILL_LINKED')
   for (const r of rows) if (canWithdraw(r)) await withdraw(r, st)
   if (before.role === 'alumni') await dropOffer(before)
-  if (before.rideId) await rides.leave(before, before.rideId)
+  if (before.rideId) { await rides.hush(before, before.rideId); await rides.leave(before, before.rideId) }
 
   const u = await get<User>(userKey(s.id).pk)
   if (!u) return

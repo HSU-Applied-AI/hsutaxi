@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, day, won, type ApiError, type Review as Data } from '../api'
+import { api, clock, day, won, type ApiError, type Review as Data } from '../api'
 import { PLACE_DONGS } from '../config'
 import { Empty, Loading, PhotoButton } from '../ui'
 import { WAY } from '../way'
@@ -35,6 +35,7 @@ export function Review({ id, code }: { id: string; code: string }) {
         )}
         {d.returned && <p>선배가 돌려보낸 이유: {d.returned}</p>}
         {d.progress && <Progress p={d.progress} against={d.against} />}
+        {!!d.talk?.length && <><h2>방 대화 (최근 {d.talk.length}개)</h2><ul className="talk-log">{d.talk.map((l, i) => <li key={i}><strong>{l.who}</strong> {l.text} <span className="hint">{clock(l.at)}</span></li>)}</ul></>}
         {d.hasPhoto || d.hasAttend ? <div className="row">{d.hasPhoto && photo('photo')}{d.hasAttend && photo('attend')}</div> : <p className="hint">볼 수 있는 사진이 없어요</p>}
       </section>
       {d.hasPhoto && w && (

@@ -21,7 +21,7 @@ test('응답에 화면이 쓰는 칸이 모두 있다', async () => {
   has(me.requests[0], 'id way place area estimate amount status sponsorSchool sponsorYear kind hasPhoto hasAttend createdAt canRematch bank account holder')
   has(await a(`GET /api/requests/${id}/photo`), 'url')
   has(await s('POST /api/rides', { way: 'home', area: '노원구', meet: '한성대 정문', departAt: new Date(Date.now() + 3600e3).toISOString(), who: 'any', chat: 'https://open.kakao.com/o/abc', fare: 24000 }), 'id')
-  has((await s('GET /api/rides'))[0], 'id way area meet departAt who people host joined chat fare')
+  has((await s('GET /api/rides'))[0], 'id way area meet departAt who people host joined chat talks fare')
   await s('POST /api/reports', { target: 'request', id, reason: '확인해 주세요' })
   const admin = await op('GET /api/admin'); has(admin, 'used reports cheers rev openAt closeAt proofCloseAt paused perPerson totalCap stages'); has(admin.reports[0], 'id target targetId reason createdAt area hasPhoto hasAttend against')
 })

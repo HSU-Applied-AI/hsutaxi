@@ -9,7 +9,7 @@ import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
 import { breakable, cost, dropAll, photo, photosVisible, reopen, withdraw, type Request, type What } from './requests.ts'
-import { close, evict, type Ride } from './rides.ts'
+import { close, evict, lines, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import type { Storage } from './storage.ts'
 import { userKey, type User } from './users.ts'
@@ -61,7 +61,7 @@ type See = (about: (string | undefined)[], targetId: string) => Promise<void>
 export async function review(id: string, key: unknown, seen: See) {
   const { r, t } = await openReview(id, key), q = t && !('hostId' in t) ? t : undefined
   await seen([r.againstId], r.id)
-  return { id: r.id, target: r.target, against: r.against, reason: r.reason, createdAt: r.listAt, area: t?.area, way: t?.way, place: q?.place, estimate: q?.estimate, amount: q?.amount, kind: q?.kind, status: q?.status, receiptAt: q?.receiptAt, returned: q?.returned, ...proofOf(t), progress: q ? progress(r, q) : undefined }
+  return { id: r.id, target: r.target, against: r.against, reason: r.reason, createdAt: r.listAt, area: t?.area, way: t?.way, place: q?.place, estimate: q?.estimate, amount: q?.amount, kind: q?.kind, status: q?.status, receiptAt: q?.receiptAt, returned: q?.returned, ...proofOf(t), progress: q ? progress(r, q) : undefined, talk: t && 'hostId' in t ? lines(t).slice(-50).map(({ who, at, text }) => ({ who, at, text })) : undefined }
 }
 export async function reviewPhoto(id: string, key: unknown, what: What, st: Storage, seen: See) {
   const { r, t } = await openReview(id, key)
