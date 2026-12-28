@@ -169,18 +169,28 @@ function HeroCheers({ all }: { all: Cheer[] }) {
 
   const step = (dir: 1 | -1, mode: 'auto' | 'swipe', releaseX = 0) => {
     if (len <= 1) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     setPos((p) => {
       const curr = ((p.idx % len) + len) % len
       return {
         idx: (curr + dir + len) % len,
-        prev: curr,
+        prev: reduced ? -1 : curr,
         seq: p.seq + 1,
-        mode,
+        mode: reduced ? 'idle' : mode,
         dir,
-        releaseX,
+        releaseX: reduced ? 0 : releaseX,
       }
     })
   }
+
+  useEffect(() => {
+    if (pos.prev === -1) return
+    const clearMs = pos.mode === 'auto' ? 280 : 300
+    const id = window.setTimeout(() => {
+      setPos((p) => (p.prev === -1 ? p : { ...p, prev: -1 }))
+    }, clearMs)
+    return () => clearTimeout(id)
+  }, [pos.seq, pos.prev, pos.mode])
 
   useEffect(() => {
     if (len <= 1 || paused || drag !== null) return

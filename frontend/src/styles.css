@@ -453,29 +453,30 @@ nav a[aria-current] .tab-ic {
   font-weight: 600;
   color: rgb(220 233 255 / 0.88);
 }
-/* 자동 전환: 앞말이 희미하게 사라지고, 다음 말이 옆에서 부드럽게 넘어온다 */
-.hero-cheer-item.is-out { animation: cheer-out 520ms ease both; pointer-events: none; }
-.hero-cheer-item.is-in { animation: cheer-in 760ms var(--ease) 380ms both; }
+/* 자동 전환: 앞말이 완전히 사라진 뒤, 다음 말이 옆에서 부드럽게 넘어온다 */
+.hero-cheer-item.is-out { animation: cheer-out 260ms ease both; pointer-events: none; }
+.hero-cheer-item.is-in { animation: cheer-in 520ms var(--ease) 260ms both; }
 /* 수동 슬라이드: 손가락을 뗀 자리에서 양옆으로 바로 이어진다 */
 .hero-cheer-item.is-drag { will-change: transform; pointer-events: none; }
 .hero-cheer-item.is-snap { transition: transform 220ms var(--ease); pointer-events: none; }
 .hero-cheer-item.is-swipe-in { animation: cheer-swipe-in 280ms var(--ease) both; }
 .hero-cheer-item.is-swipe-out { animation: cheer-swipe-out 260ms var(--ease) both; pointer-events: none; }
 @keyframes cheer-out { to { opacity: 0; } }
-@keyframes cheer-in { from { opacity: 0; transform: translateX(34px); } }
+@keyframes cheer-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes cheer-swipe-in {
   from { transform: translateX(var(--cheer-in-from, 100%)); }
   to { transform: translateX(0); }
 }
 @keyframes cheer-swipe-out {
   from { transform: translateX(var(--cheer-out-from, 0px)); opacity: 1; }
-  to { transform: translateX(var(--cheer-out-to, -100%)); opacity: 0.25; }
+  to { transform: translateX(var(--cheer-out-to, -100%)); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-cheer-item.is-in,
   .hero-cheer-item.is-out,
   .hero-cheer-item.is-swipe-in,
   .hero-cheer-item.is-swipe-out { animation: none; }
+  .hero-cheer-item:is(.is-out, .is-swipe-out) { visibility: hidden; }
   .hero-cheer-item.is-snap { transition: none; }
 }
 .hero-bg {
