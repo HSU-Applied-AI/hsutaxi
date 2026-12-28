@@ -47,29 +47,24 @@ test('선배 송금 완료 누적(sentCount·sentSum)과 매칭 누적 금액, �
   assert.deepEqual(adm.stages.sent, { count: 0, sum: 0 })
 })
 
-test('12시간 알림 메일은 한 번만 보내고, 24시간 무응답이면 자동 입금 확인·계좌·사진 삭제가 된다', async () => {
+test('송금 표시 뒤 1시간 전에는 그대로 두고, 1시간 무응답이면 자동 입금 확인·계좌·사진 삭제가 된다', async () => {
   const mailLog: string[] = []
   mock.method(mailer, 'send', async (to: string) => { mailLog.push(to.split('@')[0]!) })
   const { s, a, id, sentAt } = await toSent('2')
   await a(`POST /api/requests/${id}/cheer`, { cheer: '조심히 가요!' })
   mailLog.length = 0
 
-  // 11시간: 알림도 자동 확인도 없음
-  let r = await sweepSent(storage, sentAt + 11 * H)
-  assert.deepEqual(r, { reminded: 0, confirmed: 0, skipped: 0 })
+  // 1시간이 되기 1초 전: 상태·계좌·사진이 그대로이고 메일도 없음
+  assert.deepEqual(await sweepSent(storage, sentAt + H - 1000), { confirmed: 0, skipped: 0 })
+  assert.equal((await get<any>(`REQ#${id}`)).status, 'sent')
+  assert.ok(await get(`PAY#${id}`))
+  assert.ok([...photos.keys()].some((k) => k.includes(id)))
   assert.deepEqual(mailLog, [])
 
-  // 12시간: 학생에게 알림 메일 1회 발송, 재실행 시 중복 발송 없음
-  r = await sweepSent(storage, sentAt + 12 * H)
-  assert.deepEqual(r, { reminded: 1, confirmed: 0, skipped: 0 })
-  assert.deepEqual(mailLog, ['s2'])
-  r = await sweepSent(storage, sentAt + 13 * H)
-  assert.deepEqual(r, { reminded: 0, confirmed: 0, skipped: 1 })
-  assert.deepEqual(mailLog, ['s2'])
-
-  // 24시간: 자동 입금 확인, 계좌·사진·listKey 삭제, 선배 한마디 노출, sentCount 유지
-  r = await sweepSent(storage, sentAt + 24 * H)
-  assert.deepEqual(r, { reminded: 0, confirmed: 1, skipped: 0 })
+  // 1시간: 자동 입금 확인과 양쪽 메일 1회, 계좌·사진·listKey 삭제, 선배 한마디 노출, sentCount 유지. 다시 돌려도 두 번 세지 않음
+  assert.deepEqual(await sweepSent(storage, sentAt + H), { confirmed: 1, skipped: 0 })
+  assert.deepEqual(await sweepSent(storage, sentAt + 2 * H), { confirmed: 0, skipped: 0 })
+  assert.deepEqual(mailLog.sort(), ['a2', 's2'])
   const row = await get<any>(`REQ#${id}`)
   assert.equal(row.status, 'done')
   assert.equal(row.autoDone, true)
@@ -83,14 +78,14 @@ test('12시간 알림 메일은 한 번만 보내고, 24시간 무응답이면 �
   assert.equal(st.cheers[0].text, '조심히 가요!')
 })
 
-test('안 들어왔어요 버튼이나 선배 신고가 열려 있으면 24시간이 지나도 자동 확인하지 않는다', async () => {
+test('안 들어왔어요 버튼이나 선배 신고가 열려 있으면 1시간이 지나도 자동 확인하지 않는다', async () => {
   const one = await toSent('3')
   const two = await toSent('4')
   await one.s(`POST /api/requests/${one.id}/missing`)
   await two.s('POST /api/reports', { target: 'request', id: two.id, reason: '입금 확인이 안 돼요' })
 
   const r = await sweepSent(storage, Math.max(one.sentAt, two.sentAt) + 25 * H)
-  assert.deepEqual(r, { reminded: 0, confirmed: 0, skipped: 2 })
+  assert.deepEqual(r, { confirmed: 0, skipped: 2 })
   assert.equal((await get<any>(`REQ#${one.id}`)).status, 'sent')
   assert.equal((await get<any>(`REQ#${two.id}`)).status, 'sent')
   assert.ok(await get(`PAY#${one.id}`))
@@ -99,25 +94,24 @@ test('안 들어왔어요 버튼이나 선배 신고가 열려 있으면 24시�
 
 const sentTotal = async () => { const st = await get<any>('SETTINGS'); return [st.sentCount, st.sentSum] }
 
-test('SENT 목록이 생기기 전에 보냈다고 표시한 건도 12시간 알림·24시간 자동 확인을 받고, 송금 누적은 두 번 세지 않는다', async () => {
+test('SENT 목록이 생기기 전에 보냈다고 표시한 건도 1시간 자동 확인을 받고, 송금 누적은 두 번 세지 않는다', async () => {
   const { id, sentAt } = await toSent('5')
   // 운영 DB처럼 누적은 이미 맞춰져 있고 요청에 목록 표시만 없는 상태
   await db.send(new UpdateCommand({ TableName, Key: { pk: `REQ#${id}` }, UpdateExpression: 'REMOVE listKey, listAt' }))
-  await sweepSent(storage, sentAt + H)
+  await sweepSent(storage, sentAt + H / 2)
   const row = await get<any>(`REQ#${id}`)
   assert.deepEqual([row.listKey, row.listAt], ['SENT', new Date(sentAt).toISOString()])
-  assert.equal((await sweepSent(storage, sentAt + 12 * H)).reminded, 1)
-  assert.equal((await sweepSent(storage, sentAt + 24 * H)).confirmed, 1)
+  assert.equal((await sweepSent(storage, sentAt + H)).confirmed, 1)
   assert.deepEqual(await sentTotal(), [1, 18000])
 })
 
-test('한 번에 처리할 수보다 많아도 이미 알렸거나 다투는 건에 막히지 않고 다음 차례로 넘어간다', async () => {
+test('한 번에 처리할 수보다 많아도 다투는 건에 막히지 않고 다음 차례로 넘어간다', async () => {
   const all = [await toSent('10'), await toSent('11'), await toSent('12'), await toSent('13')]
   await all[0]!.s(`POST /api/requests/${all[0]!.id}/missing`)
-  const at = Math.max(...all.map((x) => x.sentAt)) + 12 * H
-  assert.equal((await sweepSent(storage, at, 2)).reminded, 2)
-  assert.equal((await sweepSent(storage, at, 2)).reminded, 1)
-  assert.equal((await sweepSent(storage, at, 2)).reminded, 0)
+  const at = Math.max(...all.map((x) => x.sentAt)) + H
+  assert.equal((await sweepSent(storage, at, 2)).confirmed, 2)
+  assert.equal((await sweepSent(storage, at, 2)).confirmed, 1)
+  assert.equal((await sweepSent(storage, at, 2)).confirmed, 0)
 })
 
 test('선배가 학생을 신고해 처리를 기다리는 건은 자동 확인으로 사진을 지우지 않는다', async () => {

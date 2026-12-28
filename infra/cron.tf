@@ -93,10 +93,10 @@ resource "aws_lambda_permission" "purge" {
   source_arn    = aws_cloudwatch_event_rule.purge[0].arn
 }
 
-# 송금 표시 후 12시간 알림 메일·24시간 무응답 자동 입금 확인(listed 색인 SENT만 조회)
+# 송금 표시 후 1시간 무응답 자동 입금 확인(listed 색인 SENT만 조회)
 resource "aws_cloudwatch_event_rule" "sweep_sent" {
   name                = "${var.name}-sweep-sent"
-  description         = "송금 표시 12시간 알림 메일 및 24시간 무응답 자동 입금 확인"
+  description         = "송금 표시 1시간 무응답 자동 입금 확인"
   schedule_expression = "rate(15 minutes)"
 }
 

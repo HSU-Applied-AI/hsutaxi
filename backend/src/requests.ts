@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ScanCommand } from '@aws-sdk/lib-dynamodb'
 import { goneId } from './auth.ts'
 import { cheerText, dropCheer, showCheer } from './cheers.ts'
-import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, REMIND_HOURS, WAYS, config } from './config.ts'
+import { AUTO_CONFIRM_HOURS, MAX_QUITS, MAX_UNSENT_CLAIMS, MISSING_MINUTES, PLACES, REMATCH_HOURS, WAYS, config } from './config.ts'
 import { TableName, db, get, list, quietly, settle, tx, type Step } from './db.ts'
 import { Fail, check } from './errors.ts'
 import { oneOf, text, won, type Body } from './input.ts'
@@ -30,14 +30,14 @@ export type Request = {
   refused?: Set<string>
   /** 한 번 이어졌던 선배. 미리 돕기로는 다시 잇지 않는다. */
   avoid?: Set<string>
-  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; remindedAt?: string; doneAt?: string; autoDone?: boolean; listKey?: string; listAt?: string
+  createdAt: string; claimedAt?: string; receiptAt?: string; sentAt?: string; doneAt?: string; autoDone?: boolean; listKey?: string; listAt?: string
 }
 export type What = 'photo' | 'attend'
 type Money = { used?: number; held?: number; linked?: number; sentCount?: number; sentSum?: number; done?: number; doneSum?: number; offerMaxSum?: number }
 
 const noSponsor = { sponsorId: undefined, sponsorSchool: undefined, sponsorYear: undefined, sponsorUniv: undefined }
 /** 연결이 풀릴 때 지우는, 그 선배와의 진행 기록 */
-const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, remindedAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
+const noProgress = { claimedAt: undefined, receiptAt: undefined, sentAt: undefined, waitFrom: undefined, returned: undefined, returnedAt: undefined, missingAt: undefined, resentAt: undefined, reportId: undefined, cheer: undefined, cheerOff: undefined }
 /** 선배가 맡았지만 아직 보내지 않은 상태 */
 const unsent = (r: Request) => r.status === 'claimed' || r.status === 'receipt'
 /** 연결을 끊어도 되는 상태. 보냈다고 한 건은 안 들어왔다는 말이 있어야 끊는다. */
@@ -330,7 +330,7 @@ export async function confirm(u: User, id: unknown, b: Body, st: Storage) {
   await finish(r, st, { thanks: text(b.thanks ?? '', 0, 100) || undefined })
 }
 
-/** SENT 목록이 생기기 전에 보냈다고 표시한 건을 목록에 올려 알림과 자동 확인을 받게 한다. 송금 누적은 12-28 18:25에 운영 DB에서 이미 맞췄으므로 여기서 더하지 않는다. */
+/** SENT 목록이 생기기 전에 보냈다고 표시한 건을 목록에 올려 자동 확인을 받게 한다. 송금 누적은 12-28 18:25에 운영 DB에서 이미 맞췄으므로 여기서 더하지 않는다. */
 async function listOldSent() {
   let start: Record<string, any> | undefined
   do {
@@ -349,43 +349,34 @@ async function listOldSent() {
 
 /**
  * 송금 표시 후 확인이 없는 요청을 오래된 것부터 훑는다. 한 번에 max건까지 처리하고 나머지는 다음 차례에 잇는다.
- * - 12시간 경과 & 미알림: 알림 메일 1회 발송
- * - 24시간 경과 & '안 들어왔어요'·처리를 기다리는 신고(어느 쪽이 했든) 없음: 자동 입금 확인 및 계좌·사진 삭제
+ * AUTO_CONFIRM_HOURS가 지났고 '안 들어왔어요'나 처리를 기다리는 신고(어느 쪽이 했든)가 없으면 자동으로 입금 확인하고 계좌·사진을 지운다.
+ * 확인해 달라는 메일은 선배가 송금 완료를 누를 때 이미 갔다.
  */
 export async function sweepSent(st: Storage, at = Date.now(), max = 25) {
   await listOldSent()
   const rows = await list<{ id: string; listAt: string }>('SENT', ' ', 500, false)
-  const due = rows.filter((x) => at - Date.parse(x.listAt) >= REMIND_HOURS * 3600e3)
-  let reminded = 0, confirmed = 0, skipped = 0
-  if (!due.length) return { reminded, confirmed, skipped }
+  const due = rows.filter((x) => at - Date.parse(x.listAt) >= AUTO_CONFIRM_HOURS * 3600e3)
+  let confirmed = 0, skipped = 0
+  if (!due.length) return { confirmed, skipped }
   const openReports = await list<{ target?: string; targetId?: string }>('REPORT')
   const disputed = new Set(openReports.filter((x) => x.target === 'request' && x.targetId).map((x) => x.targetId!))
   for (const item of due) {
-    if (reminded + confirmed >= max) break // 이미 알렸거나 다투는 건은 세지 않아야 뒤의 건이 밀리지 않는다
+    if (confirmed >= max) break // 다투는 건은 세지 않아야 뒤의 건이 밀리지 않는다
     try {
       await settle(async () => {
         const r = await get<Request>(`REQ#${item.id}`)
         if (!r || r.status !== 'sent' || !r.sentAt || r.missingAt || disputed.has(r.id)) { skipped++; return }
-        const ageMs = at - Date.parse(r.sentAt)
-        if (ageMs >= AUTO_CONFIRM_HOURS * 3600e3) {
-          await finish(r, st, { autoDone: true })
-          confirmed++
-        } else if (ageMs >= REMIND_HOURS * 3600e3 && !r.remindedAt) {
-          await tx([change(r, { remindedAt: new Date(at).toISOString() })])
-          await notify(r.studentId)
-          reminded++
-        } else {
-          skipped++
-        }
+        if (at - Date.parse(r.sentAt) < AUTO_CONFIRM_HOURS * 3600e3) { skipped++; return }
+        await finish(r, st, { autoDone: true })
+        confirmed++
       })
     } catch (e) {
       if (e instanceof Fail) skipped++
       else console.error(JSON.stringify({ sweep: 'sent', error: (e as Error).name }))
     }
   }
-  const summary = { sweep: 'sent', reminded, confirmed, skipped }
-  console.log(JSON.stringify(summary))
-  return { reminded, confirmed, skipped }
+  console.log(JSON.stringify({ sweep: 'sent', confirmed, skipped }))
+  return { confirmed, skipped }
 }
 
 export async function myRows(u: User) {
