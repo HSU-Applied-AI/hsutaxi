@@ -409,6 +409,8 @@ nav a[aria-current] .tab-ic {
 .tile strong { font-size: var(--text-heading); font-weight: 750; letter-spacing: -0.03em; line-height: 1.25; }
 .tile span { color: var(--soft); font-size: var(--text-sm); }
 .tile:hover { background: var(--surface-tint); }
+button.tile { justify-content: stretch; align-items: start; width: 100%; text-align: left; }
+button.tile span { font-weight: 450; }
 .tile.blue {
   border-color: transparent;
   background: linear-gradient(155deg, var(--blue) 0%, var(--blue-deep) 100%);

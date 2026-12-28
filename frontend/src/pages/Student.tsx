@@ -1,20 +1,53 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { api, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride } from '../api'
+import { api, day, share, toJpeg, uploadPhoto, won, type Kind, type Req, type Ride, type State } from '../api'
 import { BANKS } from '../config'
 import { sponsorDid, sponsorName } from '../notices'
 import { WAY, type Way } from '../way'
 import { Taxi } from '../Scene'
-import { AskButton, Empty, Field, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, WaySwitch, digits, onSubmit, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, Icon, MoneyInput, Notice, PhotoButton, PlaceSelect, ReportButton, Seg, TaxiButton, TellButton, digits, onSubmit, useApp, useGet, useRun } from '../ui'
 
 const STEPS = ['요청', '연결', '영수증', '송금', '완료']
 const stepOf = (r: Req) => ({ open: 0, claimed: 1, receipt: 2, sent: 3, done: 4 })[r.status]
 
 export function Student() {
-  const { me } = useApp(), all = me!.requests
-  // 지금 할 일이 있는 길, 진행 중인 길 순서로 먼저 연다.
-  const [way, setWay] = useState<Way>(() => (all.find((r) => r.status === 'sent' || r.status === 'claimed') ?? all.find((r) => r.status !== 'done'))?.way ?? 'home')
-  const r = all.find((x) => x.way === way)
-  return <div className="narrow"><h1>택시비 요청</h1><WaySwitch way={way} onPick={setWay} />{r ? <Mine key={r.id} r={r} /> : <Ask key={way} way={way} />}</div>
+  const { me, state: s } = useApp(), all = me!.requests, of = (w: Way) => all.find((x) => x.way === w)
+  // 지금 할 일이 있는 길, 진행 중인 길 순서로 먼저 연다. 없으면 어디로 가는지부터 고른다.
+  const [way, setWay] = useState<Way | null>(() => (all.find((r) => r.status === 'sent' || r.status === 'claimed') ?? all.find((r) => r.status !== 'done'))?.way ?? null)
+  const go = (w: Way | null) => { setWay(w); scrollTo(0, 0) }
+  const shut = closed(s)
+  if (!way) return <div className="narrow"><h1>택시비 요청</h1>{shut && !all.length ? shut : <Choose of={of} open={!shut} onPick={go} />}</div>
+  const r = of(way), other: Way = way === 'home' ? 'come' : 'home'
+  if (!r) return <div className="narrow"><div className="row"><button type="button" className="ghost" onClick={() => go(null)}>← 다시 고르기</button></div><h1>{WAY[way].start}</h1>{shut ?? <Ask key={way} way={way} />}</div>
+  return (
+    <div className="narrow">
+      <h1>택시비 요청</h1>
+      <Mine key={r.id} r={r} />
+      {(of(other) || !shut) && <div className="tiles one"><WayTile way={other} r={of(other)} onPick={go} /></div>}
+    </div>
+  )
+}
+
+/** 요청을 받지 않는 때의 안내. 받고 있으면 없음 */
+function closed(s: State) {
+  if (s.paused) return <Empty title="잠시 멈췄어요">다시 열리면 요청할 수 있어요</Empty>
+  if (s.now < s.openAt) return <Empty title="가입은 끝났어요">택시비 요청과 선배 매칭은 {day(s.openAt)}부터 할 수 있어요</Empty>
+  if (s.now > s.closeAt) return <Empty title="요청이 마감됐어요">{day(s.closeAt)}까지 받았어요</Empty>
+  return null
+}
+
+/** 들어오면 가장 먼저 보이는 화면. 큰 단추 두 개만 두고, 적을 칸은 고른 뒤에 보여 준다. */
+function Choose({ of, open, onPick }: { of: (w: Way) => Req | undefined; open: boolean; onPick: (w: Way) => void }) {
+  const { state: s } = useApp()
+  return (
+    <>
+      <p>어디로 가나요?</p>
+      <div className="tiles one">{(['home', 'come'] as const).filter((w) => open || of(w)).map((w) => <WayTile key={w} way={w} r={of(w)} blue={w === 'home'} onPick={onPick} />)}</div>
+      {open && <p className="hint">한 번씩, 각각 {won(s.perPerson)}까지 받을 수 있어요</p>}
+    </>
+  )
+}
+function WayTile({ way, r, blue, onPick }: { way: Way; r?: Req; blue?: boolean; onPick: (w: Way) => void }) {
+  return <button type="button" className={`tile ${blue ? 'blue' : ''}`} onClick={() => onPick(way)}><Icon name={way === 'home' ? 'home' : 'car'} /><strong>{WAY[way].start}</strong><span>{r ? `${r.status === 'done' ? '받았어요' : '진행 중이에요'} · 눌러서 보기` : WAY[way].when}</span></button>
 }
 
 function Ask({ way }: { way: Way }) {
@@ -23,18 +56,13 @@ function Ask({ way }: { way: Way }) {
   const [fill, setFill] = useState(0), w = WAY[way]
   const place = <Field label={w.place} hint={`다른 곳에서 ${w.did} 택시는 안 돼요`}><PlaceSelect /></Field>
   const area = <Field label={w.area} hint="선배에게 보여요. 동까지만 적어 주세요."><input name="area" required minLength={2} maxLength={20} placeholder="예: 노원구 상계동" autoComplete="off" /></Field>
-  if (s.paused) return <Empty title="잠시 멈췄어요">다시 열리면 요청할 수 있어요</Empty>
-  if (s.now < s.openAt) return <Empty title="가입은 끝났어요">택시비 요청과 선배 매칭은 {day(s.openAt)}부터 할 수 있어요</Empty>
-  if (s.now > s.closeAt) return <Empty title="요청이 마감됐어요">{day(s.closeAt)}까지 받았어요</Empty>
   return (
     <>
-      <p>오는 길, 가는 길 한 번씩 · 각각 {won(s.perPerson)}까지</p>
-      <Notice title={way === 'home' ? '총회 참석 사진이 필요해요' : '카카오 T로 타면 간편해요'}>{way === 'home' ? '총회장에서 찍어 두고, 영수증과 함께 올려 주세요' : '이용기록 캡처만 올리면 돼요. 종이 영수증은 총회 참석 사진도 필요해요.'}</Notice>
-      {!!s.offers && <Notice title={`미리 돕기를 켠 선배 ${s.offers}명`}>금액이 맞으면 바로 연결돼요</Notice>}
-      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { way, place: f.place, area: f.area, estimate: digits(f.estimate), attending: true }), '요청했어요'))}>
+      <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { way, place: f.place, area: f.area, estimate: digits(f.estimate), attending: true }), '요청했어요').then((ok) => { if (ok) scrollTo(0, 0) }))}>
         {way === 'home' ? <>{place}{area}</> : <>{area}{place}</>}
         <Field label="예상 택시비" hint="택시 앱의 예상 요금을 적어 주세요. 이 금액까지만 받을 수 있어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
         {!!part && fill !== part && <button type="button" className="ghost" onClick={() => setFill(part)}>같이 타기 내 몫 {won(part)} 넣기</button>}
+        <Notice title={way === 'home' ? '총회 참석 사진이 필요해요' : '카카오 T로 타면 간편해요'}>{way === 'home' ? '총회장에서 찍어 두고, 영수증과 함께 올려 주세요' : '이용기록 캡처만 올리면 돼요. 종이 영수증은 총회 참석 사진도 필요해요.'}</Notice>
         <label className="check"><input type="checkbox" required /><span>{w.promise}</span></label>
         <p className="hint">안건 찬반과 상관없어요. 투표 내용은 묻지 않아요.</p>
         <button className="main wide" disabled={busy}>요청하기</button>
