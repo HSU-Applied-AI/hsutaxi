@@ -1,6 +1,7 @@
 import { goneId, type Session } from './auth.ts'
 import { WAYS, config } from './config.ts'
-import { TableName, get, tx } from './db.ts'
+import { ScanCommand } from '@aws-sdk/lib-dynamodb'
+import { TableName, db, get, tx } from './db.ts'
 import { check } from './errors.ts'
 import { oneOf, text, type Body } from './input.ts'
 import { bumpCounts } from './settings.ts'
@@ -27,6 +28,18 @@ export const userKey = (id: string) => ({ pk: `USER#${id}` })
 export async function findUser(id: string): Promise<User | undefined> {
   const [u, gone] = await Promise.all([get<User>(userKey(id).pk), get<Gone>(goneId(id))])
   return u && gone?.banned ? { ...u, banned: true } : u
+}
+
+/** 되돌릴 수 없는 표시(goneId)만 남은 회원을 찾는다. 방을 나간 뒤에 신고된 사람을 막을 때만 쓴다. 탈퇴했으면 표시를 그대로 돌려준다. */
+export async function byMark(mark: string): Promise<string> {
+  let start: Record<string, any> | undefined
+  do {
+    const p = await db.send(new ScanCommand({ TableName, ExclusiveStartKey: start, ConsistentRead: true, ProjectionExpression: 'pk', FilterExpression: 'begins_with(pk, :p)', ExpressionAttributeValues: { ':p': 'USER#' } }))
+    const hit = ((p.Items ?? []) as { pk: string }[]).map((x) => x.pk.slice('USER#'.length)).find((id) => goneId(id) === mark)
+    if (hit) return hit
+    start = p.LastEvaluatedKey
+  } while (start)
+  return mark
 }
 
 export async function needUser(s: Session | null, role?: User['role']): Promise<User> {

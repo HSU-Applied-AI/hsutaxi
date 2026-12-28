@@ -36,7 +36,7 @@ export type Ride = { id: string; way: Way; area: string; meet: string; departAt:
 /** 방 안 대화 한 줄. who는 ‘방장’이나 ‘참여자 1’ */
 export type Line = { who: string; mine: boolean; at: string; text: string }
 export type Talks = { people: number; lines: Line[] }
-export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host'
+export type Report = { id: string; target: 'request' | 'ride'; targetId: string; reason: string; createdAt: string; area?: string; hasPhoto: boolean; hasAttend?: boolean; against: 'student' | 'sponsor' | 'host' | 'guest'; /** 방 신고면 그 방에서 부르는 이름(방장, 참여자 2) */ whom?: string
   /** 입금 다툼이 있던 요청만. switched: 안 들어왔다고 해서 선배를 바꾼 적이 있다 */
   progress?: { amount: number; status: Req['status']; switched: boolean; sentAt?: string; missingAt?: string; resentAt?: string } }
 /** 신고 확인 링크로 보는 신고 하나 */

@@ -9,7 +9,7 @@ import { needOpen, settings } from './settings.ts'
 import { userKey, type User } from './users.ts'
 
 export type Ride = { pk: string; id: string; hostId: string; way: 'home' | 'come'; area: string; meet: string; departAt: string; who: 'any' | 'women' | 'men'; /** 카카오톡 오픈채팅 주소. 없어도 된다. */ chat?: string; fare?: number; members: Set<string>; people: number
-  /** 방 안 대화. 목록 색인에는 복사되지 않고, 방을 닫으면 함께 지워진다. */ talk?: Line[]; /** 누가 들어왔다고 방장에게 메일을 보낸 시각 */ mailedAt?: string }
+  /** 방 안 대화. 목록 색인에는 복사되지 않고, 방을 닫으면 함께 지워진다. */ talk?: Line[]; /** 누가 들어왔다고 방장에게 메일을 보낸 시각 */ mailedAt?: string; /** 신고로 내보낸 사람의 표시(goneId). 다시 못 들어온다. */ refused?: Set<string> }
 /** by에는 구글 식별값 대신 되돌릴 수 없는 표시를 남긴다. 방을 나온 뒤 탈퇴해도 식별값이 남지 않는다. 12-28 밤에 먼저 저장된 줄에는 식별값이 있을 수 있어, 견줄 때 늘 goneId로 맞춘다. */
 type Line = { by: string; at: string; text: string }
 const GONE = 30 * 60e3
@@ -26,7 +26,7 @@ async function seat(u: User, rideId: string): Promise<Step> {
 }
 
 export async function list(u: User) {
-  const rows = await query<Ride & { listAt: string }>('RIDE', new Date(Date.now() - GONE).toISOString())
+  const rows = (await query<Ride & { listAt: string }>('RIDE', new Date(Date.now() - GONE).toISOString())).filter((r) => !r.refused?.has(goneId(u.id)))
   // 오픈채팅 주소와 대화는 목록 색인에 없다. 들어간 방 것만 따로 읽는다.
   return Promise.all(rows.map(async (r) => {
     const joined = r.members.has(u.id), full = joined ? await get<Ride>(`RIDE#${r.id}`) : undefined
@@ -53,11 +53,11 @@ export async function create(u: User, b: Body) {
 export async function join(u: User, id: string) {
   const [s, r] = await Promise.all([settings(), get<Ride>(`RIDE#${id}`)])
   if (r?.members.has(u.id)) return // 두 번 누른 것
-  needOpen(s); check(r && Date.parse(r.departAt) > Date.now(), 'RIDE_GONE'); check(r.people < RIDE_SEATS, 'RIDE_FULL')
+  needOpen(s); check(r && Date.parse(r.departAt) > Date.now() && !r.refused?.has(goneId(u.id)), 'RIDE_GONE'); check(r.people < RIDE_SEATS, 'RIDE_FULL')
   // 들어왔다 나갔다를 되풀이해도 방장에게 메일이 쌓이지 않게 한다.
   const tell = quiet(r.mailedAt), at = new Date().toISOString()
   await tx([
-    [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: `ADD members :m, people :one${tell ? ' SET mailedAt = :at' : ''}`, ConditionExpression: 'attribute_exists(pk) AND people < :max', ExpressionAttributeValues: { ':m': new Set([u.id]), ':one': 1, ':max': RIDE_SEATS, ...(tell ? { ':at': at } : {}) } } }, 'RIDE_FULL'],
+    [{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: `ADD members :m, people :one${tell ? ' SET mailedAt = :at' : ''}`, ConditionExpression: 'attribute_exists(pk) AND people < :max AND NOT contains(refused, :mark)', ExpressionAttributeValues: { ':mark': goneId(u.id), ':m': new Set([u.id]), ':one': 1, ':max': RIDE_SEATS, ...(tell ? { ':at': at } : {}) } } }, 'RIDE_FULL'],
     await seat(u, id),
   ])
   if (tell) await notify(r.hostId)
@@ -65,11 +65,20 @@ export async function join(u: User, id: string) {
 /** 마지막으로 알릴 일이 있은 지 충분히 지났는지 */
 const quiet = (last?: string) => !last || Date.parse(last) < Date.now() - TALK_MAIL_MINUTES * 60e3
 
-/** 방에 있는 사람에게 보이는 대화. 이름이나 학번 대신 방장과 참여자 번호로만 적는다. 번호는 말을 꺼낸 순서다. */
+/** 방에서 부르는 이름을 찾아 주는 함수. 이름이나 학번 대신 방장과 참여자 번호로만 부른다. 번호는 말을 꺼낸 순서라, 방장이 아니고 말한 적도 없으면 없다. */
+export function namesIn(r: Ride) {
+  const host = goneId(r.hostId), guests = [...new Set((r.talk ?? []).map((l) => goneId(l.by)))].filter((by) => by !== host)
+  return (id: string) => { const by = goneId(id), n = guests.indexOf(by); return by === host ? '방장' : n < 0 ? undefined : `참여자 ${n + 1}` }
+}
+/** 방에 있는 사람에게 보이는 대화 */
 export function lines(r: Ride, me?: string) {
-  const talk = (r.talk ?? []).map((l) => ({ ...l, by: goneId(l.by) })), host = goneId(r.hostId), mine = me && goneId(me)
-  const guests = [...new Set(talk.map((l) => l.by))].filter((by) => by !== host)
-  return talk.map((l) => ({ who: l.by === host ? '방장' : `참여자 ${guests.indexOf(l.by) + 1}`, mine: l.by === mine, at: l.at, text: l.text }))
+  const name = namesIn(r), mine = me && goneId(me)
+  return (r.talk ?? []).map((l) => ({ who: name(l.by)!, mine: goneId(l.by) === mine, at: l.at, text: l.text }))
+}
+/** 신고할 사람을 화면에서 고른 이름과 그 사람이 쓴 말의 시각으로 찾는다. 그사이 번호가 밀려 둘이 어긋나면 없다. 엉뚱한 사람을 신고하지 않게 한다. */
+export function speaker(r: Ride, who: unknown, at: unknown) {
+  const name = namesIn(r), l = r.talk?.find((x) => x.at === at && name(x.by) === who)
+  return l && goneId(l.by)
 }
 async function inside(u: User, id: string) {
   const r = await get<Ride>(`RIDE#${id}`)
@@ -89,7 +98,7 @@ export async function say(u: User, id: string, b: Body) {
   return talk(u, id)
 }
 /** 탈퇴하거나 막힌 사람이 지금 방에 남긴 말을 지운다. */
-export const hush = (u: User, id: string) => settle(async () => {
+export const hush = (u: Pick<User, 'id'>, id: string) => settle(async () => {
   const r = await get<Ride>(`RIDE#${id}`), keep = r?.talk?.filter((l) => goneId(l.by) !== goneId(u.id))
   if (!r?.talk || !keep || keep.length === r.talk.length) return
   await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'SET #talk = :keep', ConditionExpression: 'size(#talk) = :n', ExpressionAttributeNames: { '#talk': 'talk' }, ExpressionAttributeValues: { ':keep': keep, ':n': r.talk.length } } }, 'CHANGED']])
@@ -109,8 +118,14 @@ export async function evict(u: User) {
   if (r?.hostId === u.id) await close(r)
   else if (r) { await hush(u, r.id); await leave(u, r.id) }
 }
+/** 신고로 내보낸다. 방장이면 방을 닫고, 아니면 그 사람이 쓴 말만 지우고 다시 못 들어오게 한다. 이미 나간 사람이어도 된다. */
+export async function expel(r: Ride, id: string) {
+  if (goneId(r.hostId) === goneId(id)) return close(r)
+  await tx([[{ Update: { TableName, Key: { pk: r.pk }, UpdateExpression: 'ADD refused :who', ConditionExpression: 'attribute_exists(pk)', ExpressionAttributeValues: { ':who': new Set([goneId(id)]) } } }, 'CHANGED']])
+  await hush({ id }, r.id); await leave({ id }, r.id)
+}
 /** 방장이 나가면 남은 사람 중 하나가 방장이 된다. 혼자였으면 닫는다. */
-export async function leave(u: User, id: string) {
+export async function leave(u: Pick<User, 'id'>, id: string) {
   const r = await get<Ride>(`RIDE#${id}`)
   if (!r || !r.members.has(u.id)) return
   const next = r.hostId === u.id ? [...r.members].find((m) => m !== u.id) : r.hostId

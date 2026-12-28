@@ -159,11 +159,14 @@ export function AskButton({ label, title, text, yes, kind = 'ghost', disabled, o
   )
 }
 
-export function ReportButton({ target, id }: { target: 'request' | 'ride'; id: string }) {
-  const { busy, run } = useRun()
+/** 방 안에서 신고할 때 고를 사람. at은 그 사람이 쓴 말의 시각이라, 고르는 사이 번호가 밀려도 엉뚱한 사람이 신고되지 않는다. */
+export type Whom = { who: string; at?: string }
+export function ReportButton({ target, id, whom }: { target: 'request' | 'ride'; id: string; whom?: Whom[] }) {
+  const { busy, run } = useRun(), [pick, setPick] = useState(''), value = (w: Whom) => `${w.who}|${w.at ?? ''}`, chosen = whom?.find((w) => value(w) === pick)
   return (
     <AskButton label="신고" kind="quiet" disabled={busy} title="무슨 일이 있었나요?" text="운영자만 봐요. 상대에게는 알리지 않아요." yes="신고하기"
-      onYes={(f) => run(() => api('POST', '/reports', { target, id, reason: f.reason }), '신고했어요')}>
+      onYes={(f) => run(() => api('POST', '/reports', { target, id, reason: f.reason, ...chosen }), '신고했어요')}>
+      {whom && <Field label="누구를 신고하나요?" hint="방 대화에 보이는 이름이에요"><select required value={chosen ? pick : ''} onChange={(e) => setPick(e.target.value)}><option value="" disabled>선택</option>{whom.map((w) => <option key={value(w)} value={value(w)}>{w.who}</option>)}</select></Field>}
       <Field label="내용"><textarea name="reason" required minLength={2} maxLength={200} rows={3} /></Field>
     </AskButton>
   )

@@ -3,7 +3,7 @@ import { api, clock, day, won, type ApiError, type Review as Data } from '../api
 import { PLACE_DONGS } from '../config'
 import { Empty, Loading, PhotoButton } from '../ui'
 import { WAY } from '../way'
-import { AGAINST, Progress } from './Admin'
+import { Progress, against } from './Admin'
 
 /** 단톡방에 올라온 신고 확인 링크. 보기만 하고, 처리는 운영 화면에서 한다. */
 export function Review({ id, code }: { id: string; code: string }) {
@@ -22,7 +22,7 @@ export function Review({ id, code }: { id: string; code: string }) {
       <section className="card">
         <div className="head"><strong>{d.area ?? '지워진 글'}</strong><span className="hint">{day(d.createdAt)}</span></div>
         <p>{d.reason}</p>
-        <p className="hint">신고 대상: {AGAINST[d.against]}</p>
+        <p className="hint">신고 대상: {against(d)}</p>
         {d.target === 'request' && w && (
           <dl className="bank">
             <div><dt>길</dt><dd>{w.name}</dd></div>

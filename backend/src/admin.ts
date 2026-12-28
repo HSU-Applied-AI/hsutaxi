@@ -9,21 +9,29 @@ import { markGone } from './leave.ts'
 import { cancel as dropOffer } from './offers.ts'
 import { writeReport, type Report } from './reports.ts'
 import { breakable, cost, dropAll, photo, photosVisible, reopen, withdraw, type Request, type What } from './requests.ts'
-import { close, evict, lines, type Ride } from './rides.ts'
+import { evict, expel, lines, namesIn, speaker, type Ride } from './rides.ts'
 import { publicState, settings } from './settings.ts'
 import type { Storage } from './storage.ts'
-import { userKey, type User } from './users.ts'
+import { byMark, userKey, type User } from './users.ts'
 
 const MAX_REPORTS = 10
 const find = (r: Pick<Report, 'target' | 'targetId'>): Promise<Request | Ride | undefined> => (r.target === 'request' ? get<Request>(`REQ#${r.targetId}`) : get<Ride>(`RIDE#${r.targetId}`))
 
+/** 방 신고의 대상. 방 안에서는 말한 사람을 골라 신고하고, 고른 말이 없으면(방 밖이거나 방장이 아직 말이 없으면) 방장이다. */
+async function accused(u: User, r: Ride, b: Body): Promise<['host' | 'guest', string]> {
+  if (b.at === undefined) return ['host', r.hostId]
+  check(r.members.has(u.id), 'NOT_FOUND')
+  const mark = speaker(r, b.who, b.at)
+  check(mark, 'CHANGED')
+  return [mark === goneId(r.hostId) ? 'host' : 'guest', [...r.members].find((id) => goneId(id) === mark) ?? await byMark(mark)]
+}
 export async function report(u: User, b: Body) {
   const target = oneOf(b.target, ['request', 'ride']), targetId = text(b.id, 36, 36)
   const t = await find({ target, targetId })
   check(u.reports < MAX_REPORTS, 'TOO_MANY')
   check(t, 'NOT_FOUND')
   // 학생이 자기 요청을 신고하면 상대는 맡은 선배다
-  const [against, againstId] = 'hostId' in t ? ['host', t.hostId] as const : t.studentId === u.id ? ['sponsor', t.sponsorId] as const : ['student', t.studentId] as const
+  const [against, againstId] = 'hostId' in t ? await accused(u, t, b) : t.studentId === u.id ? ['sponsor', t.sponsorId] as const : ['student', t.studentId] as const
   check(againstId && againstId !== u.id, 'BAD_INPUT')
   await tx([
     writeReport({ target, targetId, againstId, against, reason: text(b.reason, 2, 200) }),
@@ -38,6 +46,8 @@ function progress(r: Report & { listAt: string }, t: Request) {
   return { amount: cost(t), status: t.status, switched: !!t.missedBefore, ...(same ? { sentAt: t.sentAt, missingAt: t.missingAt, resentAt: t.resentAt } : {}) }
 }
 
+/** 방 신고면 그 방에서 부르는 이름(방장, 참여자 2) */
+const whom = (r: Report, t: Request | Ride | undefined) => (t && 'hostId' in t && r.againstId ? namesIn(t)(r.againstId) : undefined)
 const proofOf = (t: Request | Ride | undefined) => { const p = t && !('hostId' in t) && photosVisible(t) ? t : undefined; return { hasPhoto: !!p?.photo, hasAttend: !!p?.attend } }
 
 /** 단톡방에 알릴 새 신고. 이름·신고 내용·사진은 싣지 않고, 로그인해야 열리는 확인 링크의 열쇠만 준다. */
@@ -61,7 +71,7 @@ type See = (about: (string | undefined)[], targetId: string) => Promise<void>
 export async function review(id: string, key: unknown, seen: See) {
   const { r, t } = await openReview(id, key), q = t && !('hostId' in t) ? t : undefined
   await seen([r.againstId], r.id)
-  return { id: r.id, target: r.target, against: r.against, reason: r.reason, createdAt: r.listAt, area: t?.area, way: t?.way, place: q?.place, estimate: q?.estimate, amount: q?.amount, kind: q?.kind, status: q?.status, receiptAt: q?.receiptAt, returned: q?.returned, ...proofOf(t), progress: q ? progress(r, q) : undefined, talk: t && 'hostId' in t ? lines(t).slice(-50).map(({ who, at, text }) => ({ who, at, text })) : undefined }
+  return { id: r.id, target: r.target, against: r.against, whom: whom(r, t), reason: r.reason, createdAt: r.listAt, area: t?.area, way: t?.way, place: q?.place, estimate: q?.estimate, amount: q?.amount, kind: q?.kind, status: q?.status, receiptAt: q?.receiptAt, returned: q?.returned, ...proofOf(t), progress: q ? progress(r, q) : undefined, talk: t && 'hostId' in t ? lines(t).slice(-50).map(({ who, at, text }) => ({ who, at, text })) : undefined }
 }
 export async function reviewPhoto(id: string, key: unknown, what: What, st: Storage, seen: See) {
   const { r, t } = await openReview(id, key)
@@ -108,7 +118,7 @@ export async function overview(seen: (reports: Report[]) => Promise<void>) {
   await seen(reports)
   const rows = await Promise.all(reports.map(async (r) => {
     const t = await find(r)
-    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, progress: t && !('hostId' in t) ? progress(r, t) : undefined }
+    return { id: r.id, target: r.target, targetId: r.targetId, reason: r.reason, createdAt: r.listAt, area: t?.area, ...proofOf(t), against: r.against, whom: whom(r, t), progress: t && !('hostId' in t) ? progress(r, t) : undefined }
   }))
   return { ...state, used: s.used, held: s.held ?? 0, rev: s.rev, reports: rows, cheers, inquiriesWaiting, stages }
 }
@@ -124,7 +134,7 @@ export async function shut(id: string) {
   await tx([[{ Update: { TableName, Key: userKey(id), UpdateExpression: 'SET banCleaned = :y', ConditionExpression: 'banned = :y AND createdAt = :at', ExpressionAttributeValues: { ':y': true, ':at': u.createdAt } } }, 'CHANGED']])
 }
 
-/** skip 넘김 · hide 글 내림 · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
+/** skip 넘김 · hide 글 내림(같이 타기 방의 참여자면 그 사람만 내보냄) · ban 글 내리고 이용 막음(그 사람의 다른 요청·맡은 후배·합승 방도 정리). 보냈다고 한 요청은 그 뒤에 학생이 신고했을 때만 선배와 끊는다. */
 export async function resolve(id: string, b: Body) {
   const action = oneOf(b.action, ['skip', 'hide', 'ban']), r = await get<Report>(`REPORT#${id}`)
   check(r, 'NOT_FOUND')
@@ -137,7 +147,7 @@ export async function resolve(id: string, b: Body) {
     else await shut(who)
   }
   const t = action === 'skip' ? undefined : await find(r), same = (id?: string) => !!id && goneId(id) === goneId(who)
-  if (t && 'hostId' in t) await close(t)
+  if (t && 'hostId' in t) await expel(t, who)
   else if (t && same(t.studentId)) { if (['open', 'claimed', 'receipt'].includes(t.status)) await withdraw(t) }
   // 선배가 문제면 학생 요청은 살려 다른 선배를 찾게 한다. 화면이 '돈이 안 들어왔으면 신고해 주세요'라고 안내하므로,
   // 보냈다고 한 뒤에 들어온 신고면 '안 들어왔어요'를 누르지 않았어도 끊는다. 입금을 확인한 요청(done)은 그대로 둔다.

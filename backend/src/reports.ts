@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { config } from './config.ts'
 import { TableName, type Step } from './db.ts'
 
-export type Against = 'student' | 'sponsor' | 'host'
+export type Against = 'student' | 'sponsor' | 'host' | 'guest'
 export type Report = { pk: string; id: string; target: 'request' | 'ride'; targetId: string; /** 두 식별값은 처리가 끝나면 지운다 */ reporterId?: string; againstId?: string; against: Against; reason: string; createdAt: string; resolvedAs?: string }
 
 export function writeReport(r: Pick<Report, 'target' | 'targetId' | 'against' | 'reason'> & { againstId: string }, id: string = randomUUID()): Step {

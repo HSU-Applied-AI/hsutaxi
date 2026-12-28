@@ -137,7 +137,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
       if (room?.hostId === who) { if (room.members[0]) room.hostId = room.members[0]; else rooms = rooms.filter((x) => x !== room) }
       return null
     case 'POST /rides/:id/close': need(room?.hostId === who, 'NOT_FOUND'); rooms = rooms.filter((x) => x !== room); return null
-    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, against: b.target === 'ride' ? 'host' : who === 'student' ? 'sponsor' : 'student' }); return null
+    case 'POST /reports': reports.push({ id: uid(), target: b.target, targetId: b.id, reason: b.reason, createdAt: at(0), area: (rows.find((x) => x.id === b.id) ?? rooms.find((x) => x.id === b.id))?.area, hasPhoto: false, whom: b.who, against: b.target === 'ride' ? (b.who && b.who !== '방장' ? 'guest' : 'host') : who === 'student' ? 'sponsor' : 'student' }); return null
     case 'GET /inquiries': return inquiries.map(viewInq)
     case 'POST /inquiries': {
       need(people[who], 'PROFILE_REQUIRED')
@@ -161,7 +161,7 @@ export async function demoApi(method: string, path: string, body?: unknown): Pro
         return ans ? { answered: true, answeredAt: x.answeredAt } : { answered: false }
       }
       if (id === 'cheers') { const x = rows.find((y) => y.id === act); if (x) Object.assign(x, { cheer: undefined, cheerOff: true }); return null }
-      const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
+      const rep = reports.find((x) => x.id === act); if (rep && b.action !== 'skip') { if (rep.against === 'sponsor') rows.filter((x) => x.id === rep.targetId).forEach(unlink); else rows = rows.filter((x) => x.id !== rep.targetId); if (rep.against !== 'guest') rooms = rooms.filter((x) => x.id !== rep.targetId) } reports = reports.filter((x) => x !== rep); return null }
   }
   throw new ApiError('NOT_FOUND')
 }

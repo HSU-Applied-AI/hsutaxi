@@ -2,7 +2,10 @@ import { api, day, won, type Admin as Data, type Report } from '../api'
 import { sponsorName } from '../notices'
 import { AskButton, Empty, Field, Loading, MoneyInput, PhotoButton, digits, fromKst, onSubmit, toKst, useGet, useRun } from '../ui'
 
-export const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생' }
+export const AGAINST = { student: '요청한 학생', sponsor: '맡은 선배', host: '방을 만든 학생', guest: '방에 들어온 학생' }
+export const against = (r: Pick<Report, 'against' | 'whom'>) => AGAINST[r.against] + (r.against === 'guest' && r.whom ? ` (${r.whom})` : '')
+/** 신고된 글이나 사람을 치우는 단추: 이름, 묻는 말, 덧붙이는 말 */
+const HIDE = { sponsor: ['연결 끊기', '선배와의 연결을 끊을까요?', '학생은 다른 선배를 다시 기다려요'], guest: ['방에서 내보내기', '이 사람만 방에서 내보낼까요?', '이 방에 쓴 말이 지워지고 다시 못 들어와요. 방은 그대로 있어요.'], student: ['글 내리기', '글을 내릴까요?'], host: ['방 닫기', '방을 닫을까요?', '들어온 사람도 모두 나가고 대화도 지워져요'] }
 
 export function Admin() {
   const { data: d, error } = useGet<Data>('/admin'), { busy, run } = useRun()
@@ -93,7 +96,7 @@ export function Progress({ p, against }: { p: NonNullable<Report['progress']>; a
 }
 
 function Item({ r }: { r: Report }) {
-  const { busy, run } = useRun(), who = AGAINST[r.against]
+  const { busy, run } = useRun(), who = against(r), [hide, askHide, more] = HIDE[r.against]
   const act = (action: 'skip' | 'hide' | 'ban', done: string) => () => void run(() => api('POST', `/admin/reports/${r.id}`, { action }), done)
   return (
     <li className="card">
@@ -104,7 +107,7 @@ function Item({ r }: { r: Report }) {
       <div className="row">
         {r.hasPhoto && <PhotoButton id={r.targetId} />}{r.hasAttend && <PhotoButton id={r.targetId} what="attend" />}
         <button className="ghost" disabled={busy} onClick={act('skip', '그대로 뒀어요')}>문제없음</button>
-        <AskButton label={r.against === 'sponsor' ? '연결 끊기' : '글 내리기'} disabled={busy} title={r.against === 'sponsor' ? '선배와의 연결을 끊을까요?' : '글을 내릴까요?'} text={r.against === 'sponsor' ? '학생은 다른 선배를 다시 기다려요' : undefined} yes="확인" onYes={act('hide', '처리했어요')} />
+        <AskButton label={hide!} disabled={busy} title={askHide!} text={more} yes="확인" onYes={act('hide', '처리했어요')} />
         <AskButton label="이용 막기" kind="danger" disabled={busy} title={`${who}의 이용을 막을까요?`} text="이 화면에서는 되돌릴 수 없어요" yes="막기" onYes={act('ban', '이용을 막았어요')} />
       </div>
     </li>

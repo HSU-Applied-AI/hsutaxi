@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, clock, day, share, won, type ApiError, type Line, type Ride, type Talks } from '../api'
-import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun } from '../ui'
+import { AskButton, Empty, Field, Icon, Loading, MoneyInput, Notice, PlaceSelect, ReportButton, TaxiButton, TellButton, WaySwitch, digits, fromKst, onSubmit, toKst, useApp, useGet, useRun, type Whom } from '../ui'
 import { WAY, type Way } from '../way'
 
 export const WHO = { any: '누구나', women: '여학생끼리', men: '남학생끼리' }
@@ -65,7 +65,7 @@ export function Rides() {
               <p>{r.joined && `${WAY[r.way].name} · `}{r.meet} · {WHO[r.who]}{r.joined && (r.host ? ' · 내가 만든 방' : ' · 참여 중')}</p>
               <p className="seats" aria-label={`네 자리 중 ${r.people}명`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < r.people ? 'on' : ''} />)}<span>{r.people}/4명</span></p>
               {!!r.fare && <Fare fare={r.fare} people={r.people} joined={r.joined} />}
-              {r.joined && <Talk id={r.id} people={r.people} />}
+              {r.joined && <Talk id={r.id} people={r.people} host={r.host} />}
               <div className="row">
                 {r.chat && <a className="button ghost" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}
                 {r.joined && open && !me?.requests.some((x) => x.way === r.way) && <a className="button main" href="#/request">내 몫 요청하기</a>}
@@ -73,7 +73,7 @@ export function Rides() {
                 {r.joined && (!r.host || r.people > 1) && <AskButton label="나가기" kind="quiet" disabled={busy} title="방에서 나갈까요?" text={r.host ? `남은 사람 중 한 명이 방장이 돼요.${r.chat ? ' 오픈채팅 방장도 먼저 넘겨 주세요.' : ''}` : undefined} yes="나가기" onYes={() => void run(() => api('POST', `/rides/${r.id}/leave`), '방에서 나왔어요')} />}
                 {r.host && <AskButton label="방 닫기" kind="quiet" disabled={busy} title="방을 닫을까요?" text={r.people > 1 ? '들어온 사람도 모두 나가고 대화도 지워져요. 방 대화에 먼저 알려 주세요.' : undefined} yes="방 닫기" onYes={() => void run(() => api('POST', `/rides/${r.id}/close`), '방을 닫았어요')} />}
                 {!r.joined && <button className="ghost" disabled={busy || !open || !!mine || left || r.people >= 4} onClick={() => void run(() => api('POST', `/rides/${r.id}/join`), '방에 들어왔어요')}>{left ? '출발함' : r.people >= 4 ? '마감' : '참여하기'}</button>}
-                {!r.host && <ReportButton target="ride" id={r.id} />}
+                {!r.joined && <ReportButton target="ride" id={r.id} />}
               </div>
             </li>
           )
@@ -92,7 +92,7 @@ const markRead = (id: string, n: number) => { try { localStorage.setItem(readKey
 /** 대화가 오가는 동안은 4초마다, 2분 넘게 조용하면 10초마다 읽는다. 여럿이 켜 두어도 서버가 밀리지 않게 한다. */
 const TALK_MS = 4000, QUIET_MS = 10_000, QUIET_AFTER = 120_000
 /** 방에 있는 사람끼리 나누는 대화. 화면이 보이는 동안만 새로 읽는다. */
-function Talk({ id, people }: { id: string; people: number }) {
+function Talk({ id, people, host }: { id: string; people: number; host: boolean }) {
   const { say, reload } = useApp(), count = useRef(people), size = useRef(-1), changed = useRef(0), [lines, setLines] = useState<Line[]>(), [text, setText] = useState(''), [busy, setBusy] = useState(false)
   const box = useRef<HTMLOListElement>(null), asked = useRef(0), shown = useRef(0), follow = useRef(true), sending = useRef(false)
   /** 늦게 온 옛 답이 방금 보낸 말을 지우지 않게, 나중에 물은 답만 받는다. */
@@ -126,9 +126,12 @@ function Talk({ id, people }: { id: string; people: number }) {
     setText('') // 답을 기다리는 동안 다음 말을 적을 수 있다. 못 보냈으면 새로 적은 말 앞에 되돌린다
     ask(() => api<Talks>('POST', `/rides/${id}/say`, { text: t })).catch((e: Error) => { setText((now) => (now ? `${t} ${now}` : t)); say(e.message, true) }).finally(() => { setBusy(false); sending.current = false })
   }
+  // 신고할 수 있는 사람: 나를 뺀, 말한 사람과 방장
+  const whom: Whom[] = (lines ?? []).filter((l, i, all) => !l.mine && all.findIndex((x) => x.who === l.who) === i).map(({ who, at }) => ({ who, at })) // 처음 쓴 말로 가리켜야 새 말이 와도 고른 것이 풀리지 않는다
+  if (lines && !host && !whom.some((w) => w.who === '방장')) whom.unshift({ who: '방장' })
   return (
     <section className="talk" aria-label="방 대화">
-      <h3>방 대화</h3>
+      <div className="head"><h3>방 대화</h3>{whom.length > 0 && <ReportButton target="ride" id={id} whom={whom} />}</div>
       {lines?.length ? (
         <ol ref={box} aria-live="polite" tabIndex={0}>{lines.map((l, i) => (
           <li key={i} className={l.mine ? 'me' : undefined}>
