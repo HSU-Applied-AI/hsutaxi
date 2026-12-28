@@ -35,7 +35,7 @@ export function Rides() {
   return (
     <>
       <h1>같이 타기</h1>
-      <p>같은 방향끼리 최대 4명까지 타요</p>
+      <p>같은 방향끼리 최대 4명까지 타요 · 택시비는 각자 내 몫만 따로 요청해요</p>
       <WaySwitch way={way} onPick={setPicked} />
       {!open && <Notice>{s.paused ? '잠시 멈췄어요' : s.now < s.openAt ? `${day(s.openAt)}부터 방을 만들 수 있어요` : '방 만들기는 마감됐어요'}</Notice>}
       {open && data && !mine && !making && <button className="main" onClick={() => setMaking(true)}>방 만들기</button>}
@@ -65,6 +65,7 @@ export function Rides() {
               <p>{r.joined && `${WAY[r.way].name} · `}{r.meet} · {WHO[r.who]}{r.joined && (r.host ? ' · 내가 만든 방' : ' · 참여 중')}</p>
               <p className="seats" aria-label={`네 자리 중 ${r.people}명`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < r.people ? 'on' : ''} />)}<span>{r.people}/4명</span></p>
               {!!r.fare && <Fare fare={r.fare} people={r.people} joined={r.joined} />}
+              {r.joined && <Notice title="같이 탈 때 택시비 요청 방법">각자 <b>내가 낼 몫만</b> 요청해 주세요. 도착 후 결제한 분은 <b>택시 영수증</b>을, 같이 탄 분은 <b>친구에게 보낸 이체 내역</b>을 올리면 각자 계좌로 지원받아요.</Notice>}
               {r.joined && <Talk id={r.id} people={r.people} host={r.host} />}
               <div className="row">
                 {r.chat && <a className="button ghost" href={r.chat} target="_blank" rel="noreferrer">오픈채팅 열기</a>}

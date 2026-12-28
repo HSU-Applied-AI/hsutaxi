@@ -66,7 +66,7 @@ function Ask({ way }: { way: Way }) {
     <>
       <form onSubmit={onSubmit((f) => void run(() => api('POST', '/requests', { way, place: f.place, area: f.area, estimate: digits(f.estimate), attending: true }), '요청했어요').then((ok) => { if (ok) scrollTo(0, 0) }))}>
         {way === 'home' ? <>{place}{area}</> : <>{area}{place}</>}
-        <Field label="예상 택시비" hint="택시 앱의 예상 요금을 적어 주세요. 이 금액까지만 받을 수 있어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
+        <Field label="예상 택시비" hint="택시 앱 예상 요금을 적어 주세요. 같이 탄다면 전체가 아니라 내 몫만 적어 주세요 (예: 24,000원 ÷ 4명 = 6,000원). 이 금액까지만 받을 수 있어요."><MoneyInput key={fill} name="estimate" value={fill} max={s.perPerson} /></Field>
         {!!part && fill !== part && <button type="button" className="ghost" onClick={() => setFill(part)}>같이 타기 내 몫 {won(part)} 넣기</button>}
         <Bring way={way} />
         <label className="check"><input type="checkbox" required /><span>{w.promise}</span></label>
@@ -220,20 +220,22 @@ function Pick({ label, hint, shot, onPick }: { label: string; hint: ReactNode; s
   )
 }
 
-/** 집으로 가는 길은 늘 참석 사진을 받는다. 학교로 오는 길은 내린 곳이 안 보이는 영수증일 때만 받는다. 서버의 needAttend와 같다. */
+/** 집으로 가는 길은 늘 참석 사진을 받는다. 학교로 오는 길은 내린 곳이 안 보이는 영수증(종이 영수증·이체 내역)일 때만 받는다. 서버의 needAttend와 같다. */
+type ProofKind = Kind | 'transfer'
 function Receipt({ r }: { r: Req }) {
   const { say } = useApp(), { busy, run } = useRun(), w = WAY[r.way]
-  const [kind, setKind] = useState<Kind>(r.kind ?? 'app'), [photo, setPhoto] = useState<Shot>(null), [attend, setAttend] = useState<Shot>(null)
+  const [kind, setKind] = useState<ProofKind>(r.kind ?? 'app'), [photo, setPhoto] = useState<Shot>(null), [attend, setAttend] = useState<Shot>(null)
   const [pending, setPending] = useState<Record<string, FormDataEntryValue> | null>(null)
-  const need = r.way === 'home' || kind === 'other', form = useRef<HTMLFormElement>(null), confirmBox = useRef<HTMLDialogElement>(null)
+  const apiKind: Kind = kind === 'app' ? 'app' : 'other'
+  const need = r.way === 'home' || apiKind === 'other', form = useRef<HTMLFormElement>(null), confirmBox = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (jump.way === r.way) form.current?.scrollIntoView() }, [r.way]) // 알림 창에서 ‘지금 올리기’로 왔다
   const send = async (f: Record<string, FormDataEntryValue>) => {
     if (photo) await uploadPhoto(r.id, 'photo', photo.blob)
     if (need && attend) await uploadPhoto(r.id, 'attend', attend.blob)
-    await api('POST', `/requests/${r.id}/receipt`, { kind, actual: digits(f.actual), bank: f.bank, account: f.account, holder: f.holder })
+    await api('POST', `/requests/${r.id}/receipt`, { kind: apiKind, actual: digits(f.actual), bank: f.bank, account: f.account, holder: f.holder })
   }
   const submit = (f: Record<string, FormDataEntryValue>) => {
-    if (!photo && !r.hasPhoto) say('영수증 사진을 골라 주세요', true)
+    if (!photo && !r.hasPhoto) say(kind === 'transfer' ? '이체 내역 사진을 골라 주세요' : '영수증 사진을 골라 주세요', true)
     else if (need && !attend && !r.hasAttend) say('총회 참석 사진을 골라 주세요', true)
     else { setPending(f); confirmBox.current?.showModal() }
   }
@@ -248,12 +250,14 @@ function Receipt({ r }: { r: Req }) {
     <>
       <form ref={form} id="receipt" className="card" onSubmit={onSubmit(submit)}>
         <h2>{r.returned ? '다시 올리기' : '영수증 올리기'}</h2>
-        <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
-        <Pick label="영수증 사진" shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'
+        <Seg label="영수증 종류" value={kind} items={{ app: '택시 앱 기록', other: '종이 영수증', transfer: '친구에게 보낸 이체 내역' }} onPick={(k) => { setKind(k); if (k === 'app' && r.way === 'come') setAttend(null) }} />
+        <Pick label={kind === 'transfer' ? '이체 내역 사진' : '영수증 사진'} shot={photo} onPick={setPhoto} hint={<>{r.hasPhoto && <>전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.<br /></>}{kind === 'app'
           ? <>카카오 T 이용기록처럼 <strong>{w.did} 곳, 시각, 금액</strong>이 보여야 해요. 집 주소와 카드번호는 가려 주세요.</>
-          : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요. 친구가 결제했다면 친구에게 보낸 이체 내역을 올려 주세요.</>}</>} />
+          : kind === 'transfer'
+          ? <>결제한 친구에게 내 몫을 보낸 <strong>이체 내역(날짜·금액)</strong> 화면을 올려 주세요.</>
+          : <><strong>날짜와 금액</strong>이 보여야 해요. 카드번호는 가려 주세요.</>}</>} />
         {need && <Pick label="총회 참석 사진" shot={attend} onPick={setAttend} hint={r.hasAttend ? '전에 올린 사진이 있어요. 바꿀 때만 골라 주세요.' : '총회장이나 입장 확인표를 얼굴 없이 찍어 주세요. 입금을 확인하면 지워져요.'} />}
-        <Field label="실제로 낸 택시비" hint={`${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
+        <Field label="실제로 낸 택시비" hint={`같이 탔다면 전체 요금이 아니라 내가 낸 몫만 적어 주세요 · ${won(r.estimate)}까지 받을 수 있어요`}><MoneyInput name="actual" value={r.amount} /></Field>
         <div className="pair">
           <Field label="은행"><select name="bank" required defaultValue={r.bank ?? ''}><option value="" disabled>선택</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></Field>
           <Field label="예금주"><input name="holder" required minLength={2} maxLength={20} defaultValue={r.holder} autoComplete="off" /></Field>

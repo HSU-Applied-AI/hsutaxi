@@ -87,7 +87,7 @@ function Claimed({ r }: { r: Req }) {
           {bank}
           {s.now <= s.proofCloseAt && <Notice tone="warn" title="계좌번호가 틀리거나 영수증이 이상한가요?">아래 ‘영수증·계좌 수정 요청’을 누르면 후배에게 바로 메일·알림이 가서 수정할 수 있어요.</Notice>}
           <p>{won(r.amount!)}을 보낸 뒤 ‘송금 완료’를 눌러 주세요</p>
-          <ul className="checks"><li>{r.kind === 'other' ? '타고 내린 곳이 안 나오는 영수증이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
+          <ul className="checks"><li>{r.kind === 'other' ? '종이 영수증이나 친구에게 보낸 이체 내역이에요. 총회 날짜와 금액, 참석 사진이 맞는지 봐 주세요.' : `${WAY[r.way].did} 곳이 한성대 근처(${PLACE_DONGS})인지, 총회 날 탄 택시인지 봐 주세요`}</li><li>같이 탄 경우 영수증엔 택시 전체 요금이 나올 수 있어요. 후배가 요청한 {won(r.amount!)}만 보내 주시면 됩니다.</li><li>후배 통장에 이름이 찍힐 수 있어요. 은행 앱의 ‘받는 분 통장 표시’에서 바꿀 수 있어요.</li></ul>
           <div className="row">
             <AskButton label="송금 완료" kind="main" disabled={busy} title={`${r.holder} 님에게 ${won(r.amount!)}을 보냈나요?`} text="누르면 되돌릴 수 없어요" yes="송금 완료" onYes={(f) => void run(async () => { await api('POST', `/requests/${r.id}/sent`); if (String(f.cheer).trim()) await api('POST', `/requests/${r.id}/cheer`, { cheer: f.cheer }) }, '후배에게 알렸어요')}>
               <CheerField />
