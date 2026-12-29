@@ -14,7 +14,6 @@ function Num({ value, unit = '명' }: { value?: number; unit?: string }) {
 export function Home() {
   const { state: s, me } = useApp(), role = me?.profile?.role, due = todo(me)
   const sentCount = s.sentCount ?? 0
-  const activeLinked = Math.max(0, s.linked - sentCount)
   const line = s.paused ? '잠시 멈췄어요. 연결된 건은 그대로 진행돼요.'
     : s.now < s.openAt ? `${day(s.openAt)}부터 택시비 요청과 후배 매칭이 시작돼요`
     : s.now > s.proofCloseAt ? '이번 후원은 끝났어요'
@@ -53,7 +52,7 @@ export function Home() {
         </div>
         <dl className="sign">
           <div><dt>기다리는 후배</dt><dd><Num value={s.waiting} /></dd></div>
-          <div className="accent"><dt>연결됨</dt><dd><Num value={activeLinked} unit="건" /></dd></div>
+          <div className="accent"><dt>연결됨</dt><dd><Num value={s.linked} unit="건" /></dd></div>
           <div><dt>송금 완료</dt><dd><Num value={s.sentCount} unit="건" /></dd></div>
         </dl>
         <div className="money-grid">
