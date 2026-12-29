@@ -44,13 +44,13 @@ variable "project_name" {
 
 variable "github_repo" {
   type        = string
-  default     = "HSU-Applied-AI/hansung-motsun"
+  default     = "HSU-Applied-AI/hsutaxi"
   description = "OIDC 대상 GitHub 저장소 (owner/repo)."
 }
 
 variable "github_oidc_sub_prefix" {
   type        = string
-  default     = "repo:HSU-Applied-AI@298684780/hansung-motsun@1509553373"
+  default     = "repo:HSU-Applied-AI@298684780/hsutaxi@1509553373"
   description = "GitHub API actions/oidc/customization/sub 의 sub_claim_prefix (immutable subject 포함)."
 }
 
