@@ -60,7 +60,7 @@
 
 <table>
   <tr>
-    <td align="center" width="150"><a href="https://github.com/YONGJI04"><img src="https://github.com/YONGJI04.png?size=160" width="72" alt="YONGJI04"><br><b>YONGJI04</b></a><br><sub>서비스 기획·규칙<br>프론트엔드·실시간 관제</sub></td>
+    <td align="center" width="150"><a href="https://github.com/YONGJI04"><img src="https://github.com/YONGJI04.png?size=160" width="72" alt="YONGJI04"><br><b>YONGJI04</b></a><br><sub>서비스 기획·규칙<br>프론트엔드·관제</sub></td>
     <td align="center" width="150"><a href="https://github.com/yeounhyeok"><img src="https://github.com/yeounhyeok.png?size=160" width="72" alt="yeounhyeok"><br><b>yeounhyeok</b></a><br><sub>AWS 인프라·배포<br>트래픽 안정화·운영</sub></td>
     <td align="center" width="150"><a href="https://github.com/donghee-ai"><img src="https://github.com/donghee-ai.png?size=160" width="72" alt="donghee-ai"><br><b>donghee-ai</b></a><br><sub>백엔드 API<br>보안 점검·QA</sub></td>
     <td align="center" width="150"><a href="https://github.com/Se0taeh0"><img src="https://github.com/Se0taeh0.png?size=160" width="72" alt="Se0taeh0"><br><b>Se0taeh0</b></a><br><sub>암호화·개인정보<br>기능 개발·운영 응대</sub></td>
